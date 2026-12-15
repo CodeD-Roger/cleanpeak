@@ -1,0 +1,264 @@
+{
+  "duration_ms": 187.007489,
+  "events": [
+    {
+      "progress": {
+        "bytes": 0,
+        "candidates": 0,
+        "current": null,
+        "files_seen": 0,
+        "rule_count": 7,
+        "rule_id": "user_temp",
+        "rule_index": 0
+      },
+      "t_ms": 0.109864
+    },
+    {
+      "progress": {
+        "bytes": 1403810,
+        "candidates": 4372,
+        "current": "d038",
+        "files_seen": 6656,
+        "rule_count": 7,
+        "rule_id": "user_temp",
+        "rule_index": 0
+      },
+      "t_ms": 33.164991
+    },
+    {
+      "progress": {
+        "bytes": 2834122,
+        "candidates": 8852,
+        "current": "d078",
+        "files_seen": 13376,
+        "rule_count": 7,
+        "rule_id": "user_temp",
+        "rule_index": 0
+      },
+      "t_ms": 66.24225200000001
+    },
+    {
+      "progress": {
+        "bytes": 3513584,
+        "candidates": 11000,
+        "current": null,
+        "files_seen": 16597,
+        "rule_count": 7,
+        "rule_id": "user_temp",
+        "rule_index": 0
+      },
+      "t_ms": 81.86348
+    },
+    {
+      "progress": {
+        "bytes": 0,
+        "candidates": 0,
+        "current": null,
+        "files_seen": 0,
+        "rule_count": 7,
+        "rule_id": "d3d_shader_cache",
+        "rule_index": 1
+      },
+      "t_ms": 99.01798000000001
+    },
+    {
+      "progress": {
+        "bytes": 5118848,
+        "candidates": 4000,
+        "current": null,
+        "files_seen": 6097,
+        "rule_count": 7,
+        "rule_id": "d3d_shader_cache",
+        "rule_index": 1
+      },
+      "t_ms": 129.165898
+    },
+    {
+      "progress": {
+        "bytes": 0,
+        "candidates": 0,
+        "current": null,
+        "files_seen": 0,
+        "rule_count": 7,
+        "rule_id": "nvidia_shader_cache",
+        "rule_index": 2
+      },
+      "t_ms": 142.038682
+    },
+    {
+      "progress": {
+        "bytes": 6910288,
+        "candidates": 3000,
+        "current": null,
+        "files_seen": 4597,
+        "rule_count": 7,
+        "rule_id": "nvidia_shader_cache",
+        "rule_index": 2
+      },
+      "t_ms": 166.06826999999998
+    },
+    {
+      "progress": {
+        "bytes": 0,
+        "candidates": 0,
+        "current": null,
+        "files_seen": 0,
+        "rule_count": 7,
+        "rule_id": "user_crash_dumps",
+        "rule_index": 5
+      },
+      "t_ms": 170.020793
+    },
+    {
+      "progress": {
+        "bytes": 0,
+        "candidates": 0,
+        "current": null,
+        "files_seen": 97,
+        "rule_count": 7,
+        "rule_id": "user_crash_dumps",
+        "rule_index": 5
+      },
+      "t_ms": 170.371594
+    },
+    {
+      "progress": {
+        "bytes": 0,
+        "candidates": 0,
+        "current": null,
+        "files_seen": 0,
+        "rule_count": 7,
+        "rule_id": "wer_report_archive",
+        "rule_index": 6
+      },
+      "t_ms": 170.401254
+    },
+    {
+      "progress": {
+        "bytes": 819200,
+        "candidates": 1600,
+        "current": null,
+        "files_seen": 2497,
+        "rule_count": 7,
+        "rule_id": "wer_report_archive",
+        "rule_index": 6
+      },
+      "t_ms": 184.484553
+    }
+  ],
+  "files_generated": 30000,
+  "kind": "ardoise-scan-trace",
+  "note": "Trace réelle du moteur sur une arborescence générée (dossier temporaire).",
+  "report": {
+    "bytes": 16361920,
+    "candidates": 19600,
+    "rules": [
+      {
+        "category": "temp_files",
+        "id": "user_temp",
+        "label_key": "rule.user_temp.label",
+        "min_age_days": 7,
+        "reason_key": "rule.user_temp.reason",
+        "risk": "low",
+        "root_display": "%TEMP%",
+        "status": {
+          "bytes": 3513584,
+          "files": 11000,
+          "kind": "scanned",
+          "truncated": false
+        },
+        "version": 1
+      },
+      {
+        "category": "app_caches",
+        "id": "d3d_shader_cache",
+        "label_key": "rule.d3d_shader_cache.label",
+        "min_age_days": 14,
+        "reason_key": "rule.d3d_shader_cache.reason",
+        "risk": "low",
+        "root_display": "%LOCALAPPDATA%\\D3DSCache",
+        "status": {
+          "bytes": 5118848,
+          "files": 4000,
+          "kind": "scanned",
+          "truncated": false
+        },
+        "version": 1
+      },
+      {
+        "category": "app_caches",
+        "id": "nvidia_shader_cache",
+        "label_key": "rule.nvidia_shader_cache.label",
+        "min_age_days": 14,
+        "reason_key": "rule.nvidia_shader_cache.reason",
+        "risk": "low",
+        "root_display": "%LOCALAPPDATA%\\NVIDIA\\DXCache",
+        "status": {
+          "bytes": 6910288,
+          "files": 3000,
+          "kind": "scanned",
+          "truncated": false
+        },
+        "version": 1
+      },
+      {
+        "category": "app_caches",
+        "id": "nvidia_gl_cache",
+        "label_key": "rule.nvidia_gl_cache.label",
+        "min_age_days": 14,
+        "reason_key": "rule.nvidia_gl_cache.reason",
+        "risk": "low",
+        "root_display": "%LOCALAPPDATA%\\NVIDIA\\GLCache",
+        "status": {
+          "kind": "root_missing"
+        },
+        "version": 1
+      },
+      {
+        "category": "app_caches",
+        "id": "amd_shader_cache",
+        "label_key": "rule.amd_shader_cache.label",
+        "min_age_days": 14,
+        "reason_key": "rule.amd_shader_cache.reason",
+        "risk": "low",
+        "root_display": "%LOCALAPPDATA%\\AMD\\DxCache",
+        "status": {
+          "kind": "root_missing"
+        },
+        "version": 1
+      },
+      {
+        "category": "crash_reports",
+        "id": "user_crash_dumps",
+        "label_key": "rule.user_crash_dumps.label",
+        "min_age_days": 14,
+        "reason_key": "rule.user_crash_dumps.reason",
+        "risk": "medium",
+        "root_display": "%LOCALAPPDATA%\\CrashDumps",
+        "status": {
+          "bytes": 0,
+          "files": 0,
+          "kind": "scanned",
+          "truncated": false
+        },
+        "version": 1
+      },
+      {
+        "category": "crash_reports",
+        "id": "wer_report_archive",
+        "label_key": "rule.wer_report_archive.label",
+        "min_age_days": 30,
+        "reason_key": "rule.wer_report_archive.reason",
+        "risk": "medium",
+        "root_display": "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportArchive",
+        "status": {
+          "bytes": 819200,
+          "files": 1600,
+          "kind": "scanned",
+          "truncated": false
+        },
+        "version": 1
+      }
+    ]
+  }
+}

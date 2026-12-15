@@ -71,6 +71,8 @@ export interface ScanProgress {
   files_seen: number;
   candidates: number;
   bytes: number;
+  /** Dossier en cours, relatif à la racine de la règle (deux composants au plus). */
+  current: string | null;
 }
 
 export interface CleanupOutcome {

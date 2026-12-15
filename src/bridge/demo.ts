@@ -208,6 +208,7 @@ export const demo = {
             files_seen: (i + 1) * 1834,
             candidates: rep.candidates.filter((c) => RULES.slice(0, i + 1).some((x) => x[0] === c.rule_id)).length,
             bytes: 0,
+            current: null,
           };
           emit("scan-progress", p);
         }

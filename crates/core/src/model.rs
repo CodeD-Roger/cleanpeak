@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Version des contrats IPC. À incrémenter à chaque changement incompatible.
-pub const CONTRACT_VERSION: u32 = 2;
+pub const CONTRACT_VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -148,6 +148,9 @@ pub struct ScanProgress {
     pub files_seen: u64,
     pub candidates: u64,
     pub bytes: u64,
+    /// Dossier en cours de parcours, relatif à la racine de la règle (deux derniers
+    /// composants au plus). Affiché tel quel pour montrer le travail réel.
+    pub current: Option<String>,
 }
 
 /// Résultat d'un nettoyage. Les trois tailles sont distinctes par construction.

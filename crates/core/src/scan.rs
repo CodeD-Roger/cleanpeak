@@ -142,7 +142,11 @@ pub fn scan_rule(
     let mut bytes: u64 = 0;
     let mut truncated = false;
     let mut stack: Vec<(PathBuf, usize)> = vec![(root.clone(), 0)];
-    let emit = |seen: u64, n: u64, bytes: u64, progress: &mut dyn FnMut(ScanProgress)| {
+    let emit = |seen: u64,
+                n: u64,
+                bytes: u64,
+                current: Option<String>,
+                progress: &mut dyn FnMut(ScanProgress)| {
         progress(ScanProgress {
             rule_id: rule.id.into(),
             rule_index: index,
@@ -150,8 +154,13 @@ pub fn scan_rule(
             files_seen: seen,
             candidates: n,
             bytes,
+            current,
         })
     };
+    // Rythme d'émission : au plus toutes les ~33 ms (l'interface lisse entre deux), et au
+    // moins un événement par règle au départ, pour que la progression suive le travail réel.
+    let mut last_emit = std::time::Instant::now();
+    emit(0, 0, 0, None, progress);
 
     'walk: while let Some((dir, depth)) = stack.pop() {
         let entries = match std::fs::read_dir(&dir) {
@@ -176,8 +185,15 @@ pub fn scan_rule(
                 out.skipped.push(SkipReason::LimitReached);
                 break 'walk;
             }
-            if seen.is_multiple_of(500) {
-                emit(seen, out.records.len() as u64, bytes, progress);
+            if seen.is_multiple_of(64) && last_emit.elapsed().as_millis() >= 33 {
+                last_emit = std::time::Instant::now();
+                emit(
+                    seen,
+                    out.records.len() as u64,
+                    bytes,
+                    display_dir(&root, &dir),
+                    progress,
+                );
             }
             let Ok(entry) = entry else {
                 out.skipped.push(SkipReason::IoError);
@@ -269,7 +285,7 @@ pub fn scan_rule(
             }
         }
     }
-    emit(seen, out.records.len() as u64, bytes, progress);
+    emit(seen, out.records.len() as u64, bytes, None, progress);
     view.status = RuleStatus::Scanned {
         files: out.records.len() as u64,
         bytes,
@@ -288,6 +304,20 @@ impl Rule {
 }
 
 /// Revalide une règle sur un enregistrement juste avant la mutation.
+/// Deux derniers composants de `dir` sous `root`, pour l'affichage (jamais le chemin complet).
+fn display_dir(root: &Path, dir: &Path) -> Option<String> {
+    let rel = dir.strip_prefix(root).ok()?;
+    let parts: Vec<_> = rel
+        .components()
+        .filter_map(|c| c.as_os_str().to_str())
+        .collect();
+    if parts.is_empty() {
+        return None;
+    }
+    let tail = &parts[parts.len().saturating_sub(2)..];
+    Some(tail.join(std::path::MAIN_SEPARATOR_STR))
+}
+
 pub fn revalidate(rule: &Rule, rec: &CandidateRecord, ctx: &ScanContext) -> Result<(), SkipReason> {
     if rule.version != rec.rule_version {
         return Err(SkipReason::Changed);

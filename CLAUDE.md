@@ -33,13 +33,16 @@ avec CleanMyMac en qualité **sans le cloner**. Cadre :
 - Recherche **sur les techniques** (courbes, durées, chorégraphie, particules, shaders,
   profondeur, synchronisation avec les opérations). Sources autorisées tout de suite : vidéos et
   documents **publics**. Résultats dans `docs/motion-design/`.
-- **Analyse de l'application elle-même (binaire, ressources) : en attente.** CodeD-Roger dit
-  disposer d'une autorisation qu'il formalise ; il communiquera son périmètre. Ne rien
-  télécharger ni décompiler de MacPaw avant.
+- **Analyse de l'application elle-même (binaire, ressources) : BLOQUÉE.** Le 2026-12-15,
+  CodeD-Roger a transmis un *projet* d'accord MacPaw : non signé, prise d'effet au 16/12,
+  bénéficiaire « Jean Dupont / CyberSolutions » (pas lui), représentant MacPaw non identifié,
+  liste des IA autorisées vide (art. 7), aucun droit de distribution coché (art. 9). Il ne vaut
+  pas autorisation. Ne rien télécharger ni décompiler de MacPaw sans un accord **signé**, en
+  vigueur, au nom de CodeD-Roger/EnixLab, nommant Anthropic et OpenAI comme prestataires.
 - **Jamais** de code, d'asset, de shader ou d'animation propriétaire dans Ardoise, ni de
   reproduction de l'identité visuelle. On documente des comportements, on écrit des animations
   originales (plusieurs propositions), pilotées par les **vrais événements** du moteur Rust.
-- Vidéos téléchargées pour mesure : hors dépôt (`~/atelier/ardoise/`), jamais commitées.
+- Vidéos téléchargées pour mesure : hors dépôt (`~/atelier/projet-nettoyeur/videos/`, outils dans `~/.local/share/ardoise-mesure/venv`), jamais commitées.
 - Outils REA / GhidraMCP / animation-reverse-engineering : **audit avant toute installation**.
 - Cibles : 60 FPS, CPU/GPU mesurés, pause fenêtre réduite, mode machine faible, mouvement réduit,
   aucune régression. Max **2 agents simultanés** (Claude + Codex de préférence).
