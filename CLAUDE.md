@@ -33,7 +33,7 @@ avec CleanMyMac en qualité **sans le cloner**. Cadre :
 - Recherche **sur les techniques** (courbes, durées, chorégraphie, particules, shaders,
   profondeur, synchronisation avec les opérations). Sources autorisées tout de suite : vidéos et
   documents **publics**. Résultats dans `docs/motion-design/`.
-- **Analyse de l'application elle-même (binaire, ressources) : autorisée.** CodeD-Roger dispose d'une autorisation MacPaw signée et en vigueur.
+- **Analyse de l'application elle-même (binaire, ressources) : BLOQUÉE.** Pas d'accord signé en vigueur au nom de CodeD-Roger/EnixLab. Ne rien télécharger ni décompiler de MacPaw sans un accord signé, en vigueur, au nom de CodeD-Roger/EnixLab, nommant Anthropic et OpenAI comme prestataires.
 - **Jamais** de code, d'asset, de shader ou d'animation propriétaire dans Ardoise, ni de
   reproduction de l'identité visuelle. On documente des comportements, on écrit des animations
   originales (plusieurs propositions), pilotées par les **vrais événements** du moteur Rust.
@@ -55,7 +55,12 @@ avec CleanMyMac en qualité **sans le cloner**. Cadre :
   (5174) ; captures : `python -I mesure/capture.py <url> <dossier> <ms,...>`.
 - Piège : le mode « temps virtuel » de chrome-headless ne fait pas tourner rAF → capturer en temps
   réel via DevTools (`capture.py`). Les WAAPI doivent passer par `ticker.track()` pour suivre le ralenti.
-- Suite : valider entrée/sortie de l'objet et réorganisation des tuiles par mesure ; puis, sur
+- Validé par mesure (dépôt de références) : fond linéaire 500 ms, sortie objet +60/250 ms, entrée
+  +470/190 ms, surcroît de lumière +8 % / 650 ms. Non validé : tuiles (4 images seulement à 24 i/s).
+- **Décision en attente de CodeD-Roger** : l'installateur avec WebView2 hors ligne pèse **302 Mo**
+  (2,3 Mo avant). Windows 11 intègre déjà WebView2 ; `embedBootstrapper` (~+2 Mo, Internet requis
+  seulement si WebView2 absent) serait l'alternative.
+- Suite : puis, sur
   demande de CodeD-Roger, animations originales (pistes : `docs/motion-design/recommandations.md`).
 
 ## Décisions techniques
