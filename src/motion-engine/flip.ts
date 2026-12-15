@@ -1,6 +1,7 @@
 // FLIP : mesurer (First), muter le DOM (Last), inverser (Invert), jouer (Play) en transform,
 // donc sans recalcul de mise en page pendant l'animation.
 
+import { ticker } from "./clock";
 import { springToCss, type SpringParams } from "./easing";
 
 export interface FlipOptions {
@@ -27,13 +28,13 @@ export function play(before: Map<HTMLElement, DOMRect>, o: FlipOptions): Animati
     const dx = a.left - b.left, dy = a.top - b.top, sx = a.width / b.width, sy = a.height / b.height;
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.005 && Math.abs(sy - 1) < 0.005) continue;
     out.push(
-      el.animate(
+      ticker.track(el.animate(
         [
           { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
           { transformOrigin: "0 0", transform: "none" },
         ],
         { duration: durationMs, easing },
-      ),
+      )),
     );
   }
   return out;

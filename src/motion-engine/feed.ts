@@ -19,6 +19,8 @@ export class ScanFeed {
   /** Identifiants des règles déjà terminées, dans l'ordre. */
   finishedRules: string[] = [];
   summary: ScanSummary | null = null;
+  /** Derniers compteurs réels connus par règle (candidats, octets, entrées vues). */
+  results: Record<string, { candidates: number; bytes: number; files: number }> = {};
   readonly follower = new ProgressFollower();
   readonly rate = new RateMeter();
   /** Progression affichée (lissée), avancée une seule fois par image quel que soit le nombre de vues. */
@@ -45,6 +47,7 @@ export class ScanFeed {
     this.last = null;
     this.finishedRules = [];
     this.summary = null;
+    this.results = {};
     this.follower.reset();
     this.rate.rate = 0;
     this.display = 0;
@@ -56,6 +59,7 @@ export class ScanFeed {
     const ruleChanged = !this.last || this.last.rule_id !== ev.rule_id;
     if (ruleChanged && this.last) this.finishedRules = [...this.finishedRules, this.last.rule_id];
     this.last = ev;
+    this.results[ev.rule_id] = { candidates: ev.candidates, bytes: ev.bytes, files: ev.files_seen };
     this.clockMs = tMs;
     this.follower.set(scanFraction(ev));
     this.rate.sample(ev.files_seen, tMs);
@@ -74,6 +78,7 @@ export class ScanFeed {
     this.last = null;
     this.finishedRules = [];
     this.summary = null;
+    this.results = {};
     this.follower.reset();
     this.display = 0;
     this.off?.();

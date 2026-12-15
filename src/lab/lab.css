@@ -32,3 +32,4 @@ body { background: var(--bg); color: var(--text); font: 14px/1.45 var(--font-san
 .lab-hud { position: sticky; bottom: 0; display: flex; gap: 16px; align-items: center; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--bg-elev); font: 12px var(--font-mono); color: var(--text-muted); }
 .lab-hud .ok { color: var(--accent-strong); } .lab-hud .mid { color: var(--warn); } .lab-hud .bad { color: var(--danger); }
 @media (max-width: 1100px) { .lab-stages.n2 { grid-template-columns: 1fr; } .lab { grid-template-columns: 180px 1fr; } }
+.lab-error { position: absolute; inset: 0; margin: 0; padding: 16px; overflow: auto; color: var(--danger); font: 12px var(--font-mono); white-space: pre-wrap; }

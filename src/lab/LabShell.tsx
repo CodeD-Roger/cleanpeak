@@ -1,7 +1,7 @@
 // Animation Lab : prévisualiser, comparer (A/B), régler et mesurer chaque animation isolément.
 // Les scènes sont pilotées par une trace RÉELLE du moteur Rust, rejouée sur l'horloge commune.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { governor, ScanFeed, ticker, TraceReplayer, useTier, type ScanTrace, type Tier } from "../motion-engine";
 import type { ParamDef, ParamValues, SceneDef } from "./types";
 import "./lab.css";
@@ -11,6 +11,15 @@ type Source = "trace" | "manual";
 const KEY = (id: string, v: string) => `ardoise-lab:${id}:${v}`;
 
 function load(scene: SceneDef, v: string): ParamValues {
+  // `?p.<nom>=<valeur>` : réglage imposé par l'URL (mesures automatisées), prioritaire.
+  const q = new URLSearchParams(location.search);
+  const fromUrl: ParamValues = {};
+  for (const [name, def] of Object.entries(scene.schema)) {
+    const raw = q.get(`p.${name}`);
+    if (raw === null) continue;
+    fromUrl[name] = def.kind === "number" ? Number(raw) : def.kind === "bool" ? raw === "1" : raw;
+  }
+  if (Object.keys(fromUrl).length) return { ...scene.defaults, ...fromUrl };
   try {
     const raw = localStorage.getItem(KEY(scene.id, v));
     if (raw) return { ...scene.defaults, ...(JSON.parse(raw) as ParamValues) };
@@ -90,7 +99,7 @@ export function LabShell({ scenes, traces, title }: { scenes: SceneDef[]; traces
   const [traceName, setTraceName] = useState(traceNames[0]);
   const [stretch, setStretch] = useState(8);
   const [manual, setManual] = useState(0);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(() => Number(query.get("speed") ?? 1) || 1);
   const [paused, setPaused] = useState(false);
   const { tier } = useTier();
   const replay = useRef<{ off: () => void } | null>(null);
@@ -253,7 +262,9 @@ export function LabShell({ scenes, traces, title }: { scenes: SceneDef[]; traces
             <div key={v} className="lab-stage-wrap">
               {ab && <span className="lab-tag">{v}</span>}
               <div className="lab-stage">
-                <SceneHost C={C} params={p} feed={feed} />
+                <SceneBoundary resetKey={scene.id}>
+                  <SceneHost C={C} params={p} feed={feed} />
+                </SceneBoundary>
               </div>
               <div className="lab-params">
                 {Object.entries(scene.schema).map(([name, def]) => (
@@ -275,6 +286,21 @@ export function LabShell({ scenes, traces, title }: { scenes: SceneDef[]; traces
       </main>
     </div>
   );
+}
+
+/** Une scène en erreur n'emporte pas le Lab : l'erreur s'affiche dans sa propre zone. */
+class SceneBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    if (this.state.error) return <pre className="lab-error">Erreur de la scène : {String(this.state.error.stack ?? this.state.error)}</pre>;
+    return this.props.children;
+  }
 }
 
 function SceneHost({ C, params, feed }: { C: SceneDef["Component"]; params: ParamValues; feed: ScanFeed }) {

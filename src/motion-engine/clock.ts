@@ -45,8 +45,26 @@ type Caf = (id: number) => void;
 
 export class Ticker {
   readonly stats = new FrameStats();
-  /** Facteur de vitesse (le Lab ralentit ; 1 en production). */
-  timeScale = 1;
+  private scale = 1;
+  private anims = new Set<Animation>();
+  /** Facteur de vitesse (le Lab ralentit ; 1 en production). S'applique aussi aux animations
+   *  WAAPI enregistrées par `track`. */
+  get timeScale() {
+    return this.scale;
+  }
+  set timeScale(v: number) {
+    this.scale = v;
+    for (const a of this.anims) a.playbackRate = v;
+  }
+  /** Fait suivre à une animation WAAPI la vitesse de l'horloge (ralenti, pause du Lab). */
+  track<A extends Animation>(a: A): A {
+    a.playbackRate = this.scale;
+    this.anims.add(a);
+    const drop = () => this.anims.delete(a);
+    a.addEventListener("finish", drop);
+    a.addEventListener("cancel", drop);
+    return a;
+  }
   private subs = new Set<FrameCallback>();
   private id: number | null = null;
   private last: number | null = null;
