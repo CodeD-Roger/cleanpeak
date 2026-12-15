@@ -30,7 +30,8 @@ dures du mandat :
 - **Tauri 2 + Rust + React/TypeScript/Vite**. Workspace Cargo : `crates/core` (moteur pur,
   testable sans interface), `crates/platform` (adaptateurs OS), `src-tauri` (IPC). Front dans `src/`.
 - **Nettoyage = déplacement en quarantaine**, jamais de suppression en alpha. Quarantaine dans
-  `%LOCALAPPDATA%\Ardoise\quarantine`, même volume que les cibles : un renommage atomique, donc
+  `%LOCALAPPDATA%\ArdoiseData\quarantine` (**pas** `%LOCALAPPDATA%\Ardoise` : c'est le dossier
+  d'installation NSIS par utilisateur, une désinstallation l'emporterait), même volume que les cibles : un renommage atomique, donc
   **aucun octet libéré** tant qu'il n'y a pas de purge (P1). L'interface le dit clairement.
 - Sûreté Windows : le fichier est ouvert sans suivre les reparse points, en accès exclusif
   (verrouillé → ignoré), identité (volume + index) et taille/mtime comparées à l'analyse, chemin
@@ -51,6 +52,16 @@ P2 : macOS/Linux natifs, tray, signature, animations avancées.
 
 ## État
 
-- 11:14 — environnement vérifié, Codex mission 1 (benchmark) lancée en arrière-plan
-  (sortie dans le scratchpad de session, à recopier dans `docs/benchmark.md`).
-- En cours : moteur `crates/core`.
+- 11:14 — environnement vérifié ; Codex mission 1 (benchmark) → `docs/benchmark.md`.
+- 11:40 — moteur `crates/core` (31 tests) poussé ; ADR 0001 sur le périmètre.
+- 11:50–13:02 — agent plateforme (worktree) : `crates/platform` (26 tests), intégré en fast-forward.
+- 13:06 — IPC Tauri, interface complète, CI, docs poussés (`76b0677`). CI run lancé ; Codex
+  mission 2 (revue, `gpt-6.3-astra`, effort high) en cours, sortie dans le scratchpad de session.
+- Reste : lire la CI, corriger, intégrer les findings Codex, tag `v0.1.0-alpha.1` (le job
+  `release` crée la prerelease), `docs/handoff.md`.
+
+## Commandes utiles
+
+- Tests : `npm test`, `npm run typecheck`, `cargo test -p ardoise-core -p ardoise-platform`.
+- Vérif Windows locale : `cargo clippy -p ardoise-core -p ardoise-platform --tests --target x86_64-pc-windows-msvc -- -D warnings`.
+- CI : `gh run list`, `gh run view <id> --log-failed`.
