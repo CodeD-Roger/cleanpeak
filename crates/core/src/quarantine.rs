@@ -301,10 +301,13 @@ impl Quarantine {
             for i in 0..m.items.len() {
                 let it = m.items[i].clone();
                 let q = self.files_dir(&m.operation_id).join(it.n.to_string());
+                // Ok(true) : présent et identique ; Ok(false) : absence confirmée ;
+                // Err : erreur d'accès OU fichier présent mais différent → non tranché.
                 let here = match safefs::probe(&q) {
-                    Ok(f) => Ok(f.identity == it.identity && f.size == it.size),
+                    Ok(f) if f.identity == it.identity && f.size == it.size => Ok(true),
+                    Ok(_) => Err(()),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-                    Err(e) => Err(e),
+                    Err(_) => Err(()),
                 };
                 let next = match (&it.status, here) {
                     (ItemStatus::Pending | ItemStatus::Unresolved, Ok(true)) => ItemStatus::Moved,
@@ -356,6 +359,7 @@ impl Quarantine {
             restored: 0,
             renamed_on_collision: 0,
             failed: vec![],
+            warning: None,
         };
         let targets: Vec<usize> = (0..m.items.len())
             .filter(|&i| only.is_none_or(|sel| sel.contains(&m.items[i].n)))
@@ -391,10 +395,17 @@ impl Quarantine {
                 }
             };
             if (k + 1) % 200 == 0 {
-                self.save(&m)?;
+                if let Err(e) = self.save(&m) {
+                    out.warning = Some(format!("journal non écrit ({e}) : restauration arrêtée, l'état sera réconcilié au prochain démarrage"));
+                    break;
+                }
             }
         }
-        self.save(&m)?;
+        if let Err(e) = self.save(&m) {
+            out.warning = Some(format!(
+                "journal non écrit ({e}) : l'état sera réconcilié au prochain démarrage"
+            ));
+        }
         out.failed = crate::model::count_skips(failures);
         Ok(out)
     }
@@ -473,7 +484,10 @@ fn find_restored(it: &Item) -> Option<PathBuf> {
     for c in candidates {
         let p = parent.join(&c);
         if let Ok(f) = safefs::probe(&p) {
-            if f.identity == it.identity && f.size == it.size {
+            if f.identity == it.identity
+                && f.size == it.size
+                && (it.precise_mtime.is_none() || f.precise_mtime == it.precise_mtime)
+            {
                 return Some(p);
             }
         }

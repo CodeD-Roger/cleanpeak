@@ -586,13 +586,20 @@ fn tampered_manifest_is_reported_and_cannot_redirect_restore() {
     std::fs::create_dir_all(&victim).unwrap();
     let canon_temp = std::fs::canonicalize(&e.temp).unwrap();
     let canon_victim = std::fs::canonicalize(&victim).unwrap();
-    let forged = original.replace(canon_temp.to_str().unwrap(), canon_victim.to_str().unwrap());
-    std::fs::write(&mpath, &forged).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&original).unwrap();
+    let item = &mut v["items"][0];
+    item["root"] = serde_json::json!(canon_victim);
+    item["original"] = serde_json::json!(canon_victim.join("a.tmp"));
+    // La falsification est bien effective (sinon le test ne prouverait rien).
+    assert_ne!(item["root"], serde_json::json!(canon_temp));
+    std::fs::write(&mpath, serde_json::to_vec(&v).unwrap()).unwrap();
     let res = eng.restore(&out.operation_id, None).unwrap();
     assert_eq!(res.restored, 0);
     assert!(std::fs::read_dir(&victim).unwrap().next().is_none());
     // 2. Un identifiant interne différent du dossier : manifeste invalide, signalé.
-    std::fs::write(&mpath, original.replace(&out.operation_id, "1-other")).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&original).unwrap();
+    v["operation_id"] = serde_json::json!("1-other");
+    std::fs::write(&mpath, serde_json::to_vec(&v).unwrap()).unwrap();
     let l = eng.quarantine().list();
     assert_eq!(l.invalid_manifests, 1);
     assert!(eng.restore(&out.operation_id, None).is_err());
@@ -619,10 +626,10 @@ fn interrupted_restore_is_reconciled() {
         .join("quarantine")
         .join(&out.operation_id)
         .join("manifest.json");
-    let m = std::fs::read_to_string(&mpath)
-        .unwrap()
-        .replace("\"kind\": \"moved\"", "\"kind\": \"restoring\"");
-    std::fs::write(&mpath, m).unwrap();
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&mpath).unwrap()).unwrap();
+    v["items"][0]["status"] = serde_json::json!({ "kind": "restoring" });
+    std::fs::write(&mpath, serde_json::to_vec(&v).unwrap()).unwrap();
     std::fs::write(e.temp.join("a.tmp"), b"occupant").unwrap();
     std::fs::rename(
         e.data

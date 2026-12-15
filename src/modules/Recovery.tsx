@@ -57,6 +57,7 @@ export function Recovery() {
       {result && (
         <Note>
           {t("recovery.restored", { count: result.restored })}
+          {result.warning && ` — ${result.warning}`}
           {result.renamed_on_collision > 0 && ` (${t("recovery.renamed", { count: result.renamed_on_collision })})`}
           {result.failed.length > 0 && (
             <>

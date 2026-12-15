@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Version des contrats IPC. À incrémenter à chaque changement incompatible.
-pub const CONTRACT_VERSION: u32 = 1;
+pub const CONTRACT_VERSION: u32 = 2;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -175,6 +175,7 @@ pub struct RestoreOutcome {
     pub restored: u64,
     pub renamed_on_collision: u64,
     pub failed: Vec<SkipCount>,
+    pub warning: Option<String>,
 }
 
 /// Erreur renvoyée à l'interface : un code stable et un message lisible.

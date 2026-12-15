@@ -6,4 +6,7 @@ Aucun secret ni journal privé complet.
 | Heure (UTC) | Agent | Modèle vérifié | Mission | Résultat |
 |---|---|---|---|---|
 | 11:16–11:40 | Codex CLI 0.175.0 (`codex exec --sandbox read-only`) | `gpt-6.3-astra` (présent dans `models_cache.json`, confirmé par l'en-tête de session) | Mission 1 : benchmark produit, correspondance Windows, risques, cibles de nettoyage, critères d'acceptation | ~1 550 mots, recherche web active → `docs/benchmark.md` |
-| 11:14– | Claude principal (Opus 5.5) | — | Orchestration, moteur `crates/core`, IPC, interface | en cours |
+| 11:14– | Claude principal (Opus 5.5) | — | Orchestration, moteur `crates/core`, IPC, interface, CI, intégration, corrections | voir `docs/progress.md` |
+| 11:50–13:02 | Agent Claude « plateforme » (worktree isolé, branche `worktree-agent-…`) | Opus 5.5 | Modules `crates/platform` : monitoring, applications, démarrage, sécurité, panneaux, dossiers connus | 4 commits, 26 tests, clippy Windows propre ; intégré en fast-forward. Durée bien supérieure à la cible (~35 min). |
+| 13:07–13:12 | Codex CLI (`codex exec --sandbox read-only`, effort high) | `gpt-6.3-astra` | Mission 2 : revue indépendante du dépôt complet | 4 critiques, 5 élevés, 4 moyens, 1 faible ; verdict « ne pas livrer en l'état ». Tous les critiques et élevés corrigés dans `0750c70` (voir `docs/handoff.md`). |
+| 13:16– | Codex CLI (lecture seule, effort high) | `gpt-6.3-astra` | Mission 3 : vérification ciblée des corrections | 5 corrigés, 7 partiels, 1 test Windows cassé (remplacement JSON) ; correctifs rapides appliqués, reliquats dans `docs/handoff.md` §5 et §7 |

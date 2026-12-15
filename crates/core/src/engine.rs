@@ -392,7 +392,9 @@ impl Engine {
             }
         }
         outcome.skipped = count_skips(skipped);
-        let status = if outcome.moved == outcome.requested {
+        let status = if outcome.warning.is_some() {
+            OpStatus::Partial
+        } else if outcome.moved == outcome.requested {
             OpStatus::Ok
         } else if outcome.moved == 0 {
             OpStatus::Failed

@@ -90,6 +90,7 @@ export interface RestoreOutcome {
   restored: number;
   renamed_on_collision: number;
   failed: SkipCount[];
+  warning: string | null;
 }
 
 export interface ItemView {

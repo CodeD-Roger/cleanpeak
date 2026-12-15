@@ -77,6 +77,8 @@ impl Inner {
     }
 
     fn save_prefs(&self, p: &Prefs) -> Res<()> {
+        // Sans le verrou d'instance (moteur indisponible), on n'écrit rien.
+        self.engine()?;
         let path = self
             .prefs_path()
             .ok_or_else(|| err("io", "dossier de données inconnu"))?;

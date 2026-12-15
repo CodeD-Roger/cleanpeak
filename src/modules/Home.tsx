@@ -161,7 +161,9 @@ export function Home() {
       {report && !running && (
         <>
           <h2 className="section-title">{t("home.resultsTitle")}</h2>
-          {report.rules.some((r) => r.status.kind === "failed") && (
+          {report.rules.some(
+            (r) => r.status.kind === "failed" || (info.capabilities.cleanup && r.status.kind === "unsupported") || (r.status.kind === "scanned" && r.status.truncated),
+          ) && (
             <div style={{ marginBottom: 12 }}>
               <Note kind="warn">{t("home.partial")}</Note>
             </div>

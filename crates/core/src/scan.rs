@@ -45,7 +45,10 @@ impl Roots {
                 // Un composant qui est un lien ou une jonction : refusé.
                 Ok(_) => return None,
                 // Absent : la règle sera « dossier absent », rien à parcourir.
-                Err(_) => return Some(lad.join(parts.join(std::path::MAIN_SEPARATOR_STR))),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    return Some(lad.join(parts.join(std::path::MAIN_SEPARATOR_STR)))
+                }
+                Err(_) => return None,
             }
         }
         let canon = std::fs::canonicalize(&p).ok()?;
