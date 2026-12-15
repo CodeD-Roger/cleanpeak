@@ -6,9 +6,10 @@
 |---|---|
 | Nom de travail | **Ardoise** (aucune vérification juridique du nom) |
 | Dépôt | `CodeD-Roger/projet-nettoyeur` — **privé** — https://github.com/CodeD-Roger/projet-nettoyeur |
-| Branche / commit | `main` — voir la section « Résultats CI » pour le commit livré |
-| Installateur | `Ardoise_0.1.0-alpha.1_x64-setup.exe` (NSIS, installation par utilisateur, sans droits admin) + `SHA256SUMS.txt` |
-| Où le trouver | prerelease privée `v0.1.0-alpha.1` et artefact Actions `ardoise-windows-x64` (voir section 4) |
+| Branche / commit | `main`, tag `v0.1.0-alpha.1` sur `01c7b23` |
+| Installateur | `Ardoise_0.1.0-alpha.1_x64-setup.exe` (2,3 Mo, NSIS, installation par utilisateur, sans droits admin) + `SHA256SUMS.txt` |
+| SHA-256 | `7001a56662866b41d78b85395eb2ddd9a3dab7365db108d10642021370d9c16d` |
+| Prerelease | https://github.com/CodeD-Roger/projet-nettoyeur/releases/tag/v0.1.0-alpha.1 (prerelease, dépôt privé) |
 | Signature | **aucune** : SmartScreen avertira à l'installation |
 
 ## 2. État par module
@@ -46,9 +47,22 @@ cargo clippy -p ardoise-core -p ardoise-platform --tests -- -D warnings
 Linux/macOS : l'application compile (Tauri) mais le nettoyage, les inventaires et la sécurité y sont
 **désactivés et signalés comme tels** ; seule la surveillance et le stockage y fonctionnent.
 
-## 4. Résultats
+## 4. Résultats (run CI du tag `49551936430`, tout vert)
 
-Voir la section « Résultats CI » en fin de document (complétée après le dernier run).
+| Vérification | Résultat |
+|---|---|
+| Linux : `cargo fmt --check`, clippy `-D warnings`, typecheck TS | OK |
+| Linux : `cargo test` | core 11 + 26 intégration, platform 26 → **63 réussis** |
+| Linux : Vitest | **11 réussis** ; build Vite OK |
+| Windows natif : `cargo test` | core 10 + 23 intégration (dont fichier verrouillé, jonction, racine détournée, 2ᵉ instance, manifeste falsifié, reprises), platform 20 → **53 réussis** |
+| Windows : clippy application complète | OK |
+| Windows : `tauri build --bundles nsis` | OK, 2,3 Mo |
+| Test de fumée | installation silencieuse code 0 dans `%LOCALAPPDATA%\Ardoise`, application vivante après 12 s, arrêtée |
+| Prerelease | créée, 2 fichiers, empreinte ci-dessus |
+
+Historique honnête : deux runs rouges en cours de route et corrigés : formatage, test XDG sous
+Windows, inode réutilisé sur ext4, et 7 tests Windows cassés par un renommage relatif à `RootDirectory`.
+Aucune vérification manuelle sur un vrai poste Windows.
 
 ## 5. Agents et modèles
 
