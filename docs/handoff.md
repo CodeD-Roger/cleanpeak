@@ -67,7 +67,7 @@ Jamais plus de 3 agents actifs (orchestrateur + agent plateforme + Codex au plus
 | Constat | Suite |
 |---|---|
 | C1 jonction intermédiaire dans une racine | Corrigé : chaque composant sous `%LOCALAPPDATA%` doit être un dossier ordinaire, racine canonique = sous-dossier attendu, erreurs ≠ absence → refus. Test ajouté. |
-| C2 restauration hors racine | Corrigé pour le renommage (relatif au handle du dossier vérifié, ouvert sans suivre de lien, non renommable pendant l'opération). **Résiduel** : création des dossiers parents manquants par chemin (une course peut créer un dossier vide ailleurs, jamais y déposer le fichier). |
+| C2 restauration hors racine | Corrigé : dossier de destination ouvert sans suivre de lien, vérifié sous la racine et **tenu sans partage de suppression** pendant le renommage ; renommage vers son chemin réel puis **contrôle a posteriori** du chemin final du fichier (via son handle) avec annulation si écart. Le renommage relatif à `RootDirectory` a été essayé puis abandonné : refusé par le wrapper Win32 (7 tests Windows en échec en CI). **Résiduel** : création des dossiers parents manquants par chemin (une course peut créer un dossier vide ailleurs, jamais y laisser le fichier). |
 | C3 manifeste falsifiable | Corrigé : version, identifiant = dossier, numérotation, chemins, racine recalculée depuis la règle intégrée. **Résiduel** : pas de signature du manifeste (un processus local qui l'écrit peut changer la destination *dans* une racine autorisée). |
 | C4 temporaires écrasables | Corrigé (`create_new`, nom aléatoire, renommage atomique). |
 | E5 `%TEMP%` trop large | Corrigé (`%LOCALAPPDATA%\Temp` exactement). |

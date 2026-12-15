@@ -448,6 +448,9 @@ mod imp {
     }
 
     fn map_err(code: u32) -> SkipReason {
+        // Diagnostic des builds de test : le code Win32 exact.
+        #[cfg(debug_assertions)]
+        eprintln!("ardoise safefs: erreur Win32 {code}");
         match code {
             ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION => SkipReason::Locked,
             ERROR_ACCESS_DENIED => SkipReason::AccessDenied,
@@ -501,16 +504,27 @@ mod imp {
         if info(&d).map_err(map_err)?.kind != FileKind::Directory {
             return Err(SkipReason::Special);
         }
-        if !is_within(dest_root, &final_path(&d).map_err(map_err)?) {
+        let dest_dir_real = final_path(&d).map_err(map_err)?;
+        if !is_within(dest_root, &dest_dir_real) {
             return Err(SkipReason::OutsideRoot);
         }
-        rename_by_handle(&h, &d, dest_name).map_err(map_err)?;
+        // Le wrapper Win32 n'accepte pas de nom relatif à `RootDirectory` : on renomme vers le
+        // chemin absolu du dossier vérifié, que le handle `d` empêche de renommer ou remplacer.
+        let target = dest_dir_real.join(dest_name);
+        rename_by_handle(&h, &target).map_err(map_err)?;
+        // Contrôle a posteriori : le fichier (toujours ouvert) doit être exactement là.
+        let landed = final_path(&h).map_err(map_err)?;
+        if !(is_within(&target, &landed) && is_within(&landed, &target)) {
+            // Annule : remet le fichier à son emplacement réel d'avant.
+            let _ = rename_by_handle(&h, &real);
+            return Err(SkipReason::OutsideRoot);
+        }
         Ok(f.identity)
     }
 
-    /// Renomme le fichier ouvert `h` en `name`, **relativement** au dossier ouvert `dir`.
-    fn rename_by_handle(h: &Handle, dir: &Handle, name: &str) -> Result<(), u32> {
-        let name: Vec<u16> = std::ffi::OsStr::new(name).encode_wide().collect();
+    /// Renomme le fichier ouvert `h` vers le chemin absolu `dest` (préfixe `\\?\\` garanti).
+    fn rename_by_handle(h: &Handle, dest: &Path) -> Result<(), u32> {
+        let name: Vec<u16> = verbatim(dest).as_os_str().encode_wide().collect();
         let header = std::mem::size_of::<FILE_RENAME_INFO>();
         let bytes = header + name.len() * 2;
         // Tampon aligné sur 8 octets.
@@ -518,7 +532,7 @@ mod imp {
         let info = buf.as_mut_ptr() as *mut FILE_RENAME_INFO;
         unsafe {
             (*info).Anonymous.ReplaceIfExists = false;
-            (*info).RootDirectory = dir.0;
+            (*info).RootDirectory = std::ptr::null_mut();
             (*info).FileNameLength = (name.len() * 2) as u32;
             let dst = std::ptr::addr_of_mut!((*info).FileName) as *mut u16;
             std::ptr::copy_nonoverlapping(name.as_ptr(), dst, name.len());
