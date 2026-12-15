@@ -1,1 +1,27 @@
-//! Adaptateurs système.
+//! Adaptateurs système d'Ardoise. Windows est implémenté ; les autres systèmes renvoient
+//! `PlatformError::Unsupported` ou des valeurs `None` explicites.
+//!
+//! Propriété des fichiers : `types.rs` et `lib.rs` → Claude principal ; les modules
+//! d'implémentation → agent plateforme.
+
+pub mod apps;
+pub mod panels;
+pub mod roots;
+pub mod security;
+pub mod startup;
+pub mod system;
+pub mod types;
+
+pub use types::*;
+
+pub fn capabilities() -> Capabilities {
+    let win = cfg!(windows);
+    Capabilities {
+        os: std::env::consts::OS.into(),
+        cleanup: win,
+        apps: win,
+        startup: win,
+        security: win,
+        panels: win,
+    }
+}
