@@ -50,15 +50,17 @@ Toutes les mesures pixel extraites des NIBs + CAR + ObjC :
 - 15 modules avec groupes (Protection, Speed, Files)
 - 619 assets CAR, icônes nommées par module
 
-**Phase 2 — Composants React (EN COURS)** : commit `ccf7bb4`.
+**Phase 2 — Composants React (TERMINÉE)** : commits `49325d3` + `6411a69`.
 - `src/cmm/SmartScan.tsx` : 3 états (Intro → Progress → Results), timings exacts binaire
-- `src/cmm/cmm.css` : spinner 20 s, entrée items 500 ms spring, arc 389 ms
-- Sidebar 185 px restructurée avec 15 modules et groupes
-- Build Vite ✓, TypeScript ✓, serveur live 5173
+- `src/cmm/ModuleView.tsx` : composant générique pour les 14 modules secondaires
+- `src/cmm/modules.tsx` : 14 modules avec textes localization + couleurs d'accent par module
+- `src/cmm/icons/` : 15 icônes PNG 512×512 extraites du CAR, importées via `icons.ts`
+- `src/app/App.tsx` : sidebar 15 modules avec groupes exacts (Protection/Speed/Files), icônes PNG, transition 490 ms, mode sombre
+- `src/app/store.tsx` : Route type mis à jour (15 routes)
+- TypeScript ✓, 30/30 tests ✓
 
-**Suite Phase 2** : implémenter System Junk, Mail, Photo Junk, Trash Bins complets ;
-puis les modules Speed/Protection/Files. Chaque module = Intro + Progress + Results.
-Comparaison visuelle screenshot-par-screenshot ensuite (Phase 3 Mac).
+**Phase 3 — Animations branchées** : brancher le motion engine sur chaque module
+(ScanFeed + ticker), implémenter l'arc 389 ms piloté par événements Rust réels.
 
 ### État phase 2 (2026-12-15, ~14:20 UTC)
 
