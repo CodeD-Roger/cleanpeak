@@ -1,0 +1,445 @@
+//! Tests du moteur, exclusivement dans des dossiers temporaires.
+
+use ardoise_core::model::{RuleStatus, SkipReason};
+use ardoise_core::scan::Roots;
+use ardoise_core::{Engine, EngineError, Settings};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, SystemTime};
+
+struct Env {
+    _dir: tempfile::TempDir,
+    lad: PathBuf,
+    temp: PathBuf,
+    data: PathBuf,
+}
+
+fn env() -> Env {
+    let dir = tempfile::tempdir().unwrap();
+    let lad = dir.path().join("LocalAppData");
+    let temp = lad.join("Temp");
+    std::fs::create_dir_all(&temp).unwrap();
+    let data = lad.join("Ardoise");
+    Env { lad, temp, data, _dir: dir }
+}
+
+fn old_file(p: &Path, bytes: usize, days: u64) {
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, vec![7u8; bytes]).unwrap();
+    let t = SystemTime::now() - Duration::from_secs(days * 86_400);
+    std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+}
+
+fn engine(e: &Env) -> Engine {
+    let roots = Roots { local_app_data: Some(e.lad.clone()), temp: Some(e.temp.clone()) };
+    Engine::new(roots, &e.data, true).unwrap()
+}
+
+fn scan(eng: &Engine, s: &Settings) -> ardoise_core::model::ScanReport {
+    eng.scan(s, &AtomicBool::new(false), &mut |_| {})
+}
+
+fn ids(r: &ardoise_core::model::ScanReport) -> Vec<String> {
+    r.candidates.iter().map(|c| c.id.clone()).collect()
+}
+
+#[test]
+fn scan_is_read_only_and_respects_age() {
+    let e = env();
+    old_file(&e.temp.join("old.tmp"), 100, 30);
+    old_file(&e.temp.join("recent.tmp"), 100, 1);
+    old_file(&e.temp.join("sub/deep.log"), 50, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let names: Vec<_> = r.candidates.iter().map(|c| c.display_path.replace('\\', "/")).collect();
+    assert!(names.contains(&"old.tmp".to_string()));
+    assert!(names.contains(&"sub/deep.log".to_string()));
+    assert!(!names.iter().any(|n| n.contains("recent")));
+    assert_eq!(r.total_bytes, 150);
+    assert!(r.skipped.iter().any(|s| s.reason == SkipReason::TooRecent));
+    // Rien n'a bougé.
+    assert!(e.temp.join("old.tmp").exists());
+    // Les règles sans dossier sont signalées, pas en erreur.
+    assert!(r.rules.iter().any(|v| v.status == RuleStatus::RootMissing));
+}
+
+#[test]
+fn cleanup_moves_to_quarantine_and_reports_honest_metrics() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 1000, 30);
+    old_file(&e.lad.join("D3DSCache/x/blob.bin"), 500, 60);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    assert_eq!(r.candidates.len(), 2);
+    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    assert_eq!(out.moved, 2);
+    assert_eq!(out.bytes_selected, 1500);
+    assert_eq!(out.bytes_moved, 1500);
+    assert_eq!(out.bytes_freed, 0, "la quarantaine ne libère rien");
+    assert!(!e.temp.join("a.tmp").exists());
+    let ops = eng.quarantine().list();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0].in_quarantine, 2);
+}
+
+#[test]
+fn plan_is_single_use_and_rejects_forged_ids() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    old_file(&e.temp.join("b.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    assert_eq!(
+        eng.clean("bogus", &ids(&r), &Settings::default()),
+        Err(EngineError::PlanInvalid)
+    );
+    // Un identifiant inconnu invalide toute la demande, et consomme la session.
+    let mut forged = ids(&r);
+    forged.push("c999".into());
+    assert_eq!(eng.clean(&r.session_id, &forged, &Settings::default()), Err(EngineError::PlanInvalid));
+    assert!(e.temp.join("a.tmp").exists());
+    assert_eq!(
+        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        Err(EngineError::PlanInvalid),
+        "pas de rejeu"
+    );
+    let r2 = scan(&eng, &Settings::default());
+    eng.clean(&r2.session_id, &ids(&r2)[..1], &Settings::default()).unwrap();
+    assert_eq!(
+        eng.clean(&r2.session_id, &ids(&r2), &Settings::default()),
+        Err(EngineError::PlanInvalid),
+        "pas de rejeu après succès"
+    );
+}
+
+#[test]
+fn empty_selection_and_expired_plan_are_refused() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let mut eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    assert_eq!(eng.clean(&r.session_id, &[], &Settings::default()), Err(EngineError::EmptySelection));
+    eng.set_ttl_for_tests(Duration::from_millis(1));
+    let r = scan(&eng, &Settings::default());
+    std::thread::sleep(Duration::from_millis(20));
+    assert_eq!(eng.clean(&r.session_id, &ids(&r), &Settings::default()), Err(EngineError::PlanExpired));
+    assert!(e.temp.join("a.tmp").exists());
+}
+
+#[test]
+fn file_changed_after_scan_is_skipped() {
+    let e = env();
+    let f = e.temp.join("a.tmp");
+    old_file(&f, 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    // Remplacé par un autre fichier, ancien lui aussi.
+    std::fs::remove_file(&f).unwrap();
+    old_file(&f, 10, 30);
+    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    assert_eq!(out.moved, 0);
+    assert_eq!(out.skipped[0].reason, SkipReason::Changed);
+    assert!(f.exists());
+}
+
+#[test]
+fn vanished_file_is_reported_not_fatal() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    old_file(&e.temp.join("b.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    std::fs::remove_file(e.temp.join("a.tmp")).unwrap();
+    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    assert_eq!(out.moved, 1);
+    assert_eq!(out.skipped[0].reason, SkipReason::Vanished);
+}
+
+#[test]
+fn user_exclusions_apply_at_scan_and_at_cleanup() {
+    let e = env();
+    old_file(&e.temp.join("keep/a.tmp"), 10, 30);
+    old_file(&e.temp.join("b.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    assert_eq!(r.candidates.len(), 2);
+    let excl = Settings {
+        excluded_paths: vec![std::fs::canonicalize(e.temp.join("keep")).unwrap()],
+        disabled_rules: vec![],
+    };
+    let out = eng.clean(&r.session_id, &ids(&r), &excl).unwrap();
+    assert_eq!(out.moved, 1);
+    assert!(e.temp.join("keep/a.tmp").exists());
+    let r2 = scan(&eng, &excl);
+    assert_eq!(r2.candidates.len(), 0);
+}
+
+#[test]
+fn disabled_rule_is_not_scanned() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let s = Settings { excluded_paths: vec![], disabled_rules: vec!["user_temp".into()] };
+    let r = scan(&eng, &s);
+    assert!(r.candidates.is_empty());
+    assert!(r.rules.iter().any(|v| v.id == "user_temp" && v.status == RuleStatus::Disabled));
+}
+
+#[test]
+fn cancelled_scan_yields_no_plan() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = eng.scan(&Settings::default(), &AtomicBool::new(true), &mut |_| {});
+    assert!(r.cancelled);
+    assert_eq!(eng.clean(&r.session_id, &ids(&r), &Settings::default()), Err(EngineError::PlanInvalid));
+}
+
+#[test]
+fn mutation_disabled_engine_refuses() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let roots = Roots { local_app_data: Some(e.lad.clone()), temp: Some(e.temp.clone()) };
+    let eng = Engine::new(roots, &e.data, false).unwrap();
+    let r = scan(&eng, &Settings::default());
+    assert_eq!(eng.clean(&r.session_id, &ids(&r), &Settings::default()), Err(EngineError::Unsupported));
+    assert!(e.temp.join("a.tmp").exists());
+}
+
+#[test]
+fn temp_outside_local_app_data_is_unsupported() {
+    let e = env();
+    let outside = e._dir.path().join("elsewhere");
+    old_file(&outside.join("a.tmp"), 10, 30);
+    let roots = Roots { local_app_data: Some(e.lad.clone()), temp: Some(outside.clone()) };
+    let eng = Engine::new(roots, &e.data, true).unwrap();
+    let r = scan(&eng, &Settings::default());
+    assert!(r.candidates.is_empty());
+    assert!(r.rules.iter().any(|v| v.id == "user_temp" && v.status == RuleStatus::Unsupported));
+}
+
+#[test]
+fn data_dir_is_never_scanned() {
+    let e = env();
+    // Données d'Ardoise placées (à tort) sous %TEMP%.
+    let roots = Roots { local_app_data: Some(e.lad.clone()), temp: Some(e.temp.clone()) };
+    let data = e.temp.join("ArdoiseData");
+    let eng = Engine::new(roots, &data, true).unwrap();
+    old_file(&data.join("quarantine/x.tmp"), 10, 30);
+    old_file(&e.temp.join("ok.tmp"), 10, 30);
+    let r = scan(&eng, &Settings::default());
+    assert_eq!(r.candidates.len(), 1);
+    assert_eq!(r.candidates[0].display_path, "ok.tmp");
+}
+
+#[test]
+fn restore_brings_files_back_without_overwriting() {
+    let e = env();
+    let f = e.temp.join("dir/a.tmp");
+    old_file(&f, 10, 30);
+    old_file(&e.temp.join("b.tmp"), 20, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    assert_eq!(out.moved, 2);
+    // Un nouveau fichier occupe la place d'origine, et le dossier b a disparu.
+    std::fs::write(&f, b"new content").unwrap();
+    let res = eng.restore(&out.operation_id, None).unwrap();
+    assert_eq!(res.restored, 2);
+    assert_eq!(res.renamed_on_collision, 1);
+    assert_eq!(std::fs::read(&f).unwrap(), b"new content");
+    assert_eq!(std::fs::read(e.temp.join("dir/a (restored).tmp")).unwrap(), vec![7u8; 10]);
+    assert!(e.temp.join("b.tmp").exists());
+    let ops = eng.quarantine().list();
+    assert_eq!(ops[0].in_quarantine, 0);
+    assert_eq!(ops[0].restored, 2);
+    // Une seconde restauration ne fait rien.
+    assert_eq!(eng.restore(&out.operation_id, None).unwrap().restored, 0);
+}
+
+#[test]
+fn restore_rejects_bad_operation_ids() {
+    let e = env();
+    let eng = engine(&e);
+    assert!(eng.restore("../../etc", None).is_err());
+    assert!(eng.restore("unknown-op", None).is_err());
+}
+
+#[test]
+fn history_records_scan_cleanup_restore() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    eng.restore(&out.operation_id, None).unwrap();
+    let (h, corrupt) = eng.history().recent(10).unwrap();
+    assert_eq!(corrupt, 0);
+    let kinds: Vec<_> = h.iter().map(|x| format!("{:?}", x.kind)).collect();
+    assert_eq!(kinds, vec!["Restore", "Cleanup", "Scan"]);
+    assert_eq!(h[1].bytes_freed, 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinks_are_never_followed_or_moved() {
+    let e = env();
+    let outside = e._dir.path().join("precious");
+    old_file(&outside.join("doc.txt"), 10, 30);
+    std::os::unix::fs::symlink(&outside, e.temp.join("link_dir")).unwrap();
+    std::os::unix::fs::symlink(outside.join("doc.txt"), e.temp.join("link_file.tmp")).unwrap();
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    assert!(r.candidates.is_empty(), "{:?}", r.candidates);
+    assert!(r.skipped.iter().any(|s| s.reason == SkipReason::Special && s.count == 2));
+}
+
+#[cfg(unix)]
+#[test]
+fn directory_swapped_for_symlink_after_scan_is_refused() {
+    let e = env();
+    old_file(&e.temp.join("sub/a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    // Après l'analyse, le dossier est remplacé par un lien vers un fichier homonyme ailleurs.
+    let outside = e._dir.path().join("victim");
+    old_file(&outside.join("a.tmp"), 10, 30);
+    std::fs::remove_dir_all(e.temp.join("sub")).unwrap();
+    std::os::unix::fs::symlink(&outside, e.temp.join("sub")).unwrap();
+    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    assert_eq!(out.moved, 0);
+    assert!(outside.join("a.tmp").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn hardlinked_files_are_skipped() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    std::fs::hard_link(e.temp.join("a.tmp"), e._dir.path().join("elsewhere-link")).unwrap();
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    assert!(r.candidates.is_empty());
+    assert!(r.skipped.iter().any(|s| s.reason == SkipReason::HardLinked));
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_directory_is_counted_not_fatal() {
+    use std::os::unix::fs::PermissionsExt;
+    if unsafe { libc_geteuid() } == 0 {
+        return; // root ignore les permissions
+    }
+    let e = env();
+    let locked = e.temp.join("locked");
+    old_file(&locked.join("x.tmp"), 10, 30);
+    old_file(&e.temp.join("ok.tmp"), 10, 30);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(r.candidates.len(), 1);
+    assert!(r.skipped.iter().any(|s| s.reason == SkipReason::AccessDenied));
+}
+
+#[cfg(unix)]
+unsafe fn libc_geteuid() -> u32 {
+    extern "C" {
+        fn geteuid() -> u32;
+    }
+    geteuid()
+}
+
+#[cfg(windows)]
+#[test]
+fn locked_file_is_skipped_on_windows() {
+    let e = env();
+    let f = e.temp.join("locked.tmp");
+    old_file(&f, 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let _hold = std::fs::File::open(&f).unwrap();
+    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    assert_eq!(out.moved, 0);
+    assert_eq!(out.skipped[0].reason, SkipReason::Locked);
+    assert!(f.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn junction_is_not_traversed_on_windows() {
+    let e = env();
+    let outside = e._dir.path().join("precious");
+    old_file(&outside.join("doc.tmp"), 10, 30);
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(e.temp.join("junction"))
+        .arg(&outside)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    assert!(r.candidates.is_empty(), "{:?}", r.candidates);
+    assert!(r.skipped.iter().any(|s| s.reason == SkipReason::Special));
+}
+
+#[test]
+fn crash_during_cleanup_is_recovered() {
+    use ardoise_core::quarantine::{new_manifest, Item, ItemStatus, Quarantine};
+    let e = env();
+    let f = e.temp.join("a.tmp");
+    old_file(&f, 10, 30);
+    let g = e.temp.join("b.tmp");
+    old_file(&g, 10, 30);
+    let q = Quarantine::open(&e.data.join("quarantine")).unwrap();
+    let root = std::fs::canonicalize(&e.temp).unwrap();
+    let mk = |n: u32, p: &Path| {
+        let facts = ardoise_core::safefs::probe(p).unwrap();
+        Item {
+            n,
+            rule_id: "user_temp".into(),
+            root: root.clone(),
+            original: root.join(p.file_name().unwrap()),
+            size: facts.size,
+            modified: facts.modified,
+            identity: facts.identity,
+            status: ItemStatus::Pending,
+        }
+    };
+    let m = new_manifest("1-crash".into(), vec![mk(0, &f), mk(1, &g)]);
+    q.begin(&m).unwrap();
+    // Simule un arrêt brutal juste après le déplacement du premier fichier.
+    std::fs::rename(&f, e.data.join("quarantine/1-crash/files/0")).unwrap();
+    let eng = engine(&e);
+    let ops = eng.quarantine().list();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0].in_quarantine, 1);
+    assert!(g.exists());
+    let restored = eng.restore("1-crash", None).unwrap();
+    assert_eq!(restored.restored, 1);
+    assert!(f.exists());
+}
+
+#[test]
+fn storage_analysis_aggregates_without_following_links() {
+    let e = env();
+    old_file(&e.temp.join("a/big.bin"), 5000, 1);
+    old_file(&e.temp.join("a/b/small.bin"), 10, 1);
+    old_file(&e.temp.join("c.bin"), 100, 1);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(e._dir.path(), e.temp.join("loop")).unwrap();
+    let t = ardoise_core::storage::analyze(&e.temp, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+    assert_eq!(t.summary.total_bytes, 5110);
+    assert_eq!(t.summary.files, 3);
+    let kids = t.children(0).unwrap();
+    assert_eq!(kids[0].name, "a");
+    assert_eq!(kids[0].size, 5010);
+    assert_eq!(t.top_files()[0].name, "big.bin");
+    assert_eq!(t.top_files()[0].folder, "a");
+    assert_eq!(t.own_files(0).unwrap(), (100, 1));
+    #[cfg(unix)]
+    assert_eq!(t.summary.skipped_special, 1);
+    assert!(t.file_path(0).unwrap().ends_with("big.bin"));
+    assert!(t.children(9999).is_none());
+}

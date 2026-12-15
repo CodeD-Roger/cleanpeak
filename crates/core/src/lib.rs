@@ -1,0 +1,13 @@
+//! Moteur d'Ardoise : analyse en lecture seule et nettoyage réversible par quarantaine.
+//! Aucune dépendance à une interface graphique ; tout est testable en ligne de commande.
+
+pub mod engine;
+pub mod history;
+pub mod model;
+pub mod quarantine;
+pub mod rules;
+pub mod safefs;
+pub mod scan;
+pub mod storage;
+
+pub use engine::{Engine, EngineError, Settings};

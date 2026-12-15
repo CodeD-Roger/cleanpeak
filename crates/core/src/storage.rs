@@ -1,0 +1,270 @@
+//! Analyse de l'occupation d'un dossier : arborescence agrégée et plus gros fichiers.
+//! Lecture seule, sans suivre de lien, sans lire le contenu des fichiers.
+
+use crate::model::FileKind;
+use crate::safefs::{self, canonical_root, RootError};
+use serde::{Deserialize, Serialize};
+use std::collections::BinaryHeap;
+use std::cmp::Reverse;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub const MAX_ENTRIES: u64 = 2_000_000;
+pub const TOP_FILES: usize = 200;
+
+#[derive(Clone, Debug)]
+struct Node {
+    parent: Option<u32>,
+    name: String,
+    size: u64,
+    files: u64,
+    children: Vec<u32>,
+}
+
+#[derive(Clone, Debug)]
+struct BigFile {
+    size: u64,
+    parent: u32,
+    name: String,
+    modified: Option<i64>,
+}
+
+impl PartialEq for BigFile {
+    fn eq(&self, o: &Self) -> bool {
+        self.size == o.size
+    }
+}
+impl Eq for BigFile {}
+impl PartialOrd for BigFile {
+    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(o))
+    }
+}
+impl Ord for BigFile {
+    fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+        self.size.cmp(&o.size)
+    }
+}
+
+pub struct StorageTree {
+    root: PathBuf,
+    nodes: Vec<Node>,
+    top: Vec<BigFile>,
+    pub summary: StorageSummary,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct StorageSummary {
+    pub root_display: String,
+    pub root_id: u32,
+    pub total_bytes: u64,
+    pub files: u64,
+    pub dirs: u64,
+    pub skipped_special: u64,
+    pub unreadable: u64,
+    pub truncated: bool,
+    pub cancelled: bool,
+    pub duration_ms: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct NodeView {
+    pub id: u32,
+    pub name: String,
+    pub size: u64,
+    pub files: u64,
+    pub has_children: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct FileView {
+    /// Index dans la liste des plus gros fichiers.
+    pub id: u32,
+    pub name: String,
+    pub folder: String,
+    pub size: u64,
+    pub modified: Option<i64>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum StorageError {
+    Root(RootError),
+}
+
+pub fn analyze(
+    root: &Path,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<StorageTree, StorageError> {
+    let started = std::time::Instant::now();
+    let root = canonical_root(root).map_err(StorageError::Root)?;
+    let mut nodes = vec![Node {
+        parent: None,
+        name: root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.to_string_lossy().into_owned()),
+        size: 0,
+        files: 0,
+        children: vec![],
+    }];
+    let mut heap: BinaryHeap<Reverse<BigFile>> = BinaryHeap::new();
+    let mut s = StorageSummary {
+        root_display: root.to_string_lossy().trim_start_matches(r"\\?\").to_string(),
+        root_id: 0,
+        total_bytes: 0,
+        files: 0,
+        dirs: 0,
+        skipped_special: 0,
+        unreadable: 0,
+        truncated: false,
+        cancelled: false,
+        duration_ms: 0,
+    };
+    let mut stack: Vec<(PathBuf, u32)> = vec![(root.clone(), 0)];
+    let mut seen = 0u64;
+    'walk: while let Some((dir, id)) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            s.unreadable += 1;
+            continue;
+        };
+        for entry in entries {
+            if cancel.load(Ordering::Relaxed) {
+                s.cancelled = true;
+                break 'walk;
+            }
+            seen += 1;
+            if seen > MAX_ENTRIES {
+                s.truncated = true;
+                break 'walk;
+            }
+            if seen % 2_000 == 0 {
+                progress(seen, s.total_bytes);
+            }
+            let Ok(entry) = entry else {
+                s.unreadable += 1;
+                continue;
+            };
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+                s.unreadable += 1;
+                continue;
+            };
+            match safefs::kind_of(&meta) {
+                FileKind::Special => s.skipped_special += 1,
+                FileKind::Directory => {
+                    let child = nodes.len() as u32;
+                    nodes.push(Node { parent: Some(id), name, size: 0, files: 0, children: vec![] });
+                    nodes[id as usize].children.push(child);
+                    s.dirs += 1;
+                    stack.push((entry.path(), child));
+                }
+                FileKind::Regular => {
+                    let size = meta.len();
+                    nodes[id as usize].size += size;
+                    nodes[id as usize].files += 1;
+                    s.files += 1;
+                    s.total_bytes += size;
+                    let f = BigFile { size, parent: id, name, modified: safefs::mtime_secs(&meta) };
+                    if heap.len() < TOP_FILES {
+                        heap.push(Reverse(f));
+                    } else if heap.peek().is_some_and(|m| m.0.size < size) {
+                        heap.pop();
+                        heap.push(Reverse(f));
+                    }
+                }
+            }
+        }
+    }
+    // Les enfants ont toujours un index supérieur à leur parent : un parcours inverse agrège.
+    for i in (1..nodes.len()).rev() {
+        let (size, files) = (nodes[i].size, nodes[i].files);
+        let p = nodes[i].parent.expect("non racine") as usize;
+        nodes[p].size += size;
+        nodes[p].files += files;
+    }
+    let mut top: Vec<BigFile> = heap.into_iter().map(|r| r.0).collect();
+    top.sort_by(|a, b| b.size.cmp(&a.size));
+    s.duration_ms = started.elapsed().as_millis() as u64;
+    progress(seen, s.total_bytes);
+    Ok(StorageTree { root, nodes, top, summary: s })
+}
+
+impl StorageTree {
+    pub fn children(&self, id: u32) -> Option<Vec<NodeView>> {
+        let n = self.nodes.get(id as usize)?;
+        let mut v: Vec<NodeView> = n
+            .children
+            .iter()
+            .map(|&c| {
+                let c_node = &self.nodes[c as usize];
+                NodeView {
+                    id: c,
+                    name: c_node.name.clone(),
+                    size: c_node.size,
+                    files: c_node.files,
+                    has_children: !c_node.children.is_empty(),
+                }
+            })
+            .collect();
+        v.sort_by(|a, b| b.size.cmp(&a.size).then(a.name.cmp(&b.name)));
+        Some(v)
+    }
+
+    pub fn node(&self, id: u32) -> Option<NodeView> {
+        let n = self.nodes.get(id as usize)?;
+        Some(NodeView { id, name: n.name.clone(), size: n.size, files: n.files, has_children: !n.children.is_empty() })
+    }
+
+    /// Fichiers directement dans le dossier `id` : taille et nombre (agrégat).
+    pub fn own_files(&self, id: u32) -> Option<(u64, u64)> {
+        let n = self.nodes.get(id as usize)?;
+        let child_size: u64 = n.children.iter().map(|&c| self.nodes[c as usize].size).sum();
+        let child_files: u64 = n.children.iter().map(|&c| self.nodes[c as usize].files).sum();
+        Some((n.size - child_size, n.files - child_files))
+    }
+
+    pub fn breadcrumb(&self, id: u32) -> Vec<NodeView> {
+        let mut out = vec![];
+        let mut cur = Some(id);
+        while let Some(i) = cur {
+            if let Some(v) = self.node(i) {
+                out.push(v);
+            }
+            cur = self.nodes.get(i as usize).and_then(|n| n.parent);
+        }
+        out.reverse();
+        out
+    }
+
+    pub fn top_files(&self) -> Vec<FileView> {
+        self.top
+            .iter()
+            .enumerate()
+            .map(|(i, f)| FileView {
+                id: i as u32,
+                name: f.name.clone(),
+                folder: self.relative(f.parent),
+                size: f.size,
+                modified: f.modified,
+            })
+            .collect()
+    }
+
+    fn relative(&self, id: u32) -> String {
+        let crumbs = self.breadcrumb(id);
+        crumbs.iter().skip(1).map(|n| n.name.as_str()).collect::<Vec<_>>().join(std::path::MAIN_SEPARATOR_STR)
+    }
+
+    /// Chemin réel d'un dossier, pour « afficher dans l'explorateur » uniquement.
+    pub fn node_path(&self, id: u32) -> Option<PathBuf> {
+        self.nodes.get(id as usize)?;
+        let mut p = self.root.clone();
+        for n in self.breadcrumb(id).iter().skip(1) {
+            p.push(&n.name);
+        }
+        Some(p)
+    }
+
+    pub fn file_path(&self, id: u32) -> Option<PathBuf> {
+        let f = self.top.get(id as usize)?;
+        Some(self.node_path(f.parent)?.join(&f.name))
+    }
+}

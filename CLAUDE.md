@@ -1,31 +1,56 @@
-# projet-nettoyeur (nom provisoire)
+# Ardoise (nom de travail) — dépôt `projet-nettoyeur` (nom provisoire)
 
-> Nom temporaire : CodeD-Roger choisira le nom définitif plus tard (dossier + dépôt GitHub à renommer).
+> CodeD-Roger choisira le nom définitif (produit, dossier, dépôt GitHub). « Ardoise » n'a fait
+> l'objet d'aucune vérification juridique.
 
 ## Le projet
 
-Alternative open source, gratuite et multiplateforme à CleanMyMac (MacPaw a arrêté CleanMyPC le
-2025-04-22). Pas un énième nettoyeur de fichiers temporaires : rendre des opérations système
-complexes accessibles et rassurantes, avec une identité visuelle propre (aucune reprise du
-nom, des visuels ou du code de CleanMyMac).
+Alternative open source, gratuite, sans compte ni télémétrie, à CleanMyMac : nettoyage,
+diagnostic et entretien d'ordinateur. Windows 11 x64 d'abord (Windows 10 22H2 au mieux),
+macOS et Linux ensuite. Identité, code, textes et visuels originaux : on reprend les qualités
+d'expérience du produit de référence, jamais ses ressources, son nom ni ses écrans.
 
-## Décisions posées (2026-12-15)
+## Mission en cours (lancée le 2026-12-15 à 11:14 UTC, ~2 h, autonome)
 
-- **Windows d'abord** (.exe / .msi), macOS (.dmg) et Linux (.deb / AppImage) en phase 2.
-- Stack envisagée : **Tauri 2 + Rust** (moteur) + **React / TypeScript / Vite** (interface),
-  build via GitHub Actions. Pas d'Electron (une app d'optimisation ne doit pas être gourmande).
-- Dépôt **privé** au départ. Licence **Apache 2.0 proposée**, pas encore actée.
-- Aucune télémétrie, aucune dépendance à une IA dans le logiciel final.
-- **Aucune suppression irréversible en alpha** : tout nettoyage passe par une quarantaine restaurable.
+CodeD-Roger a donné un « prompt maître » : livrer une **v0.1.0-alpha.1 installable sous
+Windows** (installateur NSIS via GitHub Actions), poussée en **prerelease privée**. Contraintes
+dures du mandat :
 
-## Modules visés
+- Dépôt **privé**, aucune publication publique, aucun autre dépôt touché. Licence Apache-2.0 préparée.
+- **Max 3 agents** simultanés, orchestrateur compris (préférer 2). Codex (`gpt-6.3-astra`,
+  `codex exec --sandbox read-only`) : mission 1 benchmark, mission 2 revue indépendante.
+  Traces dans `docs/agent-log.md`.
+- **Aucune opération destructive sur la vraie machine**, tests d'écriture en dossiers temporaires.
+- Pas de données simulées présentées comme réelles ; un mode démo (fixtures) est étiqueté et
+  ne peut rien modifier. Bouton actif = fonction réelle, sinon désactivé avec explication.
+- Livrables de fin : `docs/handoff.md` (français), `docs/progress.md`, `docs/benchmark.md`.
 
-P0 : Smart Scan, Nettoyage, Stockage, Monitoring (CPU/RAM/disque/batterie), Applications,
-Démarrage, Sécurité (état Defender / pare-feu), Récupération (historique, quarantaine).
-P1 : Doublons, Confidentialité, Maintenance, Mises à jour logicielles, Space Explorer.
-P2 : System Tray, animations premium, moteurs natifs macOS / Linux.
+## Décisions techniques
+
+- **Tauri 2 + Rust + React/TypeScript/Vite**. Workspace Cargo : `crates/core` (moteur pur,
+  testable sans interface), `crates/platform` (adaptateurs OS), `src-tauri` (IPC). Front dans `src/`.
+- **Nettoyage = déplacement en quarantaine**, jamais de suppression en alpha. Quarantaine dans
+  `%LOCALAPPDATA%\Ardoise\quarantine`, même volume que les cibles : un renommage atomique, donc
+  **aucun octet libéré** tant qu'il n'y a pas de purge (P1). L'interface le dit clairement.
+- Sûreté Windows : le fichier est ouvert sans suivre les reparse points, en accès exclusif
+  (verrouillé → ignoré), identité (volume + index) et taille/mtime comparées à l'analyse, chemin
+  final vérifié sous la racine, puis renommé **par le handle** (`SetFileInformationByHandle`).
+- L'interface ne manipule que des **identifiants opaques** liés à une session d'analyse
+  expirable et à usage unique ; le backend dérive racines et règles.
+- Nettoyage **désactivé hors Windows** (le code Unix ne sert qu'aux tests du moteur).
+- Machine : pas de dépendances système Linux pour Tauri (pas de webkit installé) → on ne compile
+  pas l'app Tauri en local. Local : `cargo test -p ardoise-core`, `cargo check --target
+  x86_64-pc-windows-msvc` sur les crates, tests front. Build complet = CI Windows.
+- Rust installé dans le home via rustup (`~/.cargo/bin`, ajouter au PATH).
+
+## Modules
+
+P0 : Smart Scan, Nettoyage, Stockage, Monitoring, Applications, Démarrage, Sécurité, Récupération.
+P1 : doublons, treemap, caches navigateurs, mises à jour winget, démarrage réversible, purge.
+P2 : macOS/Linux natifs, tray, signature, animations avancées.
 
 ## État
 
-- 2026-12-15 : dépôt créé, vide. Un « prompt maître » de spécifications existe côté CodeD-Roger
-  mais n'est pas encore dans le dépôt.
+- 11:14 — environnement vérifié, Codex mission 1 (benchmark) lancée en arrière-plan
+  (sortie dans le scratchpad de session, à recopier dans `docs/benchmark.md`).
+- En cours : moteur `crates/core`.
