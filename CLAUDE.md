@@ -38,6 +38,28 @@ avec CleanMyMac en qualité **sans le cloner**. Cadre :
   aucune régression. Max **2 agents simultanés** (Claude + Codex de préférence).
 - Installateur : **WebView2 embarqué** (installable hors ligne sur tout Windows 11).
 
+### État phase 2 — session 3 (2026-12-15)
+
+**Phase 1 — Reverse UI (TERMINÉE)** : `docs/motion-design/ui-specs.md` commité.
+Toutes les mesures pixel extraites des NIBs + CAR + ObjC :
+- Sidebar 185 px, vue interne 143×293 px, offset (21,21)
+- Cercle progression `SmartScanProgressViewController` : 280×280 px à (305,222)
+- Bouton Intro "Let's Get Started!" : 362×44 px
+- Couleurs extraites : #9A9A9A (NSWhite 0.6027), #AAAAAA (0.6667), #B1B7BE, #BEC4CA
+- Polices : `.AppleSystemUIFont` (SF Pro Regular), `.AppleSystemUIFontMedium`
+- 15 modules avec groupes (Protection, Speed, Files)
+- 619 assets CAR, icônes nommées par module
+
+**Phase 2 — Composants React (EN COURS)** : commit `ccf7bb4`.
+- `src/cmm/SmartScan.tsx` : 3 états (Intro → Progress → Results), timings exacts binaire
+- `src/cmm/cmm.css` : spinner 20 s, entrée items 500 ms spring, arc 389 ms
+- Sidebar 185 px restructurée avec 15 modules et groupes
+- Build Vite ✓, TypeScript ✓, serveur live 5173
+
+**Suite Phase 2** : implémenter System Junk, Mail, Photo Junk, Trash Bins complets ;
+puis les modules Speed/Protection/Files. Chaque module = Intro + Progress + Results.
+Comparaison visuelle screenshot-par-screenshot ensuite (Phase 3 Mac).
+
 ### État phase 2 (2026-12-15, ~14:20 UTC)
 
 - Fait : `src/motion-engine/` (11 tests), Animation Lab `lab.html` (dev seulement), trace réelle
