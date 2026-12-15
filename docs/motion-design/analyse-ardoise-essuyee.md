@@ -73,6 +73,12 @@ densité de grains, relief, mica, hauteur de caméra, teinte du front.
 | audit 1 (Codex `gpt-6.3-astra`) | **5,3/10**. Bloquant : pierre propre grise et uniforme. Majeurs : front qui traverse 2/3 en 400 ms, reflet final peu lisible, résultat trop petit et ambigu, front « masque », grains en bulles qui traînent, halos du fond trop présents, identifiant technique affiché | tout ci-dessous |
 | v3 | front affiché à vitesse plafonnée (115 %/s, jamais en avance — vérifié par image) ; la fin visuelle attend le front ; noyau 0,5 % / pénombre 2,5 % / traîne humide 7 % ; grains 0,7–3 px, 450–1 000 ms ; résultat 42 px « 16 Mo à examiner », précision +70 ms ; statut en libellés utilisateur, catégorie ≤ 1 / 400 ms ; halos −35 % ; surcroît +14 % sur la pierre, fini en 680 ms ; reflet de studio oblique | nouveaux défauts vus : crénelage en blocs du relief, front en « fissure », pierre propre qui fait aluminium brossé |
 | v4 | relief filtré selon l'empreinte du pixel (`fwidth`), frontière ondulée basse fréquence, satiné irrégulier (rugosité 0,46 ± 0,13), chant mat, feuillets basse fréquence, mica perceptible | → audit Codex n° 2 |
+| audit 2 | **5,9/10** (+0,6). Bloquant inchangé : la pierre propre reste moins séduisante que la sale (gris moyen, ondulations molles → plastique/métal). Majeurs : rattrapage encore mécanique (tester 75–85 %/s, accélération ≤ 240 %/s²) ; front encore « ligne » (noyau −40 %, pénombre 4 %, traîne humide 10 %) ; position du front non recalée sur le % affiché aux extrémités (±2 points) ; reflet final trop bref et trop vif (550–700 ms, −25 %) ; vide typographique entre statut et résultat ; poussière invisible à taille réelle (65 % de 1–1,7 px, opacité 0,35–0,65) | **à faire en v5**, priorité : image fixe de l'état final d'abord |
+
+**Question de fond soulevée à l'audit 2** : la métaphore montre une pierre *nettoyée* alors que
+l'analyse n'a encore rien supprimé. Piste : pendant l'analyse, la lumière rasante **révèle** la
+craie (elle devient visible, comptée) ; l'essuyage n'a lieu qu'au nettoyage confirmé. À trancher
+par CodeD-Roger, avec le choix du concept après le renommage en CleanPeak.
 
 Défaut antérieur corrigé en chemin : la surveillance des performances gardait l'horloge
 éveillée en permanence (boucle d'images jamais arrêtée, dans le Lab **et l'application**) ;

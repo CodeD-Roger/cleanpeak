@@ -136,7 +136,14 @@ Piège : WebGL sur ce VPS = SwiftShader (CPU) : ~1 image/s à l'enregistrement, 
 
 **Animation n° 1 en cours : « L'ardoise qu'on essuie »** (Smart Scan), scène `cleanpeak-slate-scan`,
 spec + journal : `docs/motion-design/analyse-ardoise-essuyee.md` ; choix WebGL2 brut vs Three.js :
-`docs/motion-design/rendu-3d.md`. v1 → v2 faites ; v2 envoyée à Codex.
+`docs/motion-design/rendu-3d.md`. v1 → v4 faites ; audits Codex : v2 = 5,3/10, v4 = 5,9/10 (enregistrements et critiques dans
+`~/atelier/projet-nettoyeur/motion/2026-12-15-cleanpeak-v*/`). **Prochaine étape (v5)** : image fixe de
+l'état final propre d'abord (bloquant), puis la liste « audit 2 » du journal de la spec.
+**Décisions attendues de CodeD-Roger** : (1) garder le concept « ardoise » malgré le nom CleanPeak ?
+(2) l'analyse doit-elle *révéler* la craie et l'essuyage n'arriver qu'au nettoyage confirmé ?
+(3) `src/cmm/icons/` contient 15 icônes extraites du bundle CleanMyMac, servies par l'app : à
+retirer avant toute diffusion (contraire à « animations originales, exclusives »).
+Commits locaux non poussés (CodeD-Roger renomme le dépôt GitHub lui-même).
 Note : le concept « ardoise » date d'avant le renommage en CleanPeak — à confirmer par CodeD-Roger.
 
 ## Décisions techniques
