@@ -39,3 +39,24 @@ export function play(before: Map<HTMLElement, DOMRect>, o: FlipOptions): Animati
   }
   return out;
 }
+
+/**
+ * Variante « géométrie » : anime position et taille réelles (left/top/width/height) depuis
+ * l'ancienne boîte. Le contenu se remet en page à chaque image : pas de texte déformé, au prix
+ * d'un recalcul de mise en page — à réserver à quelques éléments positionnés en absolu.
+ */
+export function playLayout(before: Map<HTMLElement, DOMRect>, o: FlipOptions): Animation[] {
+  if (o.reduced) return [];
+  const { easing, durationMs } = springToCss(o.spring);
+  const out: Animation[] = [];
+  for (const [el, a] of before) {
+    const parent = el.offsetParent as HTMLElement | null;
+    if (!el.isConnected || !parent) continue;
+    const b = el.getBoundingClientRect();
+    if (Math.abs(a.left - b.left) < 0.5 && Math.abs(a.top - b.top) < 0.5 && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5) continue;
+    const p = parent.getBoundingClientRect();
+    const box = (r: DOMRect) => ({ left: `${r.left - p.left}px`, top: `${r.top - p.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    out.push(ticker.track(el.animate([box(a), box(b)], { duration: durationMs, easing })));
+  }
+  return out;
+}
