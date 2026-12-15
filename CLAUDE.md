@@ -25,6 +25,26 @@ dures du mandat :
   ne peut rien modifier. Bouton actif = fonction réelle, sinon désactivé avec explication.
 - Livrables de fin : `docs/handoff.md` (français), `docs/progress.md`, `docs/benchmark.md`.
 
+## Phase 2 — Motion design (lancée le 2026-12-15, autonome)
+
+Demande de CodeD-Roger : un **Animation Lab** et un moteur d'animations propre, pour rivaliser
+avec CleanMyMac en qualité **sans le cloner**. Cadre :
+
+- Recherche **sur les techniques** (courbes, durées, chorégraphie, particules, shaders,
+  profondeur, synchronisation avec les opérations). Sources autorisées tout de suite : vidéos et
+  documents **publics**. Résultats dans `docs/motion-design/`.
+- **Analyse de l'application elle-même (binaire, ressources) : en attente.** CodeD-Roger dit
+  disposer d'une autorisation qu'il formalise ; il communiquera son périmètre. Ne rien
+  télécharger ni décompiler de MacPaw avant.
+- **Jamais** de code, d'asset, de shader ou d'animation propriétaire dans Ardoise, ni de
+  reproduction de l'identité visuelle. On documente des comportements, on écrit des animations
+  originales (plusieurs propositions), pilotées par les **vrais événements** du moteur Rust.
+- Vidéos téléchargées pour mesure : hors dépôt (`~/atelier/ardoise/`), jamais commitées.
+- Outils REA / GhidraMCP / animation-reverse-engineering : **audit avant toute installation**.
+- Cibles : 60 FPS, CPU/GPU mesurés, pause fenêtre réduite, mode machine faible, mouvement réduit,
+  aucune régression. Max **2 agents simultanés** (Claude + Codex de préférence).
+- Installateur : **WebView2 embarqué** (installable hors ligne sur tout Windows 11).
+
 ## Décisions techniques
 
 - **Tauri 2 + Rust + React/TypeScript/Vite**. Workspace Cargo : `crates/core` (moteur pur,
