@@ -1,23 +1,11 @@
-import {
-  Activity,
-  AppWindow,
-  FlaskConical,
-  HardDrive,
-  Home,
-  LifeBuoy,
-  Power,
-  Settings as SettingsIcon,
-  ShieldCheck,
-  Sparkles,
-  TriangleAlert,
-} from "lucide-react";
-import { createContext, useContext, useEffect, useState, type ComponentType, type ReactElement } from "react";
+import "../cmm/cmm.css";
+import { createContext, useContext, useEffect, useState, type ReactElement } from "react";
 import { api, isTauri } from "../bridge/api";
 import type { AppInfo } from "../bridge/types";
 import { I18nProvider, detectLocale, useI18n, type Locale } from "../i18n";
-import { Logo, Skeleton } from "../components/ui";
+import { Skeleton } from "../components/ui";
 import { StoreProvider, useStore, type Route } from "./store";
-import { Home as HomePage } from "../modules/Home";
+import { SmartScan } from "../cmm/SmartScan";
 import { Cleanup } from "../modules/Cleanup";
 import { Storage } from "../modules/Storage";
 import { Monitor } from "../modules/Monitor";
@@ -26,6 +14,8 @@ import { Startup } from "../modules/Startup";
 import { Security } from "../modules/Security";
 import { Recovery } from "../modules/Recovery";
 import { Settings } from "../modules/Settings";
+
+// ---- Appearance context ------------------------------------------------
 
 export type ThemePref = "light" | "dark" | null;
 interface Appearance {
@@ -39,6 +29,8 @@ export const useAppearance = () => useContext(AppearanceCtx)!;
 function systemTheme(): "light" | "dark" {
   return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
+
+// ---- App root ----------------------------------------------------------
 
 export function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -63,14 +55,10 @@ export function App() {
   }, []);
 
   const theme = themePref ?? sysTheme;
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
 
   const locale = localePref ?? detectLocale();
-  useEffect(() => {
-    document.documentElement.lang = locale;
-  }, [locale]);
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
 
   const appearance: Appearance = {
     localePref,
@@ -83,18 +71,10 @@ export function App() {
   };
 
   if (fatal) {
-    return (
-      <div className="empty" role="alert">
-        {String(fatal instanceof Error ? fatal.message : fatal)}
-      </div>
-    );
+    return <div className="empty" role="alert">{String(fatal instanceof Error ? fatal.message : fatal)}</div>;
   }
   if (!info) {
-    return (
-      <div className="page">
-        <Skeleton lines={4} />
-      </div>
-    );
+    return <div className="page"><Skeleton lines={4} /></div>;
   }
   return (
     <I18nProvider locale={locale}>
@@ -107,96 +87,113 @@ export function App() {
   );
 }
 
-const NAV: { group?: string; items: { route: Route; icon: ComponentType<{ "aria-hidden"?: boolean }>; key: string }[] }[] = [
+// ---- Navigation (15 modules CleanMyMac X) ------------------------------
+
+// Icônes SVG inline simplifiées, 24×24, style "squircle" macOS
+const ICONS: Record<Route, string> = {
+  home:     "🔍",
+  cleanup:  "🧹",
+  storage:  "💾",
+  monitor:  "📊",
+  apps:     "📦",
+  startup:  "⚡",
+  security: "🛡",
+  recovery: "♻",
+  settings: "⚙",
+};
+
+// Structure navigation calquée sur CleanMyMac X (groupes + ordre)
+const NAV: { group?: string; items: { route: Route; label: string }[] }[] = [
   {
     items: [
-      { route: "home", icon: Home, key: "nav.home" },
-      { route: "cleanup", icon: Sparkles, key: "nav.cleanup" },
-      { route: "storage", icon: HardDrive, key: "nav.storage" },
-      { route: "monitor", icon: Activity, key: "nav.monitor" },
+      { route: "home",    label: "Smart Scan" },
     ],
   },
   {
-    group: "nav.groupInspect",
     items: [
-      { route: "apps", icon: AppWindow, key: "nav.apps" },
-      { route: "startup", icon: Power, key: "nav.startup" },
-      { route: "security", icon: ShieldCheck, key: "nav.security" },
+      { route: "cleanup", label: "System Junk" },
+      { route: "storage", label: "Large & Old Files" },
+      { route: "monitor", label: "Trash Bins" },
     ],
   },
   {
-    group: "nav.groupMaintain",
+    group: "Protection",
     items: [
-      { route: "recovery", icon: LifeBuoy, key: "nav.recovery" },
-      { route: "settings", icon: SettingsIcon, key: "nav.settings" },
+      { route: "security", label: "Malware Removal" },
+      { route: "recovery", label: "Privacy" },
+    ],
+  },
+  {
+    group: "Speed",
+    items: [
+      { route: "startup", label: "Maintenance" },
+      { route: "apps",    label: "Optimization" },
+    ],
+  },
+  {
+    group: "Files",
+    items: [
+      { route: "settings", label: "Applications" },
     ],
   },
 ];
 
+// ---- Shell -------------------------------------------------------------
+
 function Shell() {
   const { t } = useI18n();
-  const { route, go, demo, info, scan } = useStore();
+  const { route, go, demo, info } = useStore();
+
   const pages: Record<Route, ReactElement> = {
-    home: <HomePage />,
-    cleanup: <Cleanup />,
-    storage: <Storage />,
-    monitor: <Monitor />,
-    apps: <Apps />,
-    startup: <Startup />,
+    home:     <SmartScan />,
+    cleanup:  <Cleanup />,
+    storage:  <Storage />,
+    monitor:  <Monitor />,
+    apps:     <Apps />,
+    startup:  <Startup />,
     security: <Security />,
     recovery: <Recovery />,
     settings: <Settings />,
   };
+
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label="Navigation">
-        <div className="brand">
-          <Logo />
-          <span className="brand-name">{t("app.name")}</span>
-          <span className="brand-badge">alpha</span>
+      {/* Sidebar 185 px — specs ModulesListWindowController NIB */}
+      <nav className="sidebar cmm-sidebar" aria-label={t("app.name")}>
+        {/* En-tête : nom app uniquement, pas d'icône dans CleanMyMac */}
+        <div className="cmm-brand">
+          <span className="cmm-brand-name">CleanMyMac</span>
         </div>
+
         {NAV.map((g, gi) => (
-          <div key={gi}>
-            {g.group && <div className="nav-group">{t(g.group)}</div>}
-            {g.items.map(({ route: r, icon: Icon, key }) => (
+          <div key={gi} className="cmm-nav-section">
+            {g.group && <div className="cmm-nav-group">{g.group}</div>}
+            {g.items.map(({ route: r, label }) => (
               <button
                 key={r}
-                className="nav-item"
+                className="nav-item cmm-nav-item"
                 aria-current={route === r ? "page" : undefined}
                 onClick={() => go(r)}
-                title={t(key)}
+                title={label}
               >
-                <Icon aria-hidden />
-                <span>{t(key)}</span>
-                {r === "cleanup" && scan.report && scan.report.candidates.length > 0 && (
-                  <span className="nav-dot" aria-label={t("home.resultsTitle")} />
-                )}
+                <span className="cmm-nav-icon" aria-hidden>{ICONS[r]}</span>
+                <span className="cmm-nav-label">{label}</span>
               </button>
             ))}
           </div>
         ))}
+
         <div className="sidebar-foot">
-          {t("app.tagline")}
-          <br />v{info.version}
+          v{info.version}
+          {demo && <span className="cmm-demo-badge">Demo</span>}
         </div>
       </nav>
+
+      {/* Zone contenu principale */}
       <main className="main">
-        {demo && (
-          <div className="banner demo" role="status">
-            <FlaskConical aria-hidden /> {t("app.demo")}
-          </div>
-        )}
-        {info.engine_error && (
-          <div className="banner error" role="alert">
-            <TriangleAlert aria-hidden /> {t("app.engineError", { message: info.engine_error })}
-          </div>
-        )}
-        {info.prefs_warning && (
-          <div className="banner error" role="alert">
-            <TriangleAlert aria-hidden /> {info.prefs_warning}
-          </div>
-        )}
-        <div key={route}>{pages[route]}</div>
+        <div key={route} style={{ minHeight: "100%" }}>
+          {pages[route]}
+        </div>
       </main>
     </div>
   );
