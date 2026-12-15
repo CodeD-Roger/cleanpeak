@@ -25,7 +25,11 @@ pub struct Expected {
 
 impl Expected {
     pub fn from_facts(f: &FileFacts) -> Self {
-        Self { identity: f.identity, size: f.size, modified: f.modified }
+        Self {
+            identity: f.identity,
+            size: f.size,
+            modified: f.modified,
+        }
     }
 }
 
@@ -63,7 +67,10 @@ pub fn canonical_root(path: &Path) -> Result<PathBuf, RootError> {
 /// Vrai si `path` est `root` ou se trouve dessous, composant par composant
 /// (insensible à la casse sous Windows). Aucun `..` n'est accepté.
 pub fn is_within(root: &Path, path: &Path) -> bool {
-    if path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
+    if path
+        .components()
+        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+    {
         return false;
     }
     let mut r = root.components();
@@ -166,7 +173,10 @@ mod imp {
 
     fn facts(meta: &Metadata) -> FileFacts {
         FileFacts {
-            identity: FileIdentity { volume: meta.dev(), index: meta.ino() },
+            identity: FileIdentity {
+                volume: meta.dev(),
+                index: meta.ino(),
+            },
             size: meta.len(),
             modified: mtime_secs(meta),
             links: meta.nlink() as u32,
@@ -256,16 +266,16 @@ mod imp {
     use super::*;
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND,
-        ERROR_LOCK_VIOLATION, ERROR_NOT_SAME_DEVICE, ERROR_PATH_NOT_FOUND,
-        ERROR_SHARING_VIOLATION, FILETIME, HANDLE, INVALID_HANDLE_VALUE,
+        CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_LOCK_VIOLATION,
+        ERROR_NOT_SAME_DEVICE, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION, FILETIME, HANDLE,
+        INVALID_HANDLE_VALUE,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FileRenameInfo, GetFileInformationByHandle, GetFinalPathNameByHandleW,
-        SetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, DELETE,
-        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED,
-        FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ,
-        FILE_SHARE_WRITE, OPEN_EXISTING, SYNCHRONIZE, VOLUME_NAME_DOS,
+        SetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, DELETE, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO,
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, SYNCHRONIZE,
+        VOLUME_NAME_DOS,
     };
 
     struct Handle(HANDLE);
@@ -278,7 +288,10 @@ mod imp {
     }
 
     fn wide(p: &Path) -> Vec<u16> {
-        p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+        p.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
     }
 
     /// Préfixe `\\?\` pour lever la limite MAX_PATH et désactiver la normalisation Win32.
@@ -455,11 +468,17 @@ mod tests {
     #[test]
     fn root_must_exist_and_be_a_directory() {
         let d = tempfile::tempdir().unwrap();
-        assert_eq!(canonical_root(&d.path().join("absent")), Err(RootError::Missing));
+        assert_eq!(
+            canonical_root(&d.path().join("absent")),
+            Err(RootError::Missing)
+        );
         let f = d.path().join("f");
         std::fs::write(&f, b"x").unwrap();
         assert_eq!(canonical_root(&f), Err(RootError::NotADirectory));
-        assert_eq!(canonical_root(Path::new("relative")), Err(RootError::NotLocal));
+        assert_eq!(
+            canonical_root(Path::new("relative")),
+            Err(RootError::NotLocal)
+        );
         assert!(canonical_root(d.path()).is_ok());
     }
 

@@ -1,0 +1,35 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions minimales de la fenêtre principale : écoute d'événements et commandes d'Ardoise. Aucun accès au système de fichiers, au shell ni au réseau depuis l'interface.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-app-info",
+    "allow-set-appearance",
+    "allow-system-snapshot",
+    "allow-scan-start",
+    "allow-scan-cancel",
+    "allow-cleanup-execute",
+    "allow-quarantine-list",
+    "allow-quarantine-restore",
+    "allow-quarantine-reveal",
+    "allow-history-list",
+    "allow-settings-get",
+    "allow-exclusion-add",
+    "allow-exclusion-remove",
+    "allow-rule-set-enabled",
+    "allow-storage-scan",
+    "allow-storage-cancel",
+    "allow-storage-level",
+    "allow-storage-top-files",
+    "allow-storage-reveal",
+    "allow-apps-list",
+    "allow-startup-list",
+    "allow-security-status",
+    "allow-open-panel"
+  ]
+}

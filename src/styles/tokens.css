@@ -1,0 +1,105 @@
+/* Jetons de design d'Ardoise. Palette ardoise / bleu nuit, accents turquoise et indigo.
+   Tout composant lit ces variables : un thème = un jeu de valeurs. */
+
+:root {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: 2.25rem;
+  --fs-hero: clamp(2.5rem, 4.2vw, 3.75rem);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 140ms;
+  --dur-med: 260ms;
+  --dur-slow: 520ms;
+
+  --sidebar-w: 232px;
+
+  /* Thème sombre par défaut. */
+  color-scheme: dark;
+  --bg: #0d121b;
+  --bg-elev: #131a26;
+  --bg-sunken: #0a0e15;
+  --surface: #172030;
+  --surface-hover: #1d2839;
+  --line: #243044;
+  --line-strong: #33415a;
+  --text: #e8edf5;
+  --text-muted: #9aa6ba;
+  --text-faint: #6b788e;
+  --accent: #2dd4bf;
+  --accent-strong: #5eead4;
+  --accent-ink: #042f2a;
+  --accent-soft: rgba(45, 212, 191, 0.12);
+  --indigo: #818cf8;
+  --indigo-soft: rgba(129, 140, 248, 0.14);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.12);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --ok: #4ade80;
+  --ok-soft: rgba(74, 222, 128, 0.12);
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 32px rgba(0, 0, 0, 0.35);
+  --focus: 0 0 0 3px rgba(94, 234, 212, 0.45);
+  --hero-glow: radial-gradient(60% 80% at 70% 20%, rgba(45, 212, 191, 0.16), transparent 70%),
+    radial-gradient(50% 60% at 10% 90%, rgba(129, 140, 248, 0.14), transparent 70%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f6fa;
+  --bg-elev: #ffffff;
+  --bg-sunken: #e9edf4;
+  --surface: #ffffff;
+  --surface-hover: #f0f3f8;
+  --line: #dde3ec;
+  --line-strong: #c5cedb;
+  --text: #121a27;
+  --text-muted: #4f5b70;
+  --text-faint: #7b879b;
+  --accent: #0d9488;
+  --accent-strong: #0f766e;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(13, 148, 136, 0.1);
+  --indigo: #4f46e5;
+  --indigo-soft: rgba(79, 70, 229, 0.1);
+  --warn: #b45309;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.1);
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 8px 24px rgba(16, 24, 40, 0.07);
+  --focus: 0 0 0 3px rgba(13, 148, 136, 0.35);
+  --hero-glow: radial-gradient(60% 80% at 70% 20%, rgba(13, 148, 136, 0.1), transparent 70%),
+    radial-gradient(50% 60% at 10% 90%, rgba(79, 70, 229, 0.08), transparent 70%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-med: 0ms;
+    --dur-slow: 0ms;
+  }
+}

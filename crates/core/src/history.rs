@@ -45,14 +45,19 @@ pub struct History {
 
 impl History {
     pub fn new(dir: &Path) -> Self {
-        Self { path: dir.join("history.jsonl") }
+        Self {
+            path: dir.join("history.jsonl"),
+        }
     }
 
     pub fn append(&self, e: &HistoryEntry) -> std::io::Result<()> {
         if let Some(p) = self.path.parent() {
             std::fs::create_dir_all(p)?;
         }
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&self.path)?;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)?;
         let mut line = serde_json::to_vec(e)?;
         line.push(b'\n');
         f.write_all(&line)?;

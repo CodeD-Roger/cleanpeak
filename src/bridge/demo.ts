@@ -1,0 +1,265 @@
+// Mode démo : données FICTIVES, affichées avec un bandeau explicite, pour développer
+// l'interface dans un navigateur et pour les tests. Aucune mutation n'est possible.
+
+import type {
+  AppInfo,
+  HistoryPage,
+  InstalledApp,
+  ScanProgress,
+  ScanReport,
+  SecurityStatus,
+  SettingsView,
+  StartupEntry,
+  StorageLevel,
+  StorageSummary,
+  SystemSnapshot,
+} from "./types";
+
+const DAY = 86_400;
+const now = () => Math.floor(Date.now() / 1000);
+const listeners = new Map<string, Set<(p: unknown) => void>>();
+let cancelled = false;
+let cpuTick = 0;
+
+const refused = (what: string) => ({
+  code: "demo",
+  message: `Mode démo : ${what} est désactivé, aucune donnée réelle n'est modifiée.`,
+});
+
+function emit(event: string, payload: unknown) {
+  listeners.get(event)?.forEach((cb) => cb(payload));
+}
+
+const RULES = [
+  ["user_temp", "temp_files", "low", 7, "%TEMP%"],
+  ["d3d_shader_cache", "app_caches", "low", 14, "%LOCALAPPDATA%\\D3DSCache"],
+  ["nvidia_shader_cache", "app_caches", "low", 14, "%LOCALAPPDATA%\\NVIDIA\\DXCache"],
+  ["nvidia_gl_cache", "app_caches", "low", 14, "%LOCALAPPDATA%\\NVIDIA\\GLCache"],
+  ["amd_shader_cache", "app_caches", "low", 14, "%LOCALAPPDATA%\\AMD\\DxCache"],
+  ["user_crash_dumps", "crash_reports", "medium", 14, "%LOCALAPPDATA%\\CrashDumps"],
+  ["wer_report_archive", "crash_reports", "medium", 30, "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportArchive"],
+] as const;
+
+function demoReport(): ScanReport {
+  const files: [string, string, number][] = [
+    ["user_temp", "setup-cache\\installer-4821.msi", 48_211_456],
+    ["user_temp", "chrome_drag12_93\\preview.png", 2_104_220],
+    ["user_temp", "~DF71A2.tmp", 65_536],
+    ["user_temp", "log\\updater-2026-11-02.log", 1_208_331],
+    ["d3d_shader_cache", "3f\\cache.bin", 12_582_912],
+    ["d3d_shader_cache", "a1\\cache.bin", 8_388_608],
+    ["nvidia_shader_cache", "nv-shader-03.bin", 31_457_280],
+    ["user_crash_dumps", "Game.exe.11240.dmp", 211_812_352],
+    ["wer_report_archive", "AppCrash_x_51f\\Report.wer", 18_432],
+  ];
+  const candidates = files.map(([rule_id, display_path, size], i) => ({
+    id: `c${i}`,
+    rule_id,
+    display_path,
+    size,
+    modified: now() - (20 + i * 3) * DAY,
+  }));
+  const rules = RULES.map(([id, category, risk, min_age_days, root_display]) => {
+    const mine = candidates.filter((c) => c.rule_id === id);
+    return {
+      id,
+      version: 1,
+      category,
+      risk,
+      label_key: `rule.${id}.label`,
+      reason_key: `rule.${id}.reason`,
+      min_age_days,
+      root_display,
+      status:
+        id === "amd_shader_cache" || id === "nvidia_gl_cache"
+          ? ({ kind: "root_missing" } as const)
+          : ({
+              kind: "scanned",
+              files: mine.length,
+              bytes: mine.reduce((a, c) => a + c.size, 0),
+              truncated: false,
+            } as const),
+    };
+  });
+  return {
+    contract: 1,
+    session_id: "demo",
+    started_at: now() - 4,
+    finished_at: now(),
+    cancelled: false,
+    rules,
+    candidates,
+    total_bytes: candidates.reduce((a, c) => a + c.size, 0),
+    skipped: [
+      { reason: "too_recent", count: 412 },
+      { reason: "special", count: 3 },
+    ],
+    expires_in_secs: 1800,
+  };
+}
+
+const info: AppInfo = {
+  version: "0.1.0-alpha.1",
+  contract: 1,
+  capabilities: { os: "demo", cleanup: false, apps: true, startup: true, security: true, panels: false },
+  engine_error: null,
+  prefs_warning: null,
+  locale: null,
+  theme: null,
+};
+
+function snapshot(): SystemSnapshot {
+  cpuTick += 1;
+  return {
+    os_name: "Windows 11 (démo)",
+    os_version: "24H2",
+    cpu_brand: "Processeur fictif 8 cœurs",
+    cpu_cores: 8,
+    cpu_percent: cpuTick === 1 ? null : 12 + 10 * Math.abs(Math.sin(cpuTick / 3)),
+    memory_total: 16 * 2 ** 30,
+    memory_used: 9.4 * 2 ** 30,
+    disks: [
+      { mount: "C:\\", label: "Windows", file_system: "NTFS", total: 512 * 2 ** 30, available: 141 * 2 ** 30, removable: false, is_system: true },
+      { mount: "D:\\", label: "Données", file_system: "NTFS", total: 1024 * 2 ** 30, available: 610 * 2 ** 30, removable: false, is_system: false },
+    ],
+    battery: { percent: 76, charging: false, on_ac: false },
+    uptime_secs: 3 * 3600 + 1240,
+    sampled_at: now(),
+  };
+}
+
+const apps: InstalledApp[] = [
+  { id: "u:1", name: "Éditeur de texte (démo)", publisher: "Exemple SA", version: "4.2.1", install_date: "20260912", estimated_size: 182_000_000, source: "user" },
+  { id: "m:2", name: "Navigateur (démo)", publisher: "Exemple Corp", version: "131.0", install_date: "20261101", estimated_size: 410_000_000, source: "machine_x64" },
+  { id: "m:3", name: "Lecteur multimédia (démo)", publisher: null, version: null, install_date: null, estimated_size: null, source: "machine_x86" },
+];
+
+const startup: StartupEntry[] = [
+  { id: "1", name: "Synchronisation (démo)", command: "\"C:\\Program Files\\Exemple\\sync.exe\" /background", source: "run_user", enabled: true },
+  { id: "2", name: "Assistant d'imprimante (démo)", command: "C:\\Program Files\\Exemple\\printer.exe", source: "run_machine", enabled: false },
+  { id: "3", name: "Raccourci (démo).lnk", command: "Raccourci (démo).lnk", source: "startup_folder_user", enabled: null },
+];
+
+const security: SecurityStatus = {
+  antivirus: [{ name: "Microsoft Defender Antivirus (démo)", enabled: true, up_to_date: true }],
+  defender: { antivirus_enabled: true, realtime_enabled: true, signature_age_days: 0, quick_scan_age_days: 2, signature_version: "1.000.0.0" },
+  firewall: [
+    { name: "Domain", enabled: true },
+    { name: "Private", enabled: true },
+    { name: "Public", enabled: true },
+  ],
+  errors: [],
+  checked_at: now(),
+};
+
+const settings: SettingsView = {
+  excluded_paths: [],
+  disabled_rules: [],
+  rules: RULES.map(([id, category, risk, min_age_days, root_display]) => ({ id, category, risk, min_age_days, root_display })),
+};
+
+const storageSummary: StorageSummary = {
+  root_display: "C:\\Users\\demo",
+  root_id: 0,
+  total_bytes: 86 * 2 ** 30,
+  files: 241_388,
+  dirs: 31_402,
+  skipped_special: 12,
+  unreadable: 4,
+  truncated: false,
+  cancelled: false,
+  duration_ms: 6120,
+};
+
+const storageLevels: Record<number, StorageLevel> = {
+  0: {
+    crumbs: [{ id: 0, name: "demo", size: 86 * 2 ** 30, files: 241_388, has_children: true }],
+    children: [
+      { id: 1, name: "AppData", size: 38 * 2 ** 30, files: 180_201, has_children: true },
+      { id: 2, name: "Videos", size: 27 * 2 ** 30, files: 88, has_children: true },
+      { id: 3, name: "Documents", size: 12 * 2 ** 30, files: 40_118, has_children: true },
+      { id: 4, name: "Downloads", size: 8.5 * 2 ** 30, files: 20_960, has_children: false },
+    ],
+    own_files_bytes: 0.5 * 2 ** 30,
+    own_files_count: 21,
+  },
+};
+
+export const demo = {
+  async call<T>(cmd: string, _args?: Record<string, unknown>): Promise<T> {
+    const r = (v: unknown) => v as T;
+    switch (cmd) {
+      case "app_info":
+        return r(info);
+      case "set_appearance":
+        return r(undefined);
+      case "system_snapshot":
+        return r(snapshot());
+      case "scan_start": {
+        cancelled = false;
+        const rep = demoReport();
+        for (let i = 0; i < RULES.length; i++) {
+          if (cancelled) return r({ ...rep, cancelled: true, candidates: [], total_bytes: 0 });
+          await new Promise((res) => setTimeout(res, 260));
+          const p: ScanProgress = {
+            rule_id: RULES[i][0],
+            rule_index: i,
+            rule_count: RULES.length,
+            files_seen: (i + 1) * 1834,
+            candidates: rep.candidates.filter((c) => RULES.slice(0, i + 1).some((x) => x[0] === c.rule_id)).length,
+            bytes: 0,
+          };
+          emit("scan-progress", p);
+        }
+        return r(rep);
+      }
+      case "scan_cancel":
+        cancelled = true;
+        return r(undefined);
+      case "quarantine_list":
+        return r([]);
+      case "history_list":
+        return r({ entries: [], corrupt_lines: 0 } satisfies HistoryPage);
+      case "settings_get":
+        return r(settings);
+      case "apps_list":
+        return r(apps);
+      case "startup_list":
+        return r(startup);
+      case "security_status":
+        return r(security);
+      case "storage_scan":
+        await new Promise((res) => setTimeout(res, 600));
+        return r(storageSummary);
+      case "storage_cancel":
+        return r(undefined);
+      case "storage_level":
+        return r(storageLevels[Number(_args?.id ?? 0)] ?? storageLevels[0]);
+      case "storage_top_files":
+        return r([
+          { id: 0, name: "vacances-2025.mp4", folder: "Videos", size: 9.2 * 2 ** 30, modified: now() - 300 * DAY },
+          { id: 1, name: "machine-virtuelle.vhdx", folder: "Documents\\VM", size: 6.1 * 2 ** 30, modified: now() - 41 * DAY },
+          { id: 2, name: "installeur-jeu.iso", folder: "Downloads", size: 4.4 * 2 ** 30, modified: now() - 120 * DAY },
+        ]);
+      case "cleanup_execute":
+        throw refused("le nettoyage");
+      case "quarantine_restore":
+        throw refused("la restauration");
+      case "exclusion_add":
+      case "exclusion_remove":
+      case "rule_set_enabled":
+        throw refused("la modification des réglages");
+      case "storage_reveal":
+      case "quarantine_reveal":
+      case "open_panel":
+        throw refused("l'ouverture de dossiers et panneaux système");
+      default:
+        throw { code: "unknown_command", message: cmd };
+    }
+  },
+  listen(event: string, cb: (p: unknown) => void): () => void {
+    if (!listeners.has(event)) listeners.set(event, new Set());
+    listeners.get(event)!.add(cb);
+    return () => listeners.get(event)?.delete(cb);
+  },
+};

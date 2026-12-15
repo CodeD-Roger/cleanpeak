@@ -20,18 +20,31 @@ fn env() -> Env {
     let temp = lad.join("Temp");
     std::fs::create_dir_all(&temp).unwrap();
     let data = lad.join("Ardoise");
-    Env { lad, temp, data, _dir: dir }
+    Env {
+        lad,
+        temp,
+        data,
+        _dir: dir,
+    }
 }
 
 fn old_file(p: &Path, bytes: usize, days: u64) {
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, vec![7u8; bytes]).unwrap();
     let t = SystemTime::now() - Duration::from_secs(days * 86_400);
-    std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(p)
+        .unwrap()
+        .set_modified(t)
+        .unwrap();
 }
 
 fn engine(e: &Env) -> Engine {
-    let roots = Roots { local_app_data: Some(e.lad.clone()), temp: Some(e.temp.clone()) };
+    let roots = Roots {
+        local_app_data: Some(e.lad.clone()),
+        temp: Some(e.temp.clone()),
+    };
     Engine::new(roots, &e.data, true).unwrap()
 }
 
@@ -51,7 +64,11 @@ fn scan_is_read_only_and_respects_age() {
     old_file(&e.temp.join("sub/deep.log"), 50, 30);
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
-    let names: Vec<_> = r.candidates.iter().map(|c| c.display_path.replace('\\', "/")).collect();
+    let names: Vec<_> = r
+        .candidates
+        .iter()
+        .map(|c| c.display_path.replace('\\', "/"))
+        .collect();
     assert!(names.contains(&"old.tmp".to_string()));
     assert!(names.contains(&"sub/deep.log".to_string()));
     assert!(!names.iter().any(|n| n.contains("recent")));
@@ -71,7 +88,9 @@ fn cleanup_moves_to_quarantine_and_reports_honest_metrics() {
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
     assert_eq!(r.candidates.len(), 2);
-    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .unwrap();
     assert_eq!(out.moved, 2);
     assert_eq!(out.bytes_selected, 1500);
     assert_eq!(out.bytes_moved, 1500);
@@ -96,7 +115,10 @@ fn plan_is_single_use_and_rejects_forged_ids() {
     // Un identifiant inconnu invalide toute la demande, et consomme la session.
     let mut forged = ids(&r);
     forged.push("c999".into());
-    assert_eq!(eng.clean(&r.session_id, &forged, &Settings::default()), Err(EngineError::PlanInvalid));
+    assert_eq!(
+        eng.clean(&r.session_id, &forged, &Settings::default()),
+        Err(EngineError::PlanInvalid)
+    );
     assert!(e.temp.join("a.tmp").exists());
     assert_eq!(
         eng.clean(&r.session_id, &ids(&r), &Settings::default()),
@@ -104,7 +126,8 @@ fn plan_is_single_use_and_rejects_forged_ids() {
         "pas de rejeu"
     );
     let r2 = scan(&eng, &Settings::default());
-    eng.clean(&r2.session_id, &ids(&r2)[..1], &Settings::default()).unwrap();
+    eng.clean(&r2.session_id, &ids(&r2)[..1], &Settings::default())
+        .unwrap();
     assert_eq!(
         eng.clean(&r2.session_id, &ids(&r2), &Settings::default()),
         Err(EngineError::PlanInvalid),
@@ -118,11 +141,17 @@ fn empty_selection_and_expired_plan_are_refused() {
     old_file(&e.temp.join("a.tmp"), 10, 30);
     let mut eng = engine(&e);
     let r = scan(&eng, &Settings::default());
-    assert_eq!(eng.clean(&r.session_id, &[], &Settings::default()), Err(EngineError::EmptySelection));
+    assert_eq!(
+        eng.clean(&r.session_id, &[], &Settings::default()),
+        Err(EngineError::EmptySelection)
+    );
     eng.set_ttl_for_tests(Duration::from_millis(1));
     let r = scan(&eng, &Settings::default());
     std::thread::sleep(Duration::from_millis(20));
-    assert_eq!(eng.clean(&r.session_id, &ids(&r), &Settings::default()), Err(EngineError::PlanExpired));
+    assert_eq!(
+        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        Err(EngineError::PlanExpired)
+    );
     assert!(e.temp.join("a.tmp").exists());
 }
 
@@ -136,7 +165,9 @@ fn file_changed_after_scan_is_skipped() {
     // Remplacé par un autre fichier, ancien lui aussi.
     std::fs::remove_file(&f).unwrap();
     old_file(&f, 10, 30);
-    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .unwrap();
     assert_eq!(out.moved, 0);
     assert_eq!(out.skipped[0].reason, SkipReason::Changed);
     assert!(f.exists());
@@ -150,7 +181,9 @@ fn vanished_file_is_reported_not_fatal() {
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
     std::fs::remove_file(e.temp.join("a.tmp")).unwrap();
-    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .unwrap();
     assert_eq!(out.moved, 1);
     assert_eq!(out.skipped[0].reason, SkipReason::Vanished);
 }
@@ -179,10 +212,16 @@ fn disabled_rule_is_not_scanned() {
     let e = env();
     old_file(&e.temp.join("a.tmp"), 10, 30);
     let eng = engine(&e);
-    let s = Settings { excluded_paths: vec![], disabled_rules: vec!["user_temp".into()] };
+    let s = Settings {
+        excluded_paths: vec![],
+        disabled_rules: vec!["user_temp".into()],
+    };
     let r = scan(&eng, &s);
     assert!(r.candidates.is_empty());
-    assert!(r.rules.iter().any(|v| v.id == "user_temp" && v.status == RuleStatus::Disabled));
+    assert!(r
+        .rules
+        .iter()
+        .any(|v| v.id == "user_temp" && v.status == RuleStatus::Disabled));
 }
 
 #[test]
@@ -192,17 +231,26 @@ fn cancelled_scan_yields_no_plan() {
     let eng = engine(&e);
     let r = eng.scan(&Settings::default(), &AtomicBool::new(true), &mut |_| {});
     assert!(r.cancelled);
-    assert_eq!(eng.clean(&r.session_id, &ids(&r), &Settings::default()), Err(EngineError::PlanInvalid));
+    assert_eq!(
+        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        Err(EngineError::PlanInvalid)
+    );
 }
 
 #[test]
 fn mutation_disabled_engine_refuses() {
     let e = env();
     old_file(&e.temp.join("a.tmp"), 10, 30);
-    let roots = Roots { local_app_data: Some(e.lad.clone()), temp: Some(e.temp.clone()) };
+    let roots = Roots {
+        local_app_data: Some(e.lad.clone()),
+        temp: Some(e.temp.clone()),
+    };
     let eng = Engine::new(roots, &e.data, false).unwrap();
     let r = scan(&eng, &Settings::default());
-    assert_eq!(eng.clean(&r.session_id, &ids(&r), &Settings::default()), Err(EngineError::Unsupported));
+    assert_eq!(
+        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        Err(EngineError::Unsupported)
+    );
     assert!(e.temp.join("a.tmp").exists());
 }
 
@@ -211,18 +259,27 @@ fn temp_outside_local_app_data_is_unsupported() {
     let e = env();
     let outside = e._dir.path().join("elsewhere");
     old_file(&outside.join("a.tmp"), 10, 30);
-    let roots = Roots { local_app_data: Some(e.lad.clone()), temp: Some(outside.clone()) };
+    let roots = Roots {
+        local_app_data: Some(e.lad.clone()),
+        temp: Some(outside.clone()),
+    };
     let eng = Engine::new(roots, &e.data, true).unwrap();
     let r = scan(&eng, &Settings::default());
     assert!(r.candidates.is_empty());
-    assert!(r.rules.iter().any(|v| v.id == "user_temp" && v.status == RuleStatus::Unsupported));
+    assert!(r
+        .rules
+        .iter()
+        .any(|v| v.id == "user_temp" && v.status == RuleStatus::Unsupported));
 }
 
 #[test]
 fn data_dir_is_never_scanned() {
     let e = env();
     // Données d'Ardoise placées (à tort) sous %TEMP%.
-    let roots = Roots { local_app_data: Some(e.lad.clone()), temp: Some(e.temp.clone()) };
+    let roots = Roots {
+        local_app_data: Some(e.lad.clone()),
+        temp: Some(e.temp.clone()),
+    };
     let data = e.temp.join("ArdoiseData");
     let eng = Engine::new(roots, &data, true).unwrap();
     old_file(&data.join("quarantine/x.tmp"), 10, 30);
@@ -240,7 +297,9 @@ fn restore_brings_files_back_without_overwriting() {
     old_file(&e.temp.join("b.tmp"), 20, 30);
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
-    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .unwrap();
     assert_eq!(out.moved, 2);
     // Un nouveau fichier occupe la place d'origine, et le dossier b a disparu.
     std::fs::write(&f, b"new content").unwrap();
@@ -248,7 +307,10 @@ fn restore_brings_files_back_without_overwriting() {
     assert_eq!(res.restored, 2);
     assert_eq!(res.renamed_on_collision, 1);
     assert_eq!(std::fs::read(&f).unwrap(), b"new content");
-    assert_eq!(std::fs::read(e.temp.join("dir/a (restored).tmp")).unwrap(), vec![7u8; 10]);
+    assert_eq!(
+        std::fs::read(e.temp.join("dir/a (restored).tmp")).unwrap(),
+        vec![7u8; 10]
+    );
     assert!(e.temp.join("b.tmp").exists());
     let ops = eng.quarantine().list();
     assert_eq!(ops[0].in_quarantine, 0);
@@ -271,7 +333,9 @@ fn history_records_scan_cleanup_restore() {
     old_file(&e.temp.join("a.tmp"), 10, 30);
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
-    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .unwrap();
     eng.restore(&out.operation_id, None).unwrap();
     let (h, corrupt) = eng.history().recent(10).unwrap();
     assert_eq!(corrupt, 0);
@@ -291,7 +355,10 @@ fn symlinks_are_never_followed_or_moved() {
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
     assert!(r.candidates.is_empty(), "{:?}", r.candidates);
-    assert!(r.skipped.iter().any(|s| s.reason == SkipReason::Special && s.count == 2));
+    assert!(r
+        .skipped
+        .iter()
+        .any(|s| s.reason == SkipReason::Special && s.count == 2));
 }
 
 #[cfg(unix)]
@@ -306,7 +373,9 @@ fn directory_swapped_for_symlink_after_scan_is_refused() {
     old_file(&outside.join("a.tmp"), 10, 30);
     std::fs::remove_dir_all(e.temp.join("sub")).unwrap();
     std::os::unix::fs::symlink(&outside, e.temp.join("sub")).unwrap();
-    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .unwrap();
     assert_eq!(out.moved, 0);
     assert!(outside.join("a.tmp").exists());
 }
@@ -339,7 +408,10 @@ fn unreadable_directory_is_counted_not_fatal() {
     let r = scan(&eng, &Settings::default());
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(r.candidates.len(), 1);
-    assert!(r.skipped.iter().any(|s| s.reason == SkipReason::AccessDenied));
+    assert!(r
+        .skipped
+        .iter()
+        .any(|s| s.reason == SkipReason::AccessDenied));
 }
 
 #[cfg(unix)]
@@ -359,7 +431,9 @@ fn locked_file_is_skipped_on_windows() {
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
     let _hold = std::fs::File::open(&f).unwrap();
-    let out = eng.clean(&r.session_id, &ids(&r), &Settings::default()).unwrap();
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .unwrap();
     assert_eq!(out.moved, 0);
     assert_eq!(out.skipped[0].reason, SkipReason::Locked);
     assert!(f.exists());
@@ -429,7 +503,8 @@ fn storage_analysis_aggregates_without_following_links() {
     old_file(&e.temp.join("c.bin"), 100, 1);
     #[cfg(unix)]
     std::os::unix::fs::symlink(e._dir.path(), e.temp.join("loop")).unwrap();
-    let t = ardoise_core::storage::analyze(&e.temp, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+    let t =
+        ardoise_core::storage::analyze(&e.temp, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
     assert_eq!(t.summary.total_bytes, 5110);
     assert_eq!(t.summary.files, 3);
     let kids = t.children(0).unwrap();

@@ -4,8 +4,8 @@
 use crate::model::FileKind;
 use crate::safefs::{self, canonical_root, RootError};
 use serde::{Deserialize, Serialize};
-use std::collections::BinaryHeap;
 use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -100,14 +100,20 @@ pub fn analyze(
     let root = canonical_root(root).map_err(StorageError::Root)?;
     let mut nodes = vec![Node {
         parent: None,
-        name: root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| root.to_string_lossy().into_owned()),
+        name: root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| root.to_string_lossy().into_owned()),
         size: 0,
         files: 0,
         children: vec![],
     }];
     let mut heap: BinaryHeap<Reverse<BigFile>> = BinaryHeap::new();
     let mut s = StorageSummary {
-        root_display: root.to_string_lossy().trim_start_matches(r"\\?\").to_string(),
+        root_display: root
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string(),
         root_id: 0,
         total_bytes: 0,
         files: 0,
@@ -135,7 +141,7 @@ pub fn analyze(
                 s.truncated = true;
                 break 'walk;
             }
-            if seen % 2_000 == 0 {
+            if seen.is_multiple_of(2_000) {
                 progress(seen, s.total_bytes);
             }
             let Ok(entry) = entry else {
@@ -151,7 +157,13 @@ pub fn analyze(
                 FileKind::Special => s.skipped_special += 1,
                 FileKind::Directory => {
                     let child = nodes.len() as u32;
-                    nodes.push(Node { parent: Some(id), name, size: 0, files: 0, children: vec![] });
+                    nodes.push(Node {
+                        parent: Some(id),
+                        name,
+                        size: 0,
+                        files: 0,
+                        children: vec![],
+                    });
                     nodes[id as usize].children.push(child);
                     s.dirs += 1;
                     stack.push((entry.path(), child));
@@ -162,7 +174,12 @@ pub fn analyze(
                     nodes[id as usize].files += 1;
                     s.files += 1;
                     s.total_bytes += size;
-                    let f = BigFile { size, parent: id, name, modified: safefs::mtime_secs(&meta) };
+                    let f = BigFile {
+                        size,
+                        parent: id,
+                        name,
+                        modified: safefs::mtime_secs(&meta),
+                    };
                     if heap.len() < TOP_FILES {
                         heap.push(Reverse(f));
                     } else if heap.peek().is_some_and(|m| m.0.size < size) {
@@ -181,10 +198,15 @@ pub fn analyze(
         nodes[p].files += files;
     }
     let mut top: Vec<BigFile> = heap.into_iter().map(|r| r.0).collect();
-    top.sort_by(|a, b| b.size.cmp(&a.size));
+    top.sort_by_key(|f| std::cmp::Reverse(f.size));
     s.duration_ms = started.elapsed().as_millis() as u64;
     progress(seen, s.total_bytes);
-    Ok(StorageTree { root, nodes, top, summary: s })
+    Ok(StorageTree {
+        root,
+        nodes,
+        top,
+        summary: s,
+    })
 }
 
 impl StorageTree {
@@ -210,14 +232,28 @@ impl StorageTree {
 
     pub fn node(&self, id: u32) -> Option<NodeView> {
         let n = self.nodes.get(id as usize)?;
-        Some(NodeView { id, name: n.name.clone(), size: n.size, files: n.files, has_children: !n.children.is_empty() })
+        Some(NodeView {
+            id,
+            name: n.name.clone(),
+            size: n.size,
+            files: n.files,
+            has_children: !n.children.is_empty(),
+        })
     }
 
     /// Fichiers directement dans le dossier `id` : taille et nombre (agrégat).
     pub fn own_files(&self, id: u32) -> Option<(u64, u64)> {
         let n = self.nodes.get(id as usize)?;
-        let child_size: u64 = n.children.iter().map(|&c| self.nodes[c as usize].size).sum();
-        let child_files: u64 = n.children.iter().map(|&c| self.nodes[c as usize].files).sum();
+        let child_size: u64 = n
+            .children
+            .iter()
+            .map(|&c| self.nodes[c as usize].size)
+            .sum();
+        let child_files: u64 = n
+            .children
+            .iter()
+            .map(|&c| self.nodes[c as usize].files)
+            .sum();
         Some((n.size - child_size, n.files - child_files))
     }
 
@@ -250,7 +286,12 @@ impl StorageTree {
 
     fn relative(&self, id: u32) -> String {
         let crumbs = self.breadcrumb(id);
-        crumbs.iter().skip(1).map(|n| n.name.as_str()).collect::<Vec<_>>().join(std::path::MAIN_SEPARATOR_STR)
+        crumbs
+            .iter()
+            .skip(1)
+            .map(|n| n.name.as_str())
+            .collect::<Vec<_>>()
+            .join(std::path::MAIN_SEPARATOR_STR)
     }
 
     /// Chemin réel d'un dossier, pour « afficher dans l'explorateur » uniquement.

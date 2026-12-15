@@ -1,10 +1,8 @@
 //! Analyse en lecture seule : parcourt les racines des règles sans suivre de lien et
 //! produit des candidats accompagnés des faits nécessaires à la revalidation.
 
-use crate::model::{
-    FileKind, RuleStatus, RuleView, ScanProgress, SkipReason,
-};
-use crate::rules::{Rule, RootKind};
+use crate::model::{FileKind, RuleStatus, RuleView, ScanProgress, SkipReason};
+use crate::rules::{RootKind, Rule};
 use crate::safefs::{self, canonical_root, is_within, Expected, RootError};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -96,7 +94,11 @@ pub fn scan_rule(
         root_display: Roots::display(rule.root),
         status: RuleStatus::Unsupported,
     };
-    let mut out = RuleScan { view: view.clone(), records: vec![], skipped: vec![] };
+    let mut out = RuleScan {
+        view: view.clone(),
+        records: vec![],
+        skipped: vec![],
+    };
     let Some(root_path) = ctx.roots.resolve(rule.root) else {
         return out;
     };
@@ -108,7 +110,9 @@ pub fn scan_rule(
             return out;
         }
         Err(e) => {
-            view.status = RuleStatus::Failed { message: format!("{e:?}") };
+            view.status = RuleStatus::Failed {
+                message: format!("{e:?}"),
+            };
             out.view = view;
             return out;
         }
@@ -133,11 +137,12 @@ pub fn scan_rule(
         let entries = match std::fs::read_dir(&dir) {
             Ok(e) => e,
             Err(e) => {
-                out.skipped.push(if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    SkipReason::AccessDenied
-                } else {
-                    SkipReason::IoError
-                });
+                out.skipped
+                    .push(if e.kind() == std::io::ErrorKind::PermissionDenied {
+                        SkipReason::AccessDenied
+                    } else {
+                        SkipReason::IoError
+                    });
                 continue;
             }
         };
@@ -151,7 +156,7 @@ pub fn scan_rule(
                 out.skipped.push(SkipReason::LimitReached);
                 break 'walk;
             }
-            if seen % 500 == 0 {
+            if seen.is_multiple_of(500) {
                 emit(seen, out.records.len() as u64, bytes, progress);
             }
             let Ok(entry) = entry else {
@@ -167,7 +172,12 @@ pub fn scan_rule(
                 out.skipped.push(SkipReason::Special);
                 continue;
             }
-            if ctx.excluded.iter().chain(ctx.protected).any(|x| is_within(x, &path)) {
+            if ctx
+                .excluded
+                .iter()
+                .chain(ctx.protected)
+                .any(|x| is_within(x, &path))
+            {
                 out.skipped.push(SkipReason::Excluded);
                 continue;
             }
@@ -196,11 +206,12 @@ pub fn scan_rule(
                     let facts = match safefs::probe(&path) {
                         Ok(f) => f,
                         Err(e) => {
-                            out.skipped.push(if e.kind() == std::io::ErrorKind::PermissionDenied {
-                                SkipReason::AccessDenied
-                            } else {
-                                SkipReason::Vanished
-                            });
+                            out.skipped
+                                .push(if e.kind() == std::io::ErrorKind::PermissionDenied {
+                                    SkipReason::AccessDenied
+                                } else {
+                                    SkipReason::Vanished
+                                });
                             continue;
                         }
                     };
@@ -239,7 +250,11 @@ pub fn scan_rule(
         }
     }
     emit(seen, out.records.len() as u64, bytes, progress);
-    view.status = RuleStatus::Scanned { files: out.records.len() as u64, bytes, truncated };
+    view.status = RuleStatus::Scanned {
+        files: out.records.len() as u64,
+        bytes,
+        truncated,
+    };
     out.view = view;
     out
 }
@@ -257,19 +272,35 @@ pub fn revalidate(rule: &Rule, rec: &CandidateRecord, ctx: &ScanContext) -> Resu
     if rule.version != rec.rule_version {
         return Err(SkipReason::Changed);
     }
-    let root_path = ctx.roots.resolve(rule.root).ok_or(SkipReason::Unsupported)?;
+    let root_path = ctx
+        .roots
+        .resolve(rule.root)
+        .ok_or(SkipReason::Unsupported)?;
     let root = canonical_root(&root_path).map_err(|_| SkipReason::Changed)?;
     if root != rec.root || !is_within(&root, &rec.path) {
         return Err(SkipReason::OutsideRoot);
     }
-    if ctx.excluded.iter().chain(ctx.protected).any(|x| is_within(x, &rec.path)) {
+    if ctx
+        .excluded
+        .iter()
+        .chain(ctx.protected)
+        .any(|x| is_within(x, &rec.path))
+    {
         return Err(SkipReason::Excluded);
     }
-    let name = rec.path.file_name().and_then(|n| n.to_str()).ok_or(SkipReason::Special)?;
+    let name = rec
+        .path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or(SkipReason::Special)?;
     if !rule.accepts_name(name) || safefs::suspicious_name(name) {
         return Err(SkipReason::Changed);
     }
-    let depth = rec.path.strip_prefix(&root).map(|p| p.components().count()).unwrap_or(usize::MAX);
+    let depth = rec
+        .path
+        .strip_prefix(&root)
+        .map(|p| p.components().count())
+        .unwrap_or(usize::MAX);
     if depth == 0 || depth - 1 > rule.max_depth {
         return Err(SkipReason::OutsideRoot);
     }

@@ -203,7 +203,12 @@ mod tests {
         for r in builtin_rules() {
             if let RootKind::LocalAppData(sub) = r.root {
                 let s = sub.to_lowercase();
-                for forbidden in ["packages", "microsoft\\onedrive", "google\\chrome", "mozilla"] {
+                for forbidden in [
+                    "packages",
+                    "microsoft\\onedrive",
+                    "google\\chrome",
+                    "mozilla",
+                ] {
                     assert!(!s.starts_with(forbidden), "{} vise {}", r.id, sub);
                 }
                 assert!(!sub.contains(".."), "{} contient ..", r.id);

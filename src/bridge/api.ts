@@ -1,0 +1,101 @@
+// Pont vers le moteur. Dans l'application, tout passe par l'IPC Tauri.
+// Hors Tauri (navigateur, tests), un mode démo explicitement étiqueté sert des données
+// fictives et refuse toute mutation : il ne peut rien modifier.
+
+import type {
+  AppInfo,
+  CleanupOutcome,
+  FileView,
+  HistoryPage,
+  InstalledApp,
+  IpcError,
+  OperationView,
+  RestoreOutcome,
+  ScanProgress,
+  ScanReport,
+  SecurityStatus,
+  SettingsView,
+  StartupEntry,
+  StorageLevel,
+  StorageSummary,
+  SystemPanel,
+  SystemSnapshot,
+} from "./types";
+import { demo } from "./demo";
+
+export const isTauri = (): boolean =>
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+export class ApiError extends Error {
+  code: string;
+  constructor(e: IpcError) {
+    super(e.message);
+    this.code = e.code;
+  }
+}
+
+function toApiError(e: unknown): ApiError {
+  if (e && typeof e === "object" && "code" in e && "message" in e) {
+    return new ApiError(e as IpcError);
+  }
+  return new ApiError({ code: "internal", message: String(e) });
+}
+
+async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!isTauri()) {
+    try {
+      return await demo.call<T>(cmd, args);
+    } catch (e) {
+      throw toApiError(e);
+    }
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  try {
+    return await invoke<T>(cmd, args);
+  } catch (e) {
+    throw toApiError(e);
+  }
+}
+
+export async function listen<T>(event: string, cb: (payload: T) => void): Promise<() => void> {
+  if (!isTauri()) {
+    return demo.listen(event, cb as (p: unknown) => void);
+  }
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<T>(event, (e) => cb(e.payload));
+}
+
+export const api = {
+  appInfo: () => call<AppInfo>("app_info"),
+  setAppearance: (locale: string | null, theme: string | null) =>
+    call<void>("set_appearance", { locale, theme }),
+  systemSnapshot: () => call<SystemSnapshot>("system_snapshot"),
+  scanStart: () => call<ScanReport>("scan_start"),
+  scanCancel: () => call<void>("scan_cancel"),
+  onScanProgress: (cb: (p: ScanProgress) => void) => listen<ScanProgress>("scan-progress", cb),
+  cleanupExecute: (sessionId: string, ids: string[]) =>
+    call<CleanupOutcome>("cleanup_execute", { sessionId, ids }),
+  quarantineList: () => call<OperationView[]>("quarantine_list"),
+  quarantineRestore: (operationId: string, items: number[] | null) =>
+    call<RestoreOutcome>("quarantine_restore", { operationId, items }),
+  quarantineReveal: () => call<void>("quarantine_reveal"),
+  historyList: () => call<HistoryPage>("history_list"),
+  settingsGet: () => call<SettingsView>("settings_get"),
+  exclusionAdd: () => call<boolean>("exclusion_add"),
+  exclusionRemove: (index: number) => call<void>("exclusion_remove", { index }),
+  ruleSetEnabled: (ruleId: string, enabled: boolean) =>
+    call<void>("rule_set_enabled", { ruleId, enabled }),
+  storageScan: (target: "home" | "pick") =>
+    call<StorageSummary | null>("storage_scan", { target }),
+  storageCancel: () => call<void>("storage_cancel"),
+  onStorageProgress: (cb: (p: [number, number]) => void) =>
+    listen<[number, number]>("storage-progress", cb),
+  storageLevel: (id: number) => call<StorageLevel>("storage_level", { id }),
+  storageTopFiles: () => call<FileView[]>("storage_top_files"),
+  storageReveal: (kind: "folder" | "file", id: number) =>
+    call<void>("storage_reveal", { kind, id }),
+  appsList: () => call<InstalledApp[]>("apps_list"),
+  startupList: () => call<StartupEntry[]>("startup_list"),
+  securityStatus: () => call<SecurityStatus>("security_status"),
+  openPanel: (panel: SystemPanel) => call<void>("open_panel", { panel }),
+};

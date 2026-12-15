@@ -19,11 +19,13 @@ pub fn cleanup_roots() -> Roots {
     }
 }
 
-/// Dossier de données d'Ardoise (`%LOCALAPPDATA%\Ardoise`).
+/// Dossier de données d'Ardoise (`%LOCALAPPDATA%\ArdoiseData`). Volontairement distinct du dossier
+/// d'installation NSIS par utilisateur (`%LOCALAPPDATA%\Ardoise`) : une désinstallation ne
+/// doit jamais emporter la quarantaine.
 pub fn data_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        local_app_data().map(|p| p.join("Ardoise"))
+        local_app_data().map(|p| p.join("ArdoiseData"))
     }
     #[cfg(target_os = "macos")]
     {

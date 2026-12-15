@@ -1,0 +1,144 @@
+import { FolderOpen, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../bridge/api";
+import type { HistoryPage, OperationView, RestoreOutcome } from "../bridge/types";
+import { Dialog, ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
+import { useI18n } from "../i18n";
+import { formatBytes, formatDate, formatNumber } from "../lib/format";
+import { useStore } from "../app/store";
+import { SkipList } from "./Cleanup";
+
+export function Recovery() {
+  const { t, locale } = useI18n();
+  const { info, demo } = useStore();
+  const [ops, setOps] = useState<OperationView[] | null>(null);
+  const [hist, setHist] = useState<HistoryPage | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [ask, setAsk] = useState<{ op: string; items: number[] | null; count: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<RestoreOutcome | null>(null);
+  const canRestore = info.capabilities.cleanup && !demo;
+
+  const load = useCallback(() => {
+    setError(null);
+    api.quarantineList().then(setOps).catch(setError);
+    api.historyList().then(setHist).catch(setError);
+  }, []);
+  useEffect(load, [load]);
+
+  const restore = async () => {
+    if (!ask) return;
+    setBusy(true);
+    try {
+      setResult(await api.quarantineRestore(ask.op, ask.items));
+      load();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+      setAsk(null);
+    }
+  };
+
+  return (
+    <div className="page">
+      <PageHead
+        title={t("recovery.title")}
+        sub={t("recovery.subtitle")}
+        actions={
+          <button className="btn" disabled={!info.capabilities.panels || demo} onClick={() => api.quarantineReveal().catch(setError)}>
+            <FolderOpen aria-hidden="true" /> {t("recovery.openFolder")}
+          </button>
+        }
+      />
+      {error ? <ErrorNote error={error} onRetry={load} /> : null}
+      {result && (
+        <Note>
+          {t("recovery.restored", { count: result.restored })}
+          {result.renamed_on_collision > 0 && ` (${t("recovery.renamed", { count: result.renamed_on_collision })})`}
+          {result.failed.length > 0 && (
+            <>
+              {" — "}
+              {t("recovery.failed", { count: result.failed.reduce((a, s) => a + s.count, 0) })}
+              <SkipList skipped={result.failed} t={t} />
+            </>
+          )}
+        </Note>
+      )}
+      <div style={{ margin: "16px 0" }}>
+        <Note>{t("recovery.sameDisk")}</Note>
+      </div>
+      {!ops && !error && <Skeleton lines={3} />}
+      {ops && ops.length === 0 && <div className="card empty">{t("recovery.empty")}</div>}
+      {ops?.map((op) => (
+        <section className="rule" key={op.operation_id}>
+          <div className="rule-head" style={{ gridTemplateColumns: "minmax(0,1fr) auto" }}>
+            <div>
+              <div className="rule-name">{t("recovery.op", { date: formatDate(op.created_at, locale) })}</div>
+              <div className="faint">{t("recovery.inQuarantine", { count: formatNumber(op.in_quarantine, locale), size: formatBytes(op.bytes_in_quarantine, locale) })}</div>
+            </div>
+            <button className="btn" disabled={!canRestore || op.in_quarantine === 0} onClick={() => setAsk({ op: op.operation_id, items: null, count: op.in_quarantine })}>
+              <RotateCcw aria-hidden="true" /> {t("recovery.restoreAll")}
+            </button>
+          </div>
+          <div className="rule-files">
+            {op.items.slice(0, 300).map((it) => (
+              <div className="file-row" key={it.n} style={{ gridTemplateColumns: "minmax(0,1fr) auto auto auto" }}>
+                <span className="mono selectable" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={it.original}>
+                  {it.original.replace(/^\\\\\?\\/, "")}
+                </span>
+                <span className={`pill ${it.status === "restored" ? "ok" : it.status === "restore_failed" ? "danger" : ""}`}>{t(`recovery.status.${it.status}`)}</span>
+                <span className="size-cell">{formatBytes(it.size, locale)}</span>
+                <button className="btn small ghost" disabled={!canRestore || (it.status !== "moved" && it.status !== "restore_failed")} onClick={() => setAsk({ op: op.operation_id, items: [it.n], count: 1 })}>
+                  {t("recovery.restoreOne")}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      <h2 className="section-title">{t("recovery.history")}</h2>
+      {hist && hist.corrupt_lines > 0 && <Note kind="warn">{t("recovery.corrupt", { count: hist.corrupt_lines })}</Note>}
+      {hist && hist.entries.length === 0 && <p className="muted">{t("recovery.noHistory")}</p>}
+      {hist && hist.entries.length > 0 && (
+        <div className="list">
+          {hist.entries.map((h, i) => (
+            <div className="list-row" key={`${h.id}-${i}`}>
+              <div style={{ minWidth: 0 }}>
+                <div className="list-title">
+                  {t(`history.kind.${h.kind}`)} <span className={`pill ${h.status === "ok" ? "ok" : h.status === "failed" ? "danger" : "warn"}`}>{t(`history.status.${h.status}`)}</span>
+                </div>
+                <div className="list-meta">
+                  {t("history.detail", {
+                    files: formatNumber(h.files, locale),
+                    selected: formatBytes(h.bytes_selected, locale),
+                    moved: formatBytes(h.bytes_moved, locale),
+                    freed: formatBytes(h.bytes_freed, locale),
+                  })}
+                  {h.error && ` · ${h.error}`}
+                </div>
+              </div>
+              <span className="faint">{formatDate(h.at, locale)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {ask && (
+        <Dialog
+          title={t("recovery.restoreAll")}
+          onClose={() => !busy && setAsk(null)}
+          actions={
+            <>
+              <button className="btn" onClick={() => setAsk(null)} disabled={busy}>{t("common.cancel")}</button>
+              <button className="btn primary" onClick={restore} disabled={busy}>{t("cleanup.confirm")}</button>
+            </>
+          }
+        >
+          <p>{t("recovery.confirmRestore", { count: ask.count })}</p>
+        </Dialog>
+      )}
+    </div>
+  );
+}

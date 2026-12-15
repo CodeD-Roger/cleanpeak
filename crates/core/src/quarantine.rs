@@ -122,7 +122,11 @@ impl Quarantine {
     /// Déplace un élément en quarantaine. L'appelant a déjà revalidé la règle.
     pub fn move_in(&self, m: &mut Manifest, idx: usize) -> Result<(), SkipReason> {
         let item = &m.items[idx];
-        let expected = Expected { identity: item.identity, size: item.size, modified: item.modified };
+        let expected = Expected {
+            identity: item.identity,
+            size: item.size,
+            modified: item.modified,
+        };
         let dest = self.file_path(&m.operation_id, item.n);
         let res = move_verified(&item.original, &expected, &item.root, &dest);
         m.items[idx].status = match res {
@@ -139,7 +143,9 @@ impl Quarantine {
             return out;
         };
         for e in entries.flatten() {
-            let Some(name) = e.file_name().to_str().map(str::to_owned) else { continue };
+            let Some(name) = e.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
             let Ok(m) = self.load(&name) else { continue };
             let mut v = OperationView {
                 operation_id: m.operation_id.clone(),
@@ -180,17 +186,23 @@ impl Quarantine {
                 out.push(v);
             }
         }
-        out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        out.sort_by_key(|o| std::cmp::Reverse(o.created_at));
         out
     }
 
     /// Réconcilie les opérations interrompues. Renvoie le nombre d'opérations réparées.
     pub fn recover(&self) -> usize {
         let mut repaired = 0;
-        let Ok(entries) = std::fs::read_dir(&self.base) else { return 0 };
+        let Ok(entries) = std::fs::read_dir(&self.base) else {
+            return 0;
+        };
         for e in entries.flatten() {
-            let Some(name) = e.file_name().to_str().map(str::to_owned) else { continue };
-            let Ok(mut m) = self.load(&name) else { continue };
+            let Some(name) = e.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            let Ok(mut m) = self.load(&name) else {
+                continue;
+            };
             if m.state != OpState::InProgress {
                 continue;
             }
@@ -205,7 +217,9 @@ impl Quarantine {
                 m.items[i].status = if in_quarantine {
                     ItemStatus::Moved
                 } else {
-                    ItemStatus::Skipped { reason: SkipReason::IoError }
+                    ItemStatus::Skipped {
+                        reason: SkipReason::IoError,
+                    }
                 };
             }
             m.state = OpState::Complete;
@@ -234,7 +248,10 @@ impl Quarantine {
                     continue;
                 }
             }
-            if !matches!(it.status, ItemStatus::Moved | ItemStatus::RestoreFailed { .. }) {
+            if !matches!(
+                it.status,
+                ItemStatus::Moved | ItemStatus::RestoreFailed { .. }
+            ) {
                 continue;
             }
             match self.restore_one(&m.operation_id, &it) {
@@ -271,7 +288,11 @@ impl Quarantine {
         if !is_within(&root, &real_parent) {
             return Err(SkipReason::OutsideRoot);
         }
-        let expected = Expected { identity: it.identity, size: it.size, modified: it.modified };
+        let expected = Expected {
+            identity: it.identity,
+            size: it.size,
+            modified: it.modified,
+        };
         let mut target = real_parent.join(name);
         let mut renamed = false;
         for attempt in 1..=50u32 {
@@ -291,15 +312,25 @@ impl Quarantine {
 }
 
 fn valid_op_id(op: &str) -> std::io::Result<()> {
-    if !op.is_empty() && op.len() <= 64 && op.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+    if !op.is_empty()
+        && op.len() <= 64
+        && op.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
         Ok(())
     } else {
-        Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "identifiant d'opération invalide"))
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "identifiant d'opération invalide",
+        ))
     }
 }
 
 pub fn collision_name(name: &str, n: u32) -> String {
-    let suffix = if n == 1 { " (restored)".to_string() } else { format!(" (restored {n})") };
+    let suffix = if n == 1 {
+        " (restored)".to_string()
+    } else {
+        format!(" (restored {n})")
+    };
     match name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => format!("{stem}{suffix}.{ext}"),
         _ => format!("{name}{suffix}"),
@@ -307,7 +338,13 @@ pub fn collision_name(name: &str, n: u32) -> String {
 }
 
 pub fn new_manifest(operation_id: String, items: Vec<Item>) -> Manifest {
-    Manifest { version: 1, operation_id, created_at: now_secs(), state: OpState::InProgress, items }
+    Manifest {
+        version: 1,
+        operation_id,
+        created_at: now_secs(),
+        state: OpState::InProgress,
+        items,
+    }
 }
 
 #[cfg(test)]

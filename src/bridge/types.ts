@@ -1,0 +1,275 @@
+// Contrats IPC, miroir de crates/core/src/model.rs et crates/platform/src/types.rs.
+// CONTRACT_VERSION = 1.
+
+export type Risk = "low" | "medium";
+export type Category = "temp_files" | "app_caches" | "crash_reports";
+
+export type SkipReason =
+  | "too_recent"
+  | "special"
+  | "hard_linked"
+  | "access_denied"
+  | "locked"
+  | "excluded"
+  | "changed"
+  | "outside_root"
+  | "other_volume"
+  | "vanished"
+  | "limit_reached"
+  | "unsupported"
+  | "io_error";
+
+export interface SkipCount {
+  reason: SkipReason;
+  count: number;
+}
+
+export type RuleStatus =
+  | { kind: "scanned"; files: number; bytes: number; truncated: boolean }
+  | { kind: "root_missing" }
+  | { kind: "unsupported" }
+  | { kind: "disabled" }
+  | { kind: "failed"; message: string };
+
+export interface RuleView {
+  id: string;
+  version: number;
+  category: Category;
+  risk: Risk;
+  label_key: string;
+  reason_key: string;
+  min_age_days: number;
+  root_display: string;
+  status: RuleStatus;
+}
+
+export interface CandidateView {
+  id: string;
+  rule_id: string;
+  display_path: string;
+  size: number;
+  modified: number | null;
+}
+
+export interface ScanReport {
+  contract: number;
+  session_id: string;
+  started_at: number;
+  finished_at: number;
+  cancelled: boolean;
+  rules: RuleView[];
+  candidates: CandidateView[];
+  total_bytes: number;
+  skipped: SkipCount[];
+  expires_in_secs: number;
+}
+
+export interface ScanProgress {
+  rule_id: string;
+  rule_index: number;
+  rule_count: number;
+  files_seen: number;
+  candidates: number;
+  bytes: number;
+}
+
+export interface CleanupOutcome {
+  contract: number;
+  operation_id: string;
+  requested: number;
+  moved: number;
+  bytes_selected: number;
+  bytes_moved: number;
+  bytes_freed: number;
+  skipped: SkipCount[];
+}
+
+export interface RestoreOutcome {
+  operation_id: string;
+  restored: number;
+  renamed_on_collision: number;
+  failed: SkipCount[];
+}
+
+export interface ItemView {
+  n: number;
+  rule_id: string;
+  original: string;
+  size: number;
+  status: "moved" | "restored" | "pending" | "restore_failed";
+}
+
+export interface OperationView {
+  operation_id: string;
+  created_at: number;
+  in_quarantine: number;
+  bytes_in_quarantine: number;
+  restored: number;
+  items: ItemView[];
+}
+
+export interface HistoryEntry {
+  id: string;
+  at: number;
+  kind: "scan" | "cleanup" | "restore" | "recovery";
+  status: "ok" | "partial" | "failed" | "cancelled";
+  files: number;
+  bytes_selected: number;
+  bytes_moved: number;
+  bytes_freed: number;
+  skipped: SkipCount[];
+  error: string | null;
+}
+
+export interface HistoryPage {
+  entries: HistoryEntry[];
+  corrupt_lines: number;
+}
+
+export interface Capabilities {
+  os: string;
+  cleanup: boolean;
+  apps: boolean;
+  startup: boolean;
+  security: boolean;
+  panels: boolean;
+}
+
+export interface AppInfo {
+  version: string;
+  contract: number;
+  capabilities: Capabilities;
+  engine_error: string | null;
+  prefs_warning: string | null;
+  locale: string | null;
+  theme: string | null;
+}
+
+export interface DiskInfo {
+  mount: string;
+  label: string | null;
+  file_system: string | null;
+  total: number;
+  available: number;
+  removable: boolean;
+  is_system: boolean;
+}
+
+export interface BatteryInfo {
+  percent: number | null;
+  charging: boolean | null;
+  on_ac: boolean | null;
+}
+
+export interface SystemSnapshot {
+  os_name: string | null;
+  os_version: string | null;
+  cpu_brand: string | null;
+  cpu_cores: number | null;
+  cpu_percent: number | null;
+  memory_total: number | null;
+  memory_used: number | null;
+  disks: DiskInfo[];
+  battery: BatteryInfo | null;
+  uptime_secs: number | null;
+  sampled_at: number;
+}
+
+export interface InstalledApp {
+  id: string;
+  name: string;
+  publisher: string | null;
+  version: string | null;
+  install_date: string | null;
+  estimated_size: number | null;
+  source: "machine_x64" | "machine_x86" | "user";
+}
+
+export interface StartupEntry {
+  id: string;
+  name: string;
+  command: string;
+  source:
+    | "run_user"
+    | "run_machine"
+    | "run_machine32"
+    | "startup_folder_user"
+    | "startup_folder_common";
+  enabled: boolean | null;
+}
+
+export interface SecurityStatus {
+  antivirus: { name: string; enabled: boolean | null; up_to_date: boolean | null }[];
+  defender: {
+    antivirus_enabled: boolean | null;
+    realtime_enabled: boolean | null;
+    signature_age_days: number | null;
+    quick_scan_age_days: number | null;
+    signature_version: string | null;
+  } | null;
+  firewall: { name: string; enabled: boolean | null }[];
+  errors: string[];
+  checked_at: number;
+}
+
+export type SystemPanel =
+  | "installed_apps"
+  | "startup_apps"
+  | "windows_security"
+  | "storage_settings"
+  | "recycle_bin";
+
+export interface StorageSummary {
+  root_display: string;
+  root_id: number;
+  total_bytes: number;
+  files: number;
+  dirs: number;
+  skipped_special: number;
+  unreadable: number;
+  truncated: boolean;
+  cancelled: boolean;
+  duration_ms: number;
+}
+
+export interface NodeView {
+  id: number;
+  name: string;
+  size: number;
+  files: number;
+  has_children: boolean;
+}
+
+export interface StorageLevel {
+  crumbs: NodeView[];
+  children: NodeView[];
+  own_files_bytes: number;
+  own_files_count: number;
+}
+
+export interface FileView {
+  id: number;
+  name: string;
+  folder: string;
+  size: number;
+  modified: number | null;
+}
+
+export interface RuleInfo {
+  id: string;
+  risk: Risk;
+  category: Category;
+  min_age_days: number;
+  root_display: string;
+}
+
+export interface SettingsView {
+  excluded_paths: string[];
+  disabled_rules: string[];
+  rules: RuleInfo[];
+}
+
+export interface IpcError {
+  code: string;
+  message: string;
+}

@@ -82,12 +82,18 @@ pub struct RuleView {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum RuleStatus {
-    Scanned { files: u64, bytes: u64, truncated: bool },
+    Scanned {
+        files: u64,
+        bytes: u64,
+        truncated: bool,
+    },
     /// Dossier absent : rien à nettoyer, ce n'est pas une erreur.
     RootMissing,
     Unsupported,
     Disabled,
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

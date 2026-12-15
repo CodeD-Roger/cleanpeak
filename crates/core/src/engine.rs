@@ -2,8 +2,8 @@
 
 use crate::history::{History, HistoryEntry, OpKind, OpStatus};
 use crate::model::{
-    count_skips, now_secs, CleanupOutcome, ScanProgress, ScanReport, SkipReason, CONTRACT_VERSION,
-    CandidateView,
+    count_skips, now_secs, CandidateView, CleanupOutcome, ScanProgress, ScanReport, SkipReason,
+    CONTRACT_VERSION,
 };
 use crate::quarantine::{new_manifest, Item, ItemStatus, OpState, Quarantine};
 use crate::rules::{builtin_rules, Rule};
@@ -198,13 +198,21 @@ impl Engine {
         *slot = if cancelled {
             None
         } else {
-            Some(Session { id: session_id, created: Instant::now(), records })
+            Some(Session {
+                id: session_id,
+                created: Instant::now(),
+                records,
+            })
         };
         let _ = self.history.append(&HistoryEntry {
             id: report.session_id.clone(),
             at: started_at,
             kind: OpKind::Scan,
-            status: if cancelled { OpStatus::Cancelled } else { OpStatus::Ok },
+            status: if cancelled {
+                OpStatus::Cancelled
+            } else {
+                OpStatus::Ok
+            },
             files: report.candidates.len() as u64,
             bytes_selected: total,
             bytes_moved: 0,
@@ -300,7 +308,9 @@ impl Engine {
         };
         if !items.is_empty() {
             let mut manifest = new_manifest(op.clone(), items);
-            self.quarantine.begin(&manifest).map_err(|e| EngineError::Io(e.to_string()))?;
+            self.quarantine
+                .begin(&manifest)
+                .map_err(|e| EngineError::Io(e.to_string()))?;
             for i in 0..manifest.items.len() {
                 match self.quarantine.move_in(&mut manifest, i) {
                     Ok(()) => {
@@ -311,7 +321,9 @@ impl Engine {
                 }
             }
             manifest.state = OpState::Complete;
-            self.quarantine.save(&manifest).map_err(|e| EngineError::Io(e.to_string()))?;
+            self.quarantine
+                .save(&manifest)
+                .map_err(|e| EngineError::Io(e.to_string()))?;
         }
         outcome.skipped = count_skips(skipped);
         let status = if outcome.moved == outcome.requested {

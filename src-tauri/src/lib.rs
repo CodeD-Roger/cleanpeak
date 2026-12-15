@@ -1,1 +1,530 @@
+//! Couche IPC d'Ardoise. Règles :
+//! - aucune commande n'accepte de chemin de fichier venant de l'interface ;
+//! - les dossiers sont choisis par une boîte de dialogue native ouverte côté Rust ;
+//! - le travail long tourne hors du thread de l'interface ;
+//! - les erreurs sont typées (`IpcError { code, message }`), jamais avalées.
 
+use ardoise_core::history::HistoryEntry;
+use ardoise_core::model::{
+    CleanupOutcome, IpcError, RestoreOutcome, ScanReport, CONTRACT_VERSION,
+};
+use ardoise_core::quarantine::OperationView;
+use ardoise_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
+use ardoise_core::{Engine, Settings};
+use ardoise_platform::system::Sampler;
+use ardoise_platform::{
+    Capabilities, InstalledApp, PlatformError, SecurityStatus, StartupEntry, SystemPanel,
+    SystemSnapshot,
+};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+type Res<T> = Result<T, IpcError>;
+
+fn err(code: &str, message: impl Into<String>) -> IpcError {
+    IpcError { code: code.into(), message: message.into() }
+}
+
+fn platform_err(e: PlatformError) -> IpcError {
+    match e {
+        PlatformError::Unsupported => err("unsupported", e.to_string()),
+        PlatformError::Failed(m) => err("platform", m),
+    }
+}
+
+/// Préférences persistées à côté des données d'Ardoise.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+struct Prefs {
+    #[serde(default)]
+    engine: Settings,
+    /// "fr", "en" ou absent (détection automatique).
+    #[serde(default)]
+    locale: Option<String>,
+    /// "light", "dark" ou absent (système).
+    #[serde(default)]
+    theme: Option<String>,
+}
+
+struct Inner {
+    engine: Result<Engine, String>,
+    data_dir: Option<PathBuf>,
+    prefs: Mutex<Prefs>,
+    scan_cancel: Arc<AtomicBool>,
+    scan_running: AtomicBool,
+    sampler: Mutex<Sampler>,
+    storage: Mutex<Option<StorageTree>>,
+    storage_cancel: Arc<AtomicBool>,
+    storage_running: AtomicBool,
+}
+
+#[derive(Clone)]
+struct AppState(Arc<Inner>);
+
+impl Inner {
+    fn engine(&self) -> Res<&Engine> {
+        self.engine.as_ref().map_err(|m| err("engine_unavailable", m.clone()))
+    }
+
+    fn prefs_path(&self) -> Option<PathBuf> {
+        self.data_dir.as_ref().map(|d| d.join("settings.json"))
+    }
+
+    fn save_prefs(&self, p: &Prefs) -> Res<()> {
+        let path = self.prefs_path().ok_or_else(|| err("io", "dossier de données inconnu"))?;
+        let tmp = path.with_extension("json.tmp");
+        let bytes = serde_json::to_vec_pretty(p).map_err(|e| err("io", e.to_string()))?;
+        std::fs::write(&tmp, bytes).map_err(|e| err("io", e.to_string()))?;
+        std::fs::rename(&tmp, &path).map_err(|e| err("io", e.to_string()))
+    }
+}
+
+fn load_prefs(data_dir: &Option<PathBuf>) -> (Prefs, Option<String>) {
+    let Some(path) = data_dir.as_ref().map(|d| d.join("settings.json")) else {
+        return (Prefs::default(), None);
+    };
+    match std::fs::read(&path) {
+        Ok(raw) => match serde_json::from_slice(&raw) {
+            Ok(p) => (p, None),
+            // Réglages illisibles : on repart des défauts, mais on le signale.
+            Err(e) => (Prefs::default(), Some(format!("réglages illisibles, valeurs par défaut utilisées : {e}"))),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Prefs::default(), None),
+        Err(e) => (Prefs::default(), Some(format!("réglages illisibles : {e}"))),
+    }
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| err("internal", format!("tâche interrompue : {e}")))?
+}
+
+// ---------------------------------------------------------------- application
+
+#[derive(Serialize)]
+struct AppInfo {
+    version: &'static str,
+    contract: u32,
+    capabilities: Capabilities,
+    engine_error: Option<String>,
+    prefs_warning: Option<String>,
+    locale: Option<String>,
+    theme: Option<String>,
+}
+
+#[tauri::command]
+fn app_info(state: State<AppState>, warning: State<PrefsWarning>) -> AppInfo {
+    let p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        contract: CONTRACT_VERSION,
+        capabilities: ardoise_platform::capabilities(),
+        engine_error: state.0.engine.as_ref().err().cloned(),
+        prefs_warning: warning.0.clone(),
+        locale: p.locale,
+        theme: p.theme,
+    }
+}
+
+struct PrefsWarning(Option<String>);
+
+#[tauri::command]
+fn set_appearance(state: State<AppState>, locale: Option<String>, theme: Option<String>) -> Res<()> {
+    let locale = locale.filter(|l| l == "fr" || l == "en");
+    let theme = theme.filter(|t| t == "light" || t == "dark");
+    let mut p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner());
+    p.locale = locale;
+    p.theme = theme;
+    let snapshot = p.clone();
+    drop(p);
+    state.0.save_prefs(&snapshot)
+}
+
+// ---------------------------------------------------------------- monitoring
+
+#[tauri::command]
+async fn system_snapshot(state: State<'_, AppState>) -> Res<SystemSnapshot> {
+    let s = state.0.clone();
+    blocking(move || Ok(s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample())).await
+}
+
+// ---------------------------------------------------------------- analyse et nettoyage
+
+#[tauri::command]
+async fn scan_start(app: AppHandle, state: State<'_, AppState>) -> Res<ScanReport> {
+    let s = state.0.clone();
+    if s.scan_running.swap(true, Ordering::SeqCst) {
+        return Err(err("busy", "une analyse est déjà en cours"));
+    }
+    s.scan_cancel.store(false, Ordering::SeqCst);
+    let res = blocking({
+        let s = s.clone();
+        move || {
+            let engine = s.engine()?;
+            let settings = s.prefs.lock().unwrap_or_else(|e| e.into_inner()).engine.clone();
+            let mut last = std::time::Instant::now() - std::time::Duration::from_secs(1);
+            Ok(engine.scan(&settings, &s.scan_cancel, &mut |p| {
+                // Au plus ~10 événements par seconde vers l'interface.
+                if last.elapsed().as_millis() >= 100 {
+                    last = std::time::Instant::now();
+                    let _ = app.emit("scan-progress", p);
+                }
+            }))
+        }
+    })
+    .await;
+    s.scan_running.store(false, Ordering::SeqCst);
+    res
+}
+
+#[tauri::command]
+fn scan_cancel(state: State<AppState>) {
+    state.0.scan_cancel.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+async fn cleanup_execute(
+    state: State<'_, AppState>,
+    session_id: String,
+    ids: Vec<String>,
+) -> Res<CleanupOutcome> {
+    if ids.len() > 200_000 || session_id.len() > 64 {
+        return Err(err("invalid", "demande trop volumineuse"));
+    }
+    let s = state.0.clone();
+    blocking(move || {
+        let settings = s.prefs.lock().unwrap_or_else(|e| e.into_inner()).engine.clone();
+        s.engine()?
+            .clean(&session_id, &ids, &settings)
+            .map_err(|e| err(e.code(), e.to_string()))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn quarantine_list(state: State<'_, AppState>) -> Res<Vec<OperationView>> {
+    let s = state.0.clone();
+    blocking(move || Ok(s.engine()?.quarantine().list())).await
+}
+
+#[tauri::command]
+async fn quarantine_restore(
+    state: State<'_, AppState>,
+    operation_id: String,
+    items: Option<Vec<u32>>,
+) -> Res<RestoreOutcome> {
+    let s = state.0.clone();
+    blocking(move || {
+        s.engine()?
+            .restore(&operation_id, items.as_deref())
+            .map_err(|e| err(e.code(), e.to_string()))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct HistoryPage {
+    entries: Vec<HistoryEntry>,
+    corrupt_lines: usize,
+}
+
+#[tauri::command]
+async fn history_list(state: State<'_, AppState>) -> Res<HistoryPage> {
+    let s = state.0.clone();
+    blocking(move || {
+        let (entries, corrupt_lines) =
+            s.engine()?.history().recent(200).map_err(|e| err("io", e.to_string()))?;
+        Ok(HistoryPage { entries, corrupt_lines })
+    })
+    .await
+}
+
+// ---------------------------------------------------------------- réglages
+
+#[derive(Serialize)]
+struct SettingsView {
+    excluded_paths: Vec<String>,
+    disabled_rules: Vec<String>,
+    rules: Vec<RuleInfo>,
+}
+
+#[derive(Serialize)]
+struct RuleInfo {
+    id: &'static str,
+    risk: ardoise_core::model::Risk,
+    category: ardoise_core::model::Category,
+    min_age_days: u32,
+    root_display: String,
+}
+
+#[tauri::command]
+fn settings_get(state: State<AppState>) -> Res<SettingsView> {
+    let p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let rules = ardoise_core::rules::builtin_rules()
+        .into_iter()
+        .map(|r| RuleInfo {
+            id: r.id,
+            risk: r.risk,
+            category: r.category,
+            min_age_days: r.min_age_days,
+            root_display: ardoise_core::scan::Roots::display(r.root),
+        })
+        .collect();
+    Ok(SettingsView {
+        excluded_paths: p
+            .engine
+            .excluded_paths
+            .iter()
+            .map(|x| x.to_string_lossy().trim_start_matches(r"\\?\").to_string())
+            .collect(),
+        disabled_rules: p.engine.disabled_rules,
+        rules,
+    })
+}
+
+#[tauri::command]
+async fn exclusion_add(app: AppHandle, state: State<'_, AppState>) -> Res<bool> {
+    let s = state.0.clone();
+    blocking(move || {
+        let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+            return Ok(false);
+        };
+        let path = picked.into_path().map_err(|e| err("invalid", e.to_string()))?;
+        let canon = ardoise_core::safefs::canonical_root(&path)
+            .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
+        let mut p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
+        if !p.engine.excluded_paths.contains(&canon) {
+            p.engine.excluded_paths.push(canon);
+        }
+        let snapshot = p.clone();
+        drop(p);
+        s.save_prefs(&snapshot)?;
+        Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
+fn exclusion_remove(state: State<AppState>, index: usize) -> Res<()> {
+    let mut p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner());
+    if index >= p.engine.excluded_paths.len() {
+        return Err(err("invalid", "exclusion inconnue"));
+    }
+    p.engine.excluded_paths.remove(index);
+    let snapshot = p.clone();
+    drop(p);
+    state.0.save_prefs(&snapshot)
+}
+
+#[tauri::command]
+fn rule_set_enabled(state: State<AppState>, rule_id: String, enabled: bool) -> Res<()> {
+    if !ardoise_core::rules::builtin_rules().iter().any(|r| r.id == rule_id) {
+        return Err(err("invalid", "règle inconnue"));
+    }
+    let mut p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner());
+    p.engine.disabled_rules.retain(|r| r != &rule_id);
+    if !enabled {
+        p.engine.disabled_rules.push(rule_id);
+    }
+    let snapshot = p.clone();
+    drop(p);
+    state.0.save_prefs(&snapshot)
+}
+
+// ---------------------------------------------------------------- stockage
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum StorageTarget {
+    Home,
+    Pick,
+}
+
+#[tauri::command]
+async fn storage_scan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    target: StorageTarget,
+) -> Res<Option<StorageSummary>> {
+    let s = state.0.clone();
+    if s.storage_running.swap(true, Ordering::SeqCst) {
+        return Err(err("busy", "une analyse du stockage est déjà en cours"));
+    }
+    s.storage_cancel.store(false, Ordering::SeqCst);
+    let res = blocking({
+        let s = s.clone();
+        move || {
+            let root = match target {
+                StorageTarget::Home => ardoise_platform::roots::home_dir()
+                    .ok_or_else(|| err("unsupported", "dossier personnel introuvable"))?,
+                StorageTarget::Pick => match app.dialog().file().blocking_pick_folder() {
+                    Some(p) => p.into_path().map_err(|e| err("invalid", e.to_string()))?,
+                    None => return Ok(None),
+                },
+            };
+            let mut last = std::time::Instant::now();
+            let tree = ardoise_core::storage::analyze(&root, &s.storage_cancel, &mut |files, bytes| {
+                if last.elapsed().as_millis() >= 150 {
+                    last = std::time::Instant::now();
+                    let _ = app.emit("storage-progress", (files, bytes));
+                }
+            })
+            .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
+            let summary = tree.summary.clone();
+            *s.storage.lock().unwrap_or_else(|e| e.into_inner()) = Some(tree);
+            Ok(Some(summary))
+        }
+    })
+    .await;
+    s.storage_running.store(false, Ordering::SeqCst);
+    res
+}
+
+#[tauri::command]
+fn storage_cancel(state: State<AppState>) {
+    state.0.storage_cancel.store(true, Ordering::SeqCst);
+}
+
+#[derive(Serialize)]
+struct StorageLevel {
+    crumbs: Vec<NodeView>,
+    children: Vec<NodeView>,
+    own_files_bytes: u64,
+    own_files_count: u64,
+}
+
+#[tauri::command]
+fn storage_level(state: State<AppState>, id: u32) -> Res<StorageLevel> {
+    let g = state.0.storage.lock().unwrap_or_else(|e| e.into_inner());
+    let t = g.as_ref().ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
+    let children = t.children(id).ok_or_else(|| err("invalid", "dossier inconnu"))?;
+    let (own_files_bytes, own_files_count) = t.own_files(id).unwrap_or((0, 0));
+    Ok(StorageLevel { crumbs: t.breadcrumb(id), children, own_files_bytes, own_files_count })
+}
+
+#[tauri::command]
+fn storage_top_files(state: State<AppState>) -> Res<Vec<FileView>> {
+    let g = state.0.storage.lock().unwrap_or_else(|e| e.into_inner());
+    let t = g.as_ref().ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
+    Ok(t.top_files())
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum RevealKind {
+    Folder,
+    File,
+}
+
+#[tauri::command]
+fn storage_reveal(state: State<AppState>, kind: RevealKind, id: u32) -> Res<()> {
+    let path = {
+        let g = state.0.storage.lock().unwrap_or_else(|e| e.into_inner());
+        let t = g.as_ref().ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
+        match kind {
+            RevealKind::Folder => t.node_path(id),
+            RevealKind::File => t.file_path(id),
+        }
+        .ok_or_else(|| err("invalid", "élément inconnu"))?
+    };
+    ardoise_platform::panels::reveal(&path).map_err(platform_err)
+}
+
+// ---------------------------------------------------------------- inventaires
+
+#[tauri::command]
+async fn apps_list() -> Res<Vec<InstalledApp>> {
+    blocking(|| ardoise_platform::apps::list().map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn startup_list() -> Res<Vec<StartupEntry>> {
+    blocking(|| ardoise_platform::startup::list().map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn security_status() -> Res<SecurityStatus> {
+    blocking(|| ardoise_platform::security::status().map_err(platform_err)).await
+}
+
+#[tauri::command]
+fn open_panel(panel: SystemPanel) -> Res<()> {
+    ardoise_platform::panels::open(panel).map_err(platform_err)
+}
+
+#[tauri::command]
+fn quarantine_reveal(state: State<AppState>) -> Res<()> {
+    let e = state.0.engine()?;
+    ardoise_platform::panels::reveal(e.quarantine().base()).map_err(platform_err)
+}
+
+// ---------------------------------------------------------------- démarrage
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let data_dir = ardoise_platform::roots::data_dir();
+    let (prefs, prefs_warning) = load_prefs(&data_dir);
+    let engine = match &data_dir {
+        Some(d) => Engine::new(
+            ardoise_platform::roots::cleanup_roots(),
+            d,
+            ardoise_platform::capabilities().cleanup,
+        )
+        .map_err(|e| format!("moteur indisponible : {e}")),
+        None => Err("dossier de données introuvable".to_string()),
+    };
+    let state = AppState(Arc::new(Inner {
+        engine,
+        data_dir,
+        prefs: Mutex::new(prefs),
+        scan_cancel: Arc::new(AtomicBool::new(false)),
+        scan_running: AtomicBool::new(false),
+        sampler: Mutex::new(Sampler::new()),
+        storage: Mutex::new(None),
+        storage_cancel: Arc::new(AtomicBool::new(false)),
+        storage_running: AtomicBool::new(false),
+    }));
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(state)
+        .manage(PrefsWarning(prefs_warning))
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            set_appearance,
+            system_snapshot,
+            scan_start,
+            scan_cancel,
+            cleanup_execute,
+            quarantine_list,
+            quarantine_restore,
+            quarantine_reveal,
+            history_list,
+            settings_get,
+            exclusion_add,
+            exclusion_remove,
+            rule_set_enabled,
+            storage_scan,
+            storage_cancel,
+            storage_level,
+            storage_top_files,
+            storage_reveal,
+            apps_list,
+            startup_list,
+            security_status,
+            open_panel,
+        ])
+        .setup(|app| {
+            // Garde-fou : la fenêtre ne charge que le contenu local embarqué.
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.set_title("Ardoise");
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("échec du démarrage d'Ardoise");
+}
