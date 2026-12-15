@@ -2,6 +2,12 @@
  * cmm.css — Styles CleanMyMac X (reverse engineering 4.15.15).
  * Couleurs issues des NIBs : #9A9A9A (NSWhite 0.6027), #AAAAAA (0.6667),
  * #B1B7BE (NSRGB), #BEC4CA. Timings binaire ARM64.
+ *
+ * Compatibilité WebKit (WKWebView macOS) : macOS 12.5+ (WebKit 15.4+) requis.
+ * - linear() easing : WebKit 15.4+ ✓
+ * - color-mix()     : WebKit 15.4+ ✓
+ * - WAAPI animate() : WebKit 13.1+ ✓
+ * - ResizeObserver  : WebKit 13.1+ ✓
  */
 
 /* ---- variables ---------------------------------------------------------- */
