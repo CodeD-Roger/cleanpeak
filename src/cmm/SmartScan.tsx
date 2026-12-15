@@ -4,19 +4,37 @@
  * Specs extraites (NIB + ObjC + localization, 2026-12-15) :
  *   - Vue principale : 840×382 px
  *   - Cercle progression : 280×280 px à (305,222)
- *   - Entrée item : 500 ms + spring damping=16, EaseInEaseOut
- *   - Transition : 490 ms EaseInEaseOut
- *   - Arc : 389 ms EaseInEaseOut
- *   - Spinner rotation : 20 s linéaire
+ *   - Entrée item : 500 ms + spring damping=16
+ *   - Transition phases : 490 ms cubic-bezier(0.65,0,0.35,1)
+ *   - Arc : mis à jour chaque image (useFrame), via ScanFeed.display
+ *   - Spinner : WAAPI 20 s linéaire, suit ticker.timeScale
  *   - Bouton "Let's Get Started!" : 362×44 px
  *   - Couleurs : NSWhite 0.6027=#9A9A9A, 0.6667=#AAAAAA, RGB #B1B7BE, #BEC4CA
+ *
+ * Phase 3 : toutes les animations sont pilotées par ScanFeed + ticker.
+ * Le scan réel passe par l'IPC Tauri (api.scanStart / api.onScanProgress).
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ScanFeed,
+  ticker,
+  useFrame,
+  useFeed,
+  useTier,
+  springToCss,
+} from "../motion-engine";
+import { api } from "../bridge/api";
+import type { CandidateView, CleanupOutcome } from "../bridge/types";
+
+// --- spring CSS (calculé une seule fois au chargement du module) ----------
+
+const { easing: SPRING_EASING, durationMs: SPRING_MS } = springToCss({
+  stiffness: 256,
+  damping: 16,
+});
 
 // --- types ---------------------------------------------------------------
-
-type ScanPhase = "intro" | "scanning" | "results";
 
 interface ItemResult {
   id: "cleanup" | "protection" | "speed" | "laof";
@@ -79,46 +97,50 @@ const ITEMS: ItemResult[] = [
 function fmtSize(bytes: number): string {
   if (bytes === 0) return "OK";
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024)
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-// --- Spinner -------------------------------------------------------------
-
-function Spinner({ size = 20 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 20 20"
-      fill="none"
-      aria-hidden
-      className="cmm-spinner"
-    >
-      <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="2" strokeOpacity="0.2" />
-      <path
-        d="M18 10a8 8 0 00-8-8"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 // --- Cercle de progression (280×280 px) ----------------------------------
+// Arc piloté par useFrame (ScanFeed.display), spinner par WAAPI.
 
 interface ProgressCircleProps {
-  progress: number; // 0–1
-  scanning: boolean;
+  feed: ScanFeed;
+  reduced: boolean;
 }
 
-function ProgressCircle({ progress, scanning }: ProgressCircleProps) {
+function ProgressCircle({ feed, reduced }: ProgressCircleProps) {
   const SIZE = 280;
   const R = 110;
   const CX = 140;
   const C = 2 * Math.PI * R;
-  const offset = C * (1 - progress);
+
+  const arcRef = useRef<SVGCircleElement>(null);
+  const spinnerRef = useRef<SVGSVGElement>(null);
+
+  // Arc : mis à jour chaque image tant que le scan tourne.
+  useFrame(() => {
+    if (arcRef.current) {
+      arcRef.current.style.strokeDashoffset = String(C * (1 - feed.display));
+    }
+  }, feed.phase === "scanning");
+
+  // Spinner WAAPI 20 s linéaire, suit ticker.timeScale (pause/ralenti du Lab).
+  useEffect(() => {
+    if (reduced) return;
+    const el = spinnerRef.current;
+    if (!el) return;
+    el.style.animation = "none"; // désactiver l'animation CSS globale
+    const anim = el.animate(
+      [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+      { duration: 20_000, iterations: Infinity, easing: "linear" },
+    );
+    ticker.track(anim);
+    return () => {
+      anim.cancel();
+    };
+  }, [reduced]);
 
   return (
     <svg
@@ -143,8 +165,9 @@ function ProgressCircle({ progress, scanning }: ProgressCircleProps) {
         stroke="var(--cmm-track)"
         strokeWidth="3"
       />
-      {/* Arc de progression */}
+      {/* Arc de progression — mis à jour par useFrame, pas de transition CSS */}
       <circle
+        ref={arcRef}
         cx={CX}
         cy={CX}
         r={R}
@@ -153,26 +176,41 @@ function ProgressCircle({ progress, scanning }: ProgressCircleProps) {
         strokeWidth="3"
         strokeLinecap="round"
         strokeDasharray={C}
-        strokeDashoffset={offset}
+        strokeDashoffset={C}
         transform={`rotate(-90 ${CX} ${CX})`}
-        style={{
-          transition: scanning
-            ? `stroke-dashoffset 389ms cubic-bezier(0.65,0,0.35,1)`
-            : "none",
-        }}
       />
-      {/* Centre : icône / état */}
+      {/* Centre */}
       <foreignObject x="70" y="70" width="140" height="140">
         <div className="cmm-ring-center">
-          {scanning ? (
+          {reduced ? (
+            <span className="cmm-ring-label">Scanning…</span>
+          ) : (
             <>
-              <Spinner size={36} />
+              <svg
+                ref={spinnerRef}
+                width={36}
+                height={36}
+                viewBox="0 0 20 20"
+                fill="none"
+                style={{ transformOrigin: "center", color: "var(--cmm-accent)", flexShrink: 0 }}
+              >
+                <circle
+                  cx="10"
+                  cy="10"
+                  r="8"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeOpacity="0.2"
+                />
+                <path
+                  d="M18 10a8 8 0 00-8-8"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
               <span className="cmm-ring-label">Looking at it...</span>
             </>
-          ) : progress === 0 ? (
-            <span className="cmm-ring-icon">✦</span>
-          ) : (
-            <span className="cmm-ring-done">✓</span>
           )}
         </div>
       </foreignObject>
@@ -187,31 +225,75 @@ interface ItemCardProps {
   state: "waiting" | "running" | "done";
   delay: number;
   visible: boolean;
+  reduced: boolean;
 }
 
-function ItemCard({ item, state, delay, visible }: ItemCardProps) {
+function ItemCard({ item, state, delay, visible, reduced }: ItemCardProps) {
+  const transition = reduced
+    ? "opacity 150ms ease"
+    : `opacity ${SPRING_MS}ms ${delay}ms ${SPRING_EASING}, transform ${SPRING_MS}ms ${delay}ms ${SPRING_EASING}`;
+
   return (
     <div
       className="cmm-item-card"
       style={{
         opacity: visible ? 1 : 0,
         transform: visible ? "scale(1) translateY(0)" : "scale(0.94) translateY(8px)",
-        transition: visible
-          ? `opacity 500ms ${delay}ms cubic-bezier(0.65,0,0.35,1), transform 500ms ${delay}ms cubic-bezier(0.65,0,0.35,1)`
-          : "none",
+        transition: visible ? transition : "none",
       }}
     >
       <div className="cmm-item-icon-wrap">
         {state === "running" ? (
-          <Spinner size={22} />
+          <svg
+            width={22}
+            height={22}
+            viewBox="0 0 20 20"
+            fill="none"
+            className="cmm-spinner"
+            aria-hidden
+          >
+            <circle
+              cx="10"
+              cy="10"
+              r="8"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeOpacity="0.2"
+            />
+            <path
+              d="M18 10a8 8 0 00-8-8"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
         ) : state === "done" ? (
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden>
-            <circle cx="11" cy="11" r="10" stroke="var(--cmm-accent)" strokeWidth="1.5" />
-            <path d="M7 11.5l3 3 5-5" stroke="var(--cmm-accent)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            <circle
+              cx="11"
+              cy="11"
+              r="10"
+              stroke="var(--cmm-accent)"
+              strokeWidth="1.5"
+            />
+            <path
+              d="M7 11.5l3 3 5-5"
+              stroke="var(--cmm-accent)"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
         ) : (
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden>
-            <circle cx="11" cy="11" r="10" stroke="var(--cmm-muted)" strokeWidth="1.5" strokeDasharray="3 3" />
+            <circle
+              cx="11"
+              cy="11"
+              r="10"
+              stroke="var(--cmm-muted)"
+              strokeWidth="1.5"
+              strokeDasharray="3 3"
+            />
           </svg>
         )}
       </div>
@@ -221,22 +303,22 @@ function ItemCard({ item, state, delay, visible }: ItemCardProps) {
           {state === "running"
             ? item.progressLabel
             : state === "done"
-            ? item.bytes > 0
-              ? `${fmtSize(item.bytes)} ${item.found}`
-              : item.nothingLabel
-            : item.description}
+              ? item.bytes > 0
+                ? `${fmtSize(item.bytes)} ${item.found}`
+                : item.nothingLabel
+              : item.description}
         </span>
       </div>
       <div className="cmm-item-status">
         {state === "done" && (
-          <span
-            className={`cmm-item-badge ${item.bytes > 0 ? "warn" : "ok"}`}
-          >
+          <span className={`cmm-item-badge ${item.bytes > 0 ? "warn" : "ok"}`}>
             {item.bytes > 0 ? fmtSize(item.bytes) : item.okLabel}
           </span>
         )}
         {state === "waiting" && <span className="cmm-item-badge">—</span>}
-        {state === "running" && <span className="cmm-item-badge running">...</span>}
+        {state === "running" && (
+          <span className="cmm-item-badge running">...</span>
+        )}
       </div>
     </div>
   );
@@ -249,9 +331,11 @@ function SmartScanIntro({ onStart }: { onStart: () => void }) {
     <div className="cmm-intro">
       <div className="cmm-intro-text">
         <h1 className="cmm-intro-title">Welcome to CleanMyMac</h1>
-        <p className="cmm-intro-sub">Start with a nice and thorough scan of your Mac.</p>
+        <p className="cmm-intro-sub">
+          Start with a nice and thorough scan of your Mac.
+        </p>
       </div>
-      {/* Bouton 362×44 px */}
+      {/* Bouton 362×44 px extrait du NIB */}
       <button className="cmm-start-btn" onClick={onStart}>
         Let&rsquo;s Get Started!
       </button>
@@ -262,16 +346,25 @@ function SmartScanIntro({ onStart }: { onStart: () => void }) {
 // --- Progression ---------------------------------------------------------
 
 interface SmartScanProgressProps {
-  progress: number;
+  feed: ScanFeed;
   currentItemIdx: number;
   items: ItemResult[];
   itemsDone: boolean[];
   onStop: () => void;
+  reduced: boolean;
 }
 
-function SmartScanProgress({ progress, currentItemIdx, items, itemsDone, onStop }: SmartScanProgressProps) {
+function SmartScanProgress({
+  feed,
+  currentItemIdx,
+  items,
+  itemsDone,
+  onStop,
+  reduced,
+}: SmartScanProgressProps) {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
+    // délai de déclenchement cascade (pas une animation)
     const t = setTimeout(() => setVisible(true), 30);
     return () => clearTimeout(t);
   }, []);
@@ -280,7 +373,7 @@ function SmartScanProgress({ progress, currentItemIdx, items, itemsDone, onStop 
     <div className="cmm-progress-view">
       {/* Cercle gauche */}
       <div className="cmm-ring-wrap">
-        <ProgressCircle progress={progress} scanning />
+        <ProgressCircle feed={feed} reduced={reduced} />
         <div className="cmm-ring-subtext">
           <span>Give me a moment.</span>
           <span className="cmm-muted">We all wish it was easy as pie.</span>
@@ -293,12 +386,17 @@ function SmartScanProgress({ progress, currentItemIdx, items, itemsDone, onStop 
           <ItemCard
             key={item.id}
             item={item}
-            state={itemsDone[i] ? "done" : i === currentItemIdx ? "running" : "waiting"}
+            state={
+              itemsDone[i] ? "done" : i === currentItemIdx ? "running" : "waiting"
+            }
             delay={i * 80}
             visible={visible}
+            reduced={reduced}
           />
         ))}
-        <button className="cmm-stop-btn" onClick={onStop}>Stop</button>
+        <button className="cmm-stop-btn" onClick={onStop}>
+          Stop
+        </button>
       </div>
     </div>
   );
@@ -312,9 +410,21 @@ interface SmartScanResultsProps {
   onRunAll: () => void;
   onReviewDetails: () => void;
   onRescan: () => void;
+  cleaning: boolean;
+  cleanResult: CleanupOutcome | null;
+  reduced: boolean;
 }
 
-function SmartScanResults({ items, totalBytes, onRunAll, onReviewDetails, onRescan }: SmartScanResultsProps) {
+function SmartScanResults({
+  items,
+  totalBytes,
+  onRunAll,
+  onReviewDetails,
+  onRescan,
+  cleaning,
+  cleanResult,
+  reduced,
+}: SmartScanResultsProps) {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setVisible(true), 30);
@@ -322,18 +432,29 @@ function SmartScanResults({ items, totalBytes, onRunAll, onReviewDetails, onResc
   }, []);
 
   const hasFindings = totalBytes > 0;
+  const cleaned = cleanResult != null;
 
   return (
     <div className="cmm-results-view">
       <div className="cmm-results-header">
-        <div className="cmm-results-icon">{hasFindings ? "⚠" : "✓"}</div>
+        <div className="cmm-results-icon">{cleaned ? "✓" : hasFindings ? "⚠" : "✓"}</div>
         <div>
           <h2 className="cmm-results-title">
-            {hasFindings ? "Alright, here's what I've found." : "Wow! You've got it all covered."}
+            {cleaned
+              ? "Cleanup complete"
+              : hasFindings
+                ? "Alright, here's what I've found."
+                : "Wow! You've got it all covered."}
           </h2>
-          {hasFindings && (
+          {!cleaned && hasFindings && (
             <p className="cmm-results-sub">
-              All of the tasks to keep your Mac clean, safe, and optimized are waiting. Run them all at once!
+              All of the tasks to keep your Mac clean, safe, and optimized are
+              waiting. Run them all at once!
+            </p>
+          )}
+          {cleaned && cleanResult && (
+            <p className="cmm-results-sub">
+              {fmtSize(cleanResult.bytes_moved)} moved to quarantine.
             </p>
           )}
         </div>
@@ -347,18 +468,29 @@ function SmartScanResults({ items, totalBytes, onRunAll, onReviewDetails, onResc
             state="done"
             delay={i * 60}
             visible={visible}
+            reduced={reduced}
           />
         ))}
       </div>
 
       <div className="cmm-results-actions">
-        {hasFindings && (
-          <button className="cmm-start-btn" onClick={onRunAll}>
-            Run
+        {hasFindings && !cleaned && (
+          <button
+            className="cmm-start-btn"
+            onClick={onRunAll}
+            disabled={cleaning}
+          >
+            {cleaning ? "Cleaning…" : "Run"}
           </button>
         )}
-        <button className="cmm-ghost-btn" onClick={onReviewDetails}>Review Details…</button>
-        <button className="cmm-ghost-btn small" onClick={onRescan}>Start Over</button>
+        {!cleaned && (
+          <button className="cmm-ghost-btn" onClick={onReviewDetails}>
+            Review Details…
+          </button>
+        )}
+        <button className="cmm-ghost-btn small" onClick={onRescan}>
+          Start Over
+        </button>
       </div>
     </div>
   );
@@ -367,64 +499,92 @@ function SmartScanResults({ items, totalBytes, onRunAll, onReviewDetails, onResc
 // --- Composant principal -------------------------------------------------
 
 export function SmartScan() {
-  const [phase, setPhase] = useState<ScanPhase>("intro");
-  const [progress, setProgress] = useState(0);
-  const [currentItemIdx, setCurrentItemIdx] = useState(0);
-  const [itemsDone, setItemsDone] = useState([false, false, false, false]);
-  const [items, setItems] = useState<ItemResult[]>(ITEMS);
-  const scanRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const feed = useMemo(() => new ScanFeed(), []);
+  useFeed(feed); // re-render sur changements discrets (phase, règle)
+  const { caps } = useTier();
+  const reduced = !caps.motion;
 
-  const startScan = () => {
-    setPhase("scanning");
-    setProgress(0);
-    setCurrentItemIdx(0);
-    setItemsDone([false, false, false, false]);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanResult, setCleanResult] = useState<CleanupOutcome | null>(null);
 
-    // Simulation : 4 items, ~2 s chacun
-    let prog = 0;
-    let itemIdx = 0;
-    const advance = () => {
-      prog += 0.015;
-      const newItemIdx = Math.min(Math.floor(prog * 4), 3);
-      if (newItemIdx > itemIdx) {
-        setItemsDone((d) => {
-          const nd = [...d];
-          nd[itemIdx] = true;
-          return nd;
-        });
-        itemIdx = newItemIdx;
-        setCurrentItemIdx(newItemIdx);
-      }
-      setProgress(Math.min(prog, 1));
-      if (prog < 1) {
-        scanRef.current = setTimeout(advance, 60);
-      } else {
-        // Simuler des résultats
-        setItems((its) =>
-          its.map((item, i) => ({
-            ...item,
-            bytes: i === 0 ? 1_234_567_890 : i === 2 ? 0 : i === 3 ? 456_789_012 : 0,
-          })),
-        );
-        setItemsDone([true, true, true, true]);
-        setTimeout(() => setPhase("results"), 490);
-      }
-    };
-    scanRef.current = setTimeout(advance, 60);
-  };
+  // Stockés en ref pour éviter les re-renders et pour accéder dans les callbacks
+  const sessionRef = useRef<string | null>(null);
+  const candidatesRef = useRef<CandidateView[]>([]);
 
-  const stopScan = () => {
-    if (scanRef.current) clearTimeout(scanRef.current);
-    setPhase("intro");
-    setProgress(0);
-  };
+  const startScan = useCallback(async () => {
+    setHasStarted(true);
+    setCleanResult(null);
+    feed.start();
+    let unlisten: (() => void) | null = null;
+    try {
+      unlisten = await api.onScanProgress((ev) => {
+        feed.push(ev, performance.now());
+      });
+      const report = await api.scanStart();
+      sessionRef.current = report.session_id;
+      candidatesRef.current = report.candidates;
+      feed.finish({
+        candidates: report.candidates.length,
+        bytes: report.total_bytes,
+      });
+    } catch {
+      feed.reset();
+      setHasStarted(false);
+    } finally {
+      unlisten?.();
+    }
+  }, [feed]);
 
-  const rescan = () => {
-    setItems(ITEMS);
-    setPhase("intro");
-    setProgress(0);
-    setItemsDone([false, false, false, false]);
-  };
+  const stopScan = useCallback(() => {
+    feed.reset();
+    setHasStarted(false);
+  }, [feed]);
+
+  const rescan = useCallback(() => {
+    feed.reset();
+    setHasStarted(false);
+    setCleanResult(null);
+    sessionRef.current = null;
+    candidatesRef.current = [];
+  }, [feed]);
+
+  const runCleanup = useCallback(async () => {
+    const sessionId = sessionRef.current;
+    if (!sessionId) return;
+    setCleaning(true);
+    try {
+      const ids = candidatesRef.current.map((c) => c.id);
+      const result = await api.cleanupExecute(sessionId, ids);
+      setCleanResult(result);
+    } finally {
+      setCleaning(false);
+    }
+  }, []);
+
+  // Dériver l'état des 4 items depuis feed.last et feed.finishedRules
+  const ruleCount = Math.max(feed.last?.rule_count ?? 1, 1);
+  const finishedFrac = feed.finishedRules.length / ruleCount;
+  const currentItemIdx = Math.min(
+    Math.floor((feed.last?.rule_index ?? 0) * 4 / ruleCount),
+    3,
+  );
+  const itemsDone = ([0, 1, 2, 3] as const).map(
+    (i) => i < Math.floor(finishedFrac * 4),
+  );
+
+  // Mapper les candidats réels aux 4 items SmartScan
+  const items = useMemo<ItemResult[]>(() => {
+    if (feed.phase !== "done" || candidatesRef.current.length === 0)
+      return ITEMS;
+    const totalBytes = candidatesRef.current.reduce((s, c) => s + c.size, 0);
+    return ITEMS.map((item, i) => ({
+      ...item,
+      bytes: i === 0 ? totalBytes : 0, // seul Cleanup a des données en alpha
+    }));
+    // candidatesRef est une ref : on recalcule à la transition "done"
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feed.phase]);
 
   const totalBytes = items.reduce((s, it) => s + it.bytes, 0);
 
@@ -433,26 +593,34 @@ export function SmartScan() {
       className="cmm-smart-scan"
       style={{
         opacity: 1,
-        transition: "opacity 490ms cubic-bezier(0.65,0,0.35,1)",
+        transition: reduced
+          ? "opacity 150ms ease"
+          : "opacity 490ms cubic-bezier(0.65,0,0.35,1)",
       }}
     >
-      {phase === "intro" && <SmartScanIntro onStart={startScan} />}
-      {phase === "scanning" && (
+      {!hasStarted && <SmartScanIntro onStart={startScan} />}
+      {hasStarted && feed.phase === "scanning" && (
         <SmartScanProgress
-          progress={progress}
+          feed={feed}
           currentItemIdx={currentItemIdx}
           items={items}
           itemsDone={itemsDone}
           onStop={stopScan}
+          reduced={reduced}
         />
       )}
-      {phase === "results" && (
+      {hasStarted && feed.phase === "done" && (
         <SmartScanResults
           items={items}
           totalBytes={totalBytes}
-          onRunAll={() => console.log("Run all")}
-          onReviewDetails={() => console.log("Review details")}
+          onRunAll={runCleanup}
+          onReviewDetails={() => {
+            /* TODO : navigation vers les résultats détaillés */
+          }}
           onRescan={rescan}
+          cleaning={cleaning}
+          cleanResult={cleanResult}
+          reduced={reduced}
         />
       )}
     </div>

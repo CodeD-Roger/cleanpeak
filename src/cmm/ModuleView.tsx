@@ -1,11 +1,30 @@
 /**
  * ModuleView — composant générique pour les 14 modules secondaires de CleanMyMac X.
  * Pattern Intro → Scanning → Results, timings extraits du binaire ARM64 4.15.15.
- * Spinner 20 s linéaire, transition 490 ms cubic-bezier(0.65,0,0.35,1),
- * entrée item 500 ms + spring damping=16 EaseInEaseOut.
+ *
+ * Phase 3 : simulation de scan via ticker.add() (dt-based, suit timeScale du Lab).
+ * L'arc est mis à jour par useFrame ; le spinner tourne via WAAPI + ticker.track().
+ * Pas d'IPC Tauri : ces modules n'ont pas encore de backend Rust (P1).
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ScanFeed,
+  ticker,
+  useFrame,
+  useFeed,
+  useTier,
+  springToCss,
+} from "../motion-engine";
+
+// --- spring CSS (calculé une seule fois) ---------------------------------
+
+const { easing: SPRING_EASING, durationMs: SPRING_MS } = springToCss({
+  stiffness: 256,
+  damping: 16,
+});
+
+// --- types ---------------------------------------------------------------
 
 export interface ModuleDef {
   id: string;
@@ -19,35 +38,152 @@ export interface ModuleDef {
   accentColor: string;
 }
 
-type Phase = "intro" | "scanning" | "results";
-
 interface ResultItem {
   label: string;
   detail: string;
   bytes: number;
 }
 
+// --- utilitaires ---------------------------------------------------------
+
 function fmtSize(bytes: number): string {
   if (bytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024)
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-function SpringItem({ item, index, visible }: { item: ResultItem; index: number; visible: boolean }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    if (!visible) return;
-    const t = setTimeout(() => setMounted(true), index * 55);
-    return () => clearTimeout(t);
-  }, [visible, index]);
+// --- Cercle de progression -----------------------------------------------
+// Même logique que SmartScan.tsx : arc via useFrame, spinner via WAAPI.
 
-  const style = mounted
-    ? { opacity: 1, transform: "scale(1) translateY(0)", transition: `opacity 500ms cubic-bezier(0.22,1,0.36,1), transform 500ms cubic-bezier(0.22,1,0.36,1)` }
-    : { opacity: 0, transform: "scale(0.94) translateY(8px)" };
+interface ProgressCircleProps {
+  feed: ScanFeed;
+  accentColor: string;
+  icon: string;
+  scanLabel: string;
+  reduced: boolean;
+}
+
+function ProgressCircle({
+  feed,
+  accentColor,
+  icon,
+  scanLabel,
+  reduced,
+}: ProgressCircleProps) {
+  const SIZE = 280;
+  const R = 110;
+  const CX = 140;
+  const C = 2 * Math.PI * R;
+  const gradId = `grad-${accentColor.replace("#", "")}`;
+
+  const arcRef = useRef<SVGCircleElement>(null);
+  const spinnerRef = useRef<HTMLImageElement>(null);
+
+  useFrame(() => {
+    if (arcRef.current) {
+      arcRef.current.style.strokeDashoffset = String(C * (1 - feed.display));
+    }
+  }, feed.phase === "scanning");
+
+  useEffect(() => {
+    if (reduced) return;
+    const el = spinnerRef.current;
+    if (!el) return;
+    el.style.animation = "none";
+    const anim = el.animate(
+      [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+      { duration: 20_000, iterations: Infinity, easing: "linear" },
+    );
+    ticker.track(anim);
+    return () => {
+      anim.cancel();
+    };
+  }, [reduced]);
 
   return (
-    <div className="cmm-item-card" style={style}>
+    <svg
+      width={SIZE}
+      height={SIZE}
+      viewBox={`0 0 ${SIZE} ${SIZE}`}
+      className="cmm-progress-ring"
+      aria-hidden
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={accentColor} />
+          <stop offset="100%" stopColor={accentColor} stopOpacity="0.5" />
+        </linearGradient>
+      </defs>
+      <circle
+        cx={CX}
+        cy={CX}
+        r={R}
+        fill="none"
+        stroke="var(--cmm-track)"
+        strokeWidth="3"
+      />
+      <circle
+        ref={arcRef}
+        cx={CX}
+        cy={CX}
+        r={R}
+        fill="none"
+        stroke={`url(#${gradId})`}
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeDasharray={C}
+        strokeDashoffset={C}
+        transform={`rotate(-90 ${CX} ${CX})`}
+      />
+      <foreignObject x="70" y="70" width="140" height="140">
+        <div className="cmm-ring-center">
+          <img
+            ref={spinnerRef}
+            src={icon}
+            width={48}
+            height={48}
+            alt=""
+            aria-hidden
+            style={{
+              borderRadius: 12,
+              transformOrigin: "center",
+              flexShrink: 0,
+              filter: `drop-shadow(0 4px 12px ${accentColor}55)`,
+            }}
+          />
+          <span className="cmm-ring-label">{scanLabel}</span>
+        </div>
+      </foreignObject>
+    </svg>
+  );
+}
+
+// --- Item de résultat ----------------------------------------------------
+
+interface SpringItemProps {
+  item: ResultItem;
+  index: number;
+  visible: boolean;
+  reduced: boolean;
+}
+
+function SpringItem({ item, index, visible, reduced }: SpringItemProps) {
+  const delay = index * 55;
+  const transition = reduced
+    ? "opacity 150ms ease"
+    : `opacity ${SPRING_MS}ms ${delay}ms ${SPRING_EASING}, transform ${SPRING_MS}ms ${delay}ms ${SPRING_EASING}`;
+
+  return (
+    <div
+      className="cmm-item-card"
+      style={{
+        opacity: visible ? 1 : 0,
+        transform: visible ? "scale(1) translateY(0)" : "scale(0.94) translateY(8px)",
+        transition: visible ? transition : "none",
+      }}
+    >
       <div className="cmm-item-body">
         <div className="cmm-item-title">{item.label}</div>
         <div className="cmm-item-desc">{item.detail}</div>
@@ -63,53 +199,111 @@ function SpringItem({ item, index, visible }: { item: ResultItem; index: number;
   );
 }
 
-export function ModuleView({ def }: { def: ModuleDef }) {
-  const [phase, setPhase] = useState<Phase>("intro");
-  const [progress, setProgress] = useState(0);
-  const [results, setResults] = useState<ResultItem[]>([]);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+// --- Composant principal -------------------------------------------------
 
-  const startScan = () => {
-    setPhase("scanning");
-    setProgress(0);
-    let p = 0;
-    const advance = () => {
-      p += 0.018;
-      setProgress(Math.min(p, 1));
-      if (p < 1) {
-        timerRef.current = setTimeout(advance, 60);
-      } else {
+const SIM_DURATION_MS = 3_000; // durée de simulation (en ms réels, ralentis par timeScale)
+
+export function ModuleView({ def }: { def: ModuleDef }) {
+  const feed = useMemo(() => new ScanFeed(), []);
+  useFeed(feed);
+  const { caps } = useTier();
+  const reduced = !caps.motion;
+
+  const [hasStarted, setHasStarted] = useState(false);
+  const [results, setResults] = useState<ResultItem[]>([]);
+  const [resultsVisible, setResultsVisible] = useState(false);
+
+  // ticker.add() retourne un unlisten ; on le stocke pour l'annuler (Stop)
+  const unlistenRef = useRef<(() => void) | null>(null);
+  // Accumulateur de temps pour la simulation (en ms moteur, suit timeScale)
+  const elapsedRef = useRef(0);
+
+  const startScan = useCallback(() => {
+    setHasStarted(true);
+    setResults([]);
+    setResultsVisible(false);
+    elapsedRef.current = 0;
+    feed.start();
+
+    unlistenRef.current = ticker.add((dt: number) => {
+      elapsedRef.current += dt;
+      const frac = Math.min(elapsedRef.current / SIM_DURATION_MS, 1);
+
+      feed.push(
+        {
+          rule_id: def.id,
+          rule_index: 0,
+          rule_count: 1,
+          files_seen: Math.round(frac * 8_000),
+          candidates: frac > 0.75 ? Math.round((frac - 0.75) * 20) : 0,
+          bytes: frac > 0.75 ? Math.round((frac - 0.75) * 400_000_000) : 0,
+          current: null,
+        },
+        performance.now(),
+      );
+
+      if (frac >= 1) {
+        unlistenRef.current?.();
+        unlistenRef.current = null;
+
+        // Générer des résultats déterministes (les vrais viendront de l'IPC en P1)
         const found: ResultItem[] = [
-          { label: "System cache", detail: "Leftover files", bytes: Math.random() > 0.4 ? Math.floor(Math.random() * 500_000_000 + 50_000_000) : 0 },
-          { label: "Log files", detail: "Old diagnostic logs", bytes: Math.random() > 0.5 ? Math.floor(Math.random() * 100_000_000) : 0 },
-          { label: "Temp files", detail: "Temporary data", bytes: Math.random() > 0.6 ? Math.floor(Math.random() * 200_000_000) : 0 },
+          {
+            label: "System cache",
+            detail: "Leftover application data",
+            bytes: 324_892_123,
+          },
+          {
+            label: "Log files",
+            detail: "Old diagnostic logs",
+            bytes: 48_234_567,
+          },
+          {
+            label: "Temp files",
+            detail: "Temporary data",
+            bytes: 0,
+          },
         ];
         setResults(found);
-        setTimeout(() => setPhase("results"), 490);
+        const totalBytes = found.reduce((s, r) => s + r.bytes, 0);
+        feed.finish({ candidates: found.filter((r) => r.bytes > 0).length, bytes: totalBytes });
       }
-    };
-    timerRef.current = setTimeout(advance, 60);
-  };
+    });
+  }, [feed, def.id]);
 
-  const stop = () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    setPhase("intro");
-    setProgress(0);
-  };
+  // Afficher les résultats avec délai une fois la phase "done" atteinte
+  useEffect(() => {
+    if (feed.phase === "done") {
+      const t = setTimeout(() => setResultsVisible(true), 30);
+      return () => clearTimeout(t);
+    }
+  }, [feed.phase]);
 
-  const rescan = () => {
+  const stop = useCallback(() => {
+    unlistenRef.current?.();
+    unlistenRef.current = null;
+    feed.reset();
+    setHasStarted(false);
+  }, [feed]);
+
+  const rescan = useCallback(() => {
+    unlistenRef.current?.();
+    unlistenRef.current = null;
+    feed.reset();
+    setHasStarted(false);
     setResults([]);
-    setPhase("intro");
-    setProgress(0);
-  };
+    setResultsVisible(false);
+  }, [feed]);
 
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+  useEffect(() => () => {
+    unlistenRef.current?.();
+  }, []);
 
   const totalBytes = results.reduce((s, r) => s + r.bytes, 0);
-  const circumference = 2 * Math.PI * 120;
-  const accent = def.accentColor;
+  const hasFindings = totalBytes > 0;
 
-  if (phase === "intro") {
+  // --- Intro ---
+  if (!hasStarted) {
     return (
       <div className="cmm-smart-scan">
         <div className="cmm-intro">
@@ -120,13 +314,17 @@ export function ModuleView({ def }: { def: ModuleDef }) {
             alt=""
             aria-hidden
             className="cmm-module-icon"
-            style={{ filter: `drop-shadow(0 8px 24px ${accent}55)` }}
+            style={{ filter: `drop-shadow(0 8px 24px ${def.accentColor}55)` }}
           />
           <div>
             <h1 className="cmm-intro-title">{def.title}</h1>
             <p className="cmm-intro-sub">{def.description}</p>
           </div>
-          <button className="cmm-start-btn" style={{ background: accent }} onClick={startScan}>
+          <button
+            className="cmm-start-btn"
+            style={{ background: def.accentColor }}
+            onClick={startScan}
+          >
             {def.buttonLabel}
           </button>
         </div>
@@ -134,70 +332,67 @@ export function ModuleView({ def }: { def: ModuleDef }) {
     );
   }
 
-  if (phase === "scanning") {
+  // --- Scanning ---
+  if (feed.phase === "scanning") {
     return (
       <div className="cmm-smart-scan">
         <div className="cmm-progress-view">
           <div className="cmm-ring-wrap">
-            <svg className="cmm-progress-ring" viewBox="-140 -140 280 280">
-              <defs>
-                <linearGradient id={`grad-${def.id}`} x1="0" x2="1" y1="0" y2="1">
-                  <stop offset="0" stopColor={accent} />
-                  <stop offset="1" stopColor={accent} stopOpacity="0.5" />
-                </linearGradient>
-              </defs>
-              <circle r={120} fill="none" stroke="rgba(128,128,128,0.15)" strokeWidth={10} />
-              <circle
-                r={120}
-                fill="none"
-                stroke={`url(#grad-${def.id})`}
-                strokeWidth={10}
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={circumference * (1 - progress)}
-                transform="rotate(-90)"
-                style={{ transition: "stroke-dashoffset 389ms cubic-bezier(0.65,0,0.35,1)" }}
-              />
-              <foreignObject x="-70" y="-70" width="140" height="140">
-                <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                  <img src={def.icon} width={56} height={56} alt="" className="cmm-spinner" style={{ borderRadius: 12 }} />
-                </div>
-              </foreignObject>
-            </svg>
+            <ProgressCircle
+              feed={feed}
+              accentColor={def.accentColor}
+              icon={def.icon}
+              scanLabel={def.scanLabel}
+              reduced={reduced}
+            />
             <div className="cmm-ring-subtext">
-              <span style={{ fontWeight: 600, color: "var(--text)" }}>
-                {def.scanLabel}
-              </span>
+              <span style={{ fontWeight: 600 }}>{def.scanLabel}</span>
               <span className="cmm-muted">
-                {Math.floor(progress * 100)} %
+                {Math.floor(feed.display * 100)}%
               </span>
             </div>
           </div>
           <div className="cmm-items-col">
             {["Scanning...", "Analyzing...", "Processing..."].map((s, i) => (
-              <div key={i} className="cmm-item-card" style={{ opacity: progress > i * 0.33 ? 1 : 0.3, transition: "opacity 390ms" }}>
+              <div
+                key={i}
+                className="cmm-item-card"
+                style={{
+                  opacity: feed.display > i * 0.33 ? 1 : 0.3,
+                  transition: reduced ? "opacity 150ms ease" : "opacity 390ms cubic-bezier(0.65,0,0.35,1)",
+                }}
+              >
                 <div className="cmm-item-body">
-                  <div className="cmm-item-title" style={{ color: "var(--cmm-muted)" }}>{s}</div>
+                  <div className="cmm-item-title" style={{ color: "var(--cmm-muted)" }}>
+                    {s}
+                  </div>
                 </div>
                 <div className="cmm-item-status">
                   <span className="cmm-item-badge running">…</span>
                 </div>
               </div>
             ))}
-            <button className="cmm-stop-btn" onClick={stop}>Stop</button>
+            <button className="cmm-stop-btn" onClick={stop}>
+              Stop
+            </button>
           </div>
         </div>
       </div>
     );
   }
 
-  // results
-  const hasFindings = totalBytes > 0;
+  // --- Results ---
   return (
     <div className="cmm-smart-scan">
       <div className="cmm-results-view">
         <div className="cmm-results-header">
-          <img src={def.icon} width={48} height={48} alt="" style={{ borderRadius: 10, flexShrink: 0 }} />
+          <img
+            src={def.icon}
+            width={48}
+            height={48}
+            alt=""
+            style={{ borderRadius: 10, flexShrink: 0 }}
+          />
           <div>
             <h2 className="cmm-results-title">
               {hasFindings ? `${fmtSize(totalBytes)} found` : def.nothingLabel}
@@ -211,16 +406,27 @@ export function ModuleView({ def }: { def: ModuleDef }) {
         </div>
         <div className="cmm-items-col results">
           {results.map((r, i) => (
-            <SpringItem key={i} item={r} index={i} visible />
+            <SpringItem
+              key={i}
+              item={r}
+              index={i}
+              visible={resultsVisible}
+              reduced={reduced}
+            />
           ))}
         </div>
         <div className="cmm-results-actions">
           {hasFindings && (
-            <button className="cmm-start-btn" style={{ background: accent, width: "auto", padding: "0 32px" }}>
+            <button
+              className="cmm-start-btn"
+              style={{ background: def.accentColor, width: "auto", padding: "0 32px" }}
+            >
               {def.cleanLabel}
             </button>
           )}
-          <button className="cmm-ghost-btn" onClick={rescan}>Scan Again</button>
+          <button className="cmm-ghost-btn" onClick={rescan}>
+            Scan Again
+          </button>
         </div>
       </div>
     </div>
