@@ -50,15 +50,24 @@ P0 : Smart Scan, Nettoyage, Stockage, Monitoring, Applications, Démarrage, Séc
 P1 : doublons, treemap, caches navigateurs, mises à jour winget, démarrage réversible, purge.
 P2 : macOS/Linux natifs, tray, signature, animations avancées.
 
-## État
+## État (fin de session 2026-12-15)
 
-- 11:14 — environnement vérifié ; Codex mission 1 (benchmark) → `docs/benchmark.md`.
-- 11:40 — moteur `crates/core` (31 tests) poussé ; ADR 0001 sur le périmètre.
-- 11:50–13:02 — agent plateforme (worktree) : `crates/platform` (26 tests), intégré en fast-forward.
-- 13:06 — IPC Tauri, interface complète, CI, docs poussés (`76b0677`). CI run lancé ; Codex
-  mission 2 (revue, `gpt-6.3-astra`, effort high) en cours, sortie dans le scratchpad de session.
-- Reste : lire la CI, corriger, intégrer les findings Codex, tag `v0.1.0-alpha.1` (le job
-  `release` crée la prerelease), `docs/handoff.md`.
+- Livré : moteur + plateforme + IPC + interface + CI. Installateur NSIS construit et test de
+  fumée réussi en CI (install silencieuse dans `%LOCALAPPDATA%\Ardoise`, app vivante après 12 s).
+- Revue Codex (2 passes) : critiques et élevés corrigés ; reliquats listés dans
+  `docs/handoff.md` §5/§7 (création des dossiers parents par handle, journal incrémental,
+  signature des manifestes, parcours par handles).
+- Prerelease : tag `v0.1.0-alpha.1` → job `release` de la CI (dépôt privé).
+- **Prochaine session** : lire `docs/handoff.md` §7. Rien n'a été testé sur un vrai poste Windows.
+
+## Pièges rencontrés
+
+- Tauri NSIS `installMode: currentUser` installe dans `%LOCALAPPDATA%\<productName>` : ne jamais y
+  mettre de données (d'où `ArdoiseData`).
+- ext4 réutilise immédiatement un inode : identité + taille + mtime à la seconde ne suffisent pas,
+  comparer les horodatages précis (et la date de création sous Windows).
+- `cargo test` s'arrête au premier binaire en échec : `--no-fail-fast` en CI.
+- `concurrency: cancel-in-progress` : un push sur `main` annule le run en cours.
 
 ## Commandes utiles
 
