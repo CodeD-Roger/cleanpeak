@@ -5,9 +5,7 @@
 //! - les erreurs sont typées (`IpcError { code, message }`), jamais avalées.
 
 use ardoise_core::history::HistoryEntry;
-use ardoise_core::model::{
-    CleanupOutcome, IpcError, RestoreOutcome, ScanReport, CONTRACT_VERSION,
-};
+use ardoise_core::model::{CleanupOutcome, IpcError, RestoreOutcome, ScanReport, CONTRACT_VERSION};
 use ardoise_core::quarantine::OperationView;
 use ardoise_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use ardoise_core::{Engine, Settings};
@@ -26,7 +24,10 @@ use tauri_plugin_dialog::DialogExt;
 type Res<T> = Result<T, IpcError>;
 
 fn err(code: &str, message: impl Into<String>) -> IpcError {
-    IpcError { code: code.into(), message: message.into() }
+    IpcError {
+        code: code.into(),
+        message: message.into(),
+    }
 }
 
 fn platform_err(e: PlatformError) -> IpcError {
@@ -66,7 +67,9 @@ struct AppState(Arc<Inner>);
 
 impl Inner {
     fn engine(&self) -> Res<&Engine> {
-        self.engine.as_ref().map_err(|m| err("engine_unavailable", m.clone()))
+        self.engine
+            .as_ref()
+            .map_err(|m| err("engine_unavailable", m.clone()))
     }
 
     fn prefs_path(&self) -> Option<PathBuf> {
@@ -74,7 +77,9 @@ impl Inner {
     }
 
     fn save_prefs(&self, p: &Prefs) -> Res<()> {
-        let path = self.prefs_path().ok_or_else(|| err("io", "dossier de données inconnu"))?;
+        let path = self
+            .prefs_path()
+            .ok_or_else(|| err("io", "dossier de données inconnu"))?;
         let tmp = path.with_extension("json.tmp");
         let bytes = serde_json::to_vec_pretty(p).map_err(|e| err("io", e.to_string()))?;
         std::fs::write(&tmp, bytes).map_err(|e| err("io", e.to_string()))?;
@@ -90,7 +95,12 @@ fn load_prefs(data_dir: &Option<PathBuf>) -> (Prefs, Option<String>) {
         Ok(raw) => match serde_json::from_slice(&raw) {
             Ok(p) => (p, None),
             // Réglages illisibles : on repart des défauts, mais on le signale.
-            Err(e) => (Prefs::default(), Some(format!("réglages illisibles, valeurs par défaut utilisées : {e}"))),
+            Err(e) => (
+                Prefs::default(),
+                Some(format!(
+                    "réglages illisibles, valeurs par défaut utilisées : {e}"
+                )),
+            ),
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Prefs::default(), None),
         Err(e) => (Prefs::default(), Some(format!("réglages illisibles : {e}"))),
@@ -118,7 +128,12 @@ struct AppInfo {
 
 #[tauri::command]
 fn app_info(state: State<AppState>, warning: State<PrefsWarning>) -> AppInfo {
-    let p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let p = state
+        .0
+        .prefs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         contract: CONTRACT_VERSION,
@@ -133,7 +148,11 @@ fn app_info(state: State<AppState>, warning: State<PrefsWarning>) -> AppInfo {
 struct PrefsWarning(Option<String>);
 
 #[tauri::command]
-fn set_appearance(state: State<AppState>, locale: Option<String>, theme: Option<String>) -> Res<()> {
+fn set_appearance(
+    state: State<AppState>,
+    locale: Option<String>,
+    theme: Option<String>,
+) -> Res<()> {
     let locale = locale.filter(|l| l == "fr" || l == "en");
     let theme = theme.filter(|t| t == "light" || t == "dark");
     let mut p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner());
@@ -165,7 +184,12 @@ async fn scan_start(app: AppHandle, state: State<'_, AppState>) -> Res<ScanRepor
         let s = s.clone();
         move || {
             let engine = s.engine()?;
-            let settings = s.prefs.lock().unwrap_or_else(|e| e.into_inner()).engine.clone();
+            let settings = s
+                .prefs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .engine
+                .clone();
             let mut last = std::time::Instant::now() - std::time::Duration::from_secs(1);
             Ok(engine.scan(&settings, &s.scan_cancel, &mut |p| {
                 // Au plus ~10 événements par seconde vers l'interface.
@@ -197,7 +221,12 @@ async fn cleanup_execute(
     }
     let s = state.0.clone();
     blocking(move || {
-        let settings = s.prefs.lock().unwrap_or_else(|e| e.into_inner()).engine.clone();
+        let settings = s
+            .prefs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .engine
+            .clone();
         s.engine()?
             .clean(&session_id, &ids, &settings)
             .map_err(|e| err(e.code(), e.to_string()))
@@ -236,9 +265,15 @@ struct HistoryPage {
 async fn history_list(state: State<'_, AppState>) -> Res<HistoryPage> {
     let s = state.0.clone();
     blocking(move || {
-        let (entries, corrupt_lines) =
-            s.engine()?.history().recent(200).map_err(|e| err("io", e.to_string()))?;
-        Ok(HistoryPage { entries, corrupt_lines })
+        let (entries, corrupt_lines) = s
+            .engine()?
+            .history()
+            .recent(200)
+            .map_err(|e| err("io", e.to_string()))?;
+        Ok(HistoryPage {
+            entries,
+            corrupt_lines,
+        })
     })
     .await
 }
@@ -263,7 +298,12 @@ struct RuleInfo {
 
 #[tauri::command]
 fn settings_get(state: State<AppState>) -> Res<SettingsView> {
-    let p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let p = state
+        .0
+        .prefs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let rules = ardoise_core::rules::builtin_rules()
         .into_iter()
         .map(|r| RuleInfo {
@@ -293,7 +333,9 @@ async fn exclusion_add(app: AppHandle, state: State<'_, AppState>) -> Res<bool> 
         let Some(picked) = app.dialog().file().blocking_pick_folder() else {
             return Ok(false);
         };
-        let path = picked.into_path().map_err(|e| err("invalid", e.to_string()))?;
+        let path = picked
+            .into_path()
+            .map_err(|e| err("invalid", e.to_string()))?;
         let canon = ardoise_core::safefs::canonical_root(&path)
             .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
         let mut p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
@@ -322,7 +364,10 @@ fn exclusion_remove(state: State<AppState>, index: usize) -> Res<()> {
 
 #[tauri::command]
 fn rule_set_enabled(state: State<AppState>, rule_id: String, enabled: bool) -> Res<()> {
-    if !ardoise_core::rules::builtin_rules().iter().any(|r| r.id == rule_id) {
+    if !ardoise_core::rules::builtin_rules()
+        .iter()
+        .any(|r| r.id == rule_id)
+    {
         return Err(err("invalid", "règle inconnue"));
     }
     let mut p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner());
@@ -367,13 +412,14 @@ async fn storage_scan(
                 },
             };
             let mut last = std::time::Instant::now();
-            let tree = ardoise_core::storage::analyze(&root, &s.storage_cancel, &mut |files, bytes| {
-                if last.elapsed().as_millis() >= 150 {
-                    last = std::time::Instant::now();
-                    let _ = app.emit("storage-progress", (files, bytes));
-                }
-            })
-            .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
+            let tree =
+                ardoise_core::storage::analyze(&root, &s.storage_cancel, &mut |files, bytes| {
+                    if last.elapsed().as_millis() >= 150 {
+                        last = std::time::Instant::now();
+                        let _ = app.emit("storage-progress", (files, bytes));
+                    }
+                })
+                .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
             let summary = tree.summary.clone();
             *s.storage.lock().unwrap_or_else(|e| e.into_inner()) = Some(tree);
             Ok(Some(summary))
@@ -400,16 +446,27 @@ struct StorageLevel {
 #[tauri::command]
 fn storage_level(state: State<AppState>, id: u32) -> Res<StorageLevel> {
     let g = state.0.storage.lock().unwrap_or_else(|e| e.into_inner());
-    let t = g.as_ref().ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
-    let children = t.children(id).ok_or_else(|| err("invalid", "dossier inconnu"))?;
+    let t = g
+        .as_ref()
+        .ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
+    let children = t
+        .children(id)
+        .ok_or_else(|| err("invalid", "dossier inconnu"))?;
     let (own_files_bytes, own_files_count) = t.own_files(id).unwrap_or((0, 0));
-    Ok(StorageLevel { crumbs: t.breadcrumb(id), children, own_files_bytes, own_files_count })
+    Ok(StorageLevel {
+        crumbs: t.breadcrumb(id),
+        children,
+        own_files_bytes,
+        own_files_count,
+    })
 }
 
 #[tauri::command]
 fn storage_top_files(state: State<AppState>) -> Res<Vec<FileView>> {
     let g = state.0.storage.lock().unwrap_or_else(|e| e.into_inner());
-    let t = g.as_ref().ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
+    let t = g
+        .as_ref()
+        .ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
     Ok(t.top_files())
 }
 
@@ -424,7 +481,9 @@ enum RevealKind {
 fn storage_reveal(state: State<AppState>, kind: RevealKind, id: u32) -> Res<()> {
     let path = {
         let g = state.0.storage.lock().unwrap_or_else(|e| e.into_inner());
-        let t = g.as_ref().ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
+        let t = g
+            .as_ref()
+            .ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
         match kind {
             RevealKind::Folder => t.node_path(id),
             RevealKind::File => t.file_path(id),
