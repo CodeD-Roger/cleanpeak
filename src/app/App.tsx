@@ -6,14 +6,12 @@ import { I18nProvider, detectLocale, useI18n, type Locale } from "../i18n";
 import { Skeleton } from "../components/ui";
 import { StoreProvider, useStore, type Route } from "./store";
 import { SmartScan } from "../cmm/SmartScan";
-import { Cleanup } from "../modules/Cleanup";
-import { Storage } from "../modules/Storage";
-import { Monitor } from "../modules/Monitor";
-import { Apps } from "../modules/Apps";
-import { Startup } from "../modules/Startup";
-import { Security } from "../modules/Security";
-import { Recovery } from "../modules/Recovery";
-import { Settings } from "../modules/Settings";
+import {
+  SystemJunk, Mail, Photos, Trash, Laof,
+  Malware, Privacy, Maintenance, Optimization,
+  Apps, Updater, Extensions, Files, Shredder,
+} from "../cmm/modules";
+import { MODULE_ICONS } from "../cmm/icons";
 
 // ---- Appearance context ------------------------------------------------
 
@@ -87,96 +85,117 @@ export function App() {
   );
 }
 
-// ---- Navigation (15 modules CleanMyMac X) ------------------------------
+// ---- Navigation — 15 modules CleanMyMac X (specs ModulesListWindowController) ---
 
-// Icônes SVG inline simplifiées, 24×24, style "squircle" macOS
-const ICONS: Record<Route, string> = {
-  home:     "🔍",
-  cleanup:  "🧹",
-  storage:  "💾",
-  monitor:  "📊",
-  apps:     "📦",
-  startup:  "⚡",
-  security: "🛡",
-  recovery: "♻",
-  settings: "⚙",
-};
-
-// Structure navigation calquée sur CleanMyMac X (groupes + ordre)
-const NAV: { group?: string; items: { route: Route; label: string }[] }[] = [
+// Structure exacte de la sidebar extraite du NIB (ordre + groupes)
+const NAV: { group?: string; separator?: true; items: { route: Route; label: string }[] }[] = [
   {
     items: [
-      { route: "home",    label: "Smart Scan" },
+      { route: "home", label: "Smart Scan" },
     ],
   },
   {
+    separator: true,
     items: [
-      { route: "cleanup", label: "System Junk" },
-      { route: "storage", label: "Large & Old Files" },
-      { route: "monitor", label: "Trash Bins" },
+      { route: "system-junk",  label: "System Junk" },
+      { route: "mail",         label: "Mail Attachments" },
+      { route: "photos",       label: "Photo Junk" },
+      { route: "trash",        label: "Trash Bins" },
+      { route: "laof",         label: "Large & Old Files" },
     ],
   },
   {
     group: "Protection",
     items: [
-      { route: "security", label: "Malware Removal" },
-      { route: "recovery", label: "Privacy" },
+      { route: "malware",  label: "Malware Removal" },
+      { route: "privacy",  label: "Privacy" },
     ],
   },
   {
     group: "Speed",
     items: [
-      { route: "startup", label: "Maintenance" },
-      { route: "apps",    label: "Optimization" },
+      { route: "maintenance",  label: "Maintenance" },
+      { route: "optimization", label: "Optimization" },
     ],
   },
   {
     group: "Files",
     items: [
-      { route: "settings", label: "Applications" },
+      { route: "apps",       label: "Applications" },
+      { route: "updater",    label: "Updater" },
+      { route: "extensions", label: "Extensions" },
+      { route: "files",      label: "File Manager" },
+      { route: "shredder",   label: "Shredder" },
     ],
   },
 ];
 
 // ---- Shell -------------------------------------------------------------
 
+function NavIcon({ route, active }: { route: Route; active: boolean }) {
+  const src = MODULE_ICONS[route];
+  return (
+    <span className="cmm-nav-icon" aria-hidden>
+      <img
+        src={src}
+        width={22}
+        height={22}
+        alt=""
+        style={{
+          borderRadius: "22%",
+          objectFit: "contain",
+          opacity: active ? 1 : 0.75,
+          transition: "opacity 160ms",
+        }}
+      />
+    </span>
+  );
+}
+
 function Shell() {
   const { t } = useI18n();
   const { route, go, demo, info } = useStore();
 
   const pages: Record<Route, ReactElement> = {
-    home:     <SmartScan />,
-    cleanup:  <Cleanup />,
-    storage:  <Storage />,
-    monitor:  <Monitor />,
-    apps:     <Apps />,
-    startup:  <Startup />,
-    security: <Security />,
-    recovery: <Recovery />,
-    settings: <Settings />,
+    home:         <SmartScan />,
+    "system-junk": <SystemJunk />,
+    mail:         <Mail />,
+    photos:       <Photos />,
+    trash:        <Trash />,
+    laof:         <Laof />,
+    malware:      <Malware />,
+    privacy:      <Privacy />,
+    maintenance:  <Maintenance />,
+    optimization: <Optimization />,
+    apps:         <Apps />,
+    updater:      <Updater />,
+    extensions:   <Extensions />,
+    files:        <Files />,
+    shredder:     <Shredder />,
   };
 
   return (
     <div className="shell">
       {/* Sidebar 185 px — specs ModulesListWindowController NIB */}
       <nav className="sidebar cmm-sidebar" aria-label={t("app.name")}>
-        {/* En-tête : nom app uniquement, pas d'icône dans CleanMyMac */}
+        {/* En-tête : nom app uniquement, pas de barre de titre (NSWindowTitle=false) */}
         <div className="cmm-brand">
           <span className="cmm-brand-name">CleanMyMac</span>
         </div>
 
-        {NAV.map((g, gi) => (
-          <div key={gi} className="cmm-nav-section">
-            {g.group && <div className="cmm-nav-group">{g.group}</div>}
-            {g.items.map(({ route: r, label }) => (
+        {NAV.map((section, si) => (
+          <div key={si} className="cmm-nav-section">
+            {section.separator && <div className="cmm-nav-separator" aria-hidden />}
+            {section.group && <div className="cmm-nav-group">{section.group}</div>}
+            {section.items.map(({ route: r, label }) => (
               <button
                 key={r}
-                className="nav-item cmm-nav-item"
+                className={`nav-item cmm-nav-item${route === r ? " active" : ""}`}
                 aria-current={route === r ? "page" : undefined}
                 onClick={() => go(r)}
                 title={label}
               >
-                <span className="cmm-nav-icon" aria-hidden>{ICONS[r]}</span>
+                <NavIcon route={r} active={route === r} />
                 <span className="cmm-nav-label">{label}</span>
               </button>
             ))}
@@ -185,13 +204,20 @@ function Shell() {
 
         <div className="sidebar-foot">
           v{info.version}
-          {demo && <span className="cmm-demo-badge">Demo</span>}
+          {demo && <span className="cmm-demo-badge"> Demo</span>}
         </div>
       </nav>
 
       {/* Zone contenu principale */}
       <main className="main">
-        <div key={route} style={{ minHeight: "100%" }}>
+        <div
+          key={route}
+          style={{
+            minHeight: "100%",
+            opacity: 1,
+            animation: "cmm-fadein 490ms cubic-bezier(0.65,0,0.35,1)",
+          }}
+        >
           {pages[route]}
         </div>
       </main>

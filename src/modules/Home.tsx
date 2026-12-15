@@ -135,7 +135,7 @@ export function Home() {
                 <Sparkles aria-hidden="true" /> {report ? t("home.rescan") : t("home.scan")}
               </button>
               {report && report.candidates.length > 0 && (
-                <button className="btn big" onClick={() => go("cleanup")}>
+                <button className="btn big" onClick={() => go("system-junk")}>
                   {t("home.reviewCleanup")} <ArrowRight aria-hidden="true" />
                 </button>
               )}
@@ -181,7 +181,7 @@ export function Home() {
                     key={cat}
                     className="card result-card list-row clickable"
                     style={{ animationDelay: `${i * 70}ms`, display: "block", textAlign: "left" }}
-                    onClick={() => go("cleanup")}
+                    onClick={() => go("system-junk")}
                   >
                     <div className="stat-label">{t(`category.${cat}`)}</div>
                     <div className="stat-value">{formatBytes(bytes, locale)}</div>
@@ -219,7 +219,7 @@ export function Home() {
             {snap?.memory_total != null ? `${formatBytes(snap.memory_used, locale)} / ${formatBytes(snap.memory_total, locale)}` : t("monitor.measuring")}
           </div>
         </div>
-        <button className="card list-row clickable" style={{ display: "block", textAlign: "left" }} onClick={() => go("security")}>
+        <button className="card list-row clickable" style={{ display: "block", textAlign: "left" }} onClick={() => go("malware")}>
           <div className="stat-label">
             {sec === "ok" ? <ShieldCheck aria-hidden="true" /> : sec === "check" ? <ShieldAlert aria-hidden="true" /> : <ShieldQuestion aria-hidden="true" />}
             {t("nav.security")}

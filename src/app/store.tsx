@@ -4,14 +4,20 @@ import type { AppInfo, CleanupOutcome, ScanProgress, ScanReport } from "../bridg
 
 export type Route =
   | "home"
-  | "cleanup"
-  | "storage"
-  | "monitor"
+  | "system-junk"
+  | "mail"
+  | "photos"
+  | "trash"
+  | "laof"
+  | "malware"
+  | "privacy"
+  | "maintenance"
+  | "optimization"
   | "apps"
-  | "startup"
-  | "security"
-  | "recovery"
-  | "settings";
+  | "updater"
+  | "extensions"
+  | "files"
+  | "shredder";
 
 export type ScanStatus = "idle" | "running" | "done" | "cancelled" | "error";
 

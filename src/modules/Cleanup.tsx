@@ -78,7 +78,7 @@ export function Cleanup() {
           {outcome.warning && <Note kind="warn">{outcome.warning}</Note>}
           <p className="faint">{t("cleanup.doneRestoreHint")}</p>
           <div className="row" style={{ marginTop: 16 }}>
-            <button className="btn" onClick={() => go("recovery")}>
+            <button className="btn" onClick={() => go("privacy")}>
               <Archive aria-hidden="true" /> {t("nav.recovery")}
             </button>
             <button className="btn ghost" onClick={() => go("home")}>
