@@ -103,6 +103,7 @@ pub(crate) fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)] // chemins XDG : sémantique Unix (`/x` n'est pas absolu sous Windows)
     #[test]
     fn xdg_absolu_prioritaire() {
         assert_eq!(
