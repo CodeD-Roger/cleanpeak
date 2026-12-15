@@ -45,8 +45,7 @@
       "icons/icon.icns"
     ],
     "macOS": {
-      "minimumSystemVersion": "12.5",
-      "category": "public.app-category.utilities"
+      "minimumSystemVersion": "12.5"
     },
     "windows": {
       "nsis": {
