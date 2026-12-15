@@ -43,6 +43,21 @@ avec CleanMyMac en qualité **sans le cloner**. Cadre :
   aucune régression. Max **2 agents simultanés** (Claude + Codex de préférence).
 - Installateur : **WebView2 embarqué** (installable hors ligne sur tout Windows 11).
 
+### État phase 2 (2026-12-15, ~14:20 UTC)
+
+- Fait : `src/motion-engine/` (11 tests), Animation Lab `lab.html` (dev seulement), trace réelle
+  `src/lab/traces/scan-30k.json` (`cargo run -p ardoise-core --example trace_scan`), WebView2
+  `offlineInstaller` dans `tauri.conf.json`, recherche Codex (mission 4) dans `docs/motion-design/`.
+- Dépôt privé `~/git/ardoise-motion-references` (GitHub privé) : mesures vidéo, scènes de
+  référence (changement de module, analyse en tuiles + résultats), boucle capture↔vidéo
+  (`mesure/compare.sh`). Fondu de fond validé : **linéaire ~500 ms** (écart ≈ 0,02).
+- Lancer : `npm run dev` ici (5173, `/lab.html`) et `npm run dev` dans le dépôt de références
+  (5174) ; captures : `python -I mesure/capture.py <url> <dossier> <ms,...>`.
+- Piège : le mode « temps virtuel » de chrome-headless ne fait pas tourner rAF → capturer en temps
+  réel via DevTools (`capture.py`). Les WAAPI doivent passer par `ticker.track()` pour suivre le ralenti.
+- Suite : valider entrée/sortie de l'objet et réorganisation des tuiles par mesure ; puis, sur
+  demande de CodeD-Roger, animations originales (pistes : `docs/motion-design/recommandations.md`).
+
 ## Décisions techniques
 
 - **Tauri 2 + Rust + React/TypeScript/Vite**. Workspace Cargo : `crates/core` (moteur pur,
