@@ -9,3 +9,4 @@ src-tauri/target/
 /gen
 coverage/
 .claude/
+__pycache__/
