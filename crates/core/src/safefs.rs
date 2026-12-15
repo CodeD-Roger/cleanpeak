@@ -21,6 +21,9 @@ pub struct Expected {
     pub identity: FileIdentity,
     pub size: u64,
     pub modified: Option<i64>,
+    /// Comparées seulement si connues à l'analyse.
+    pub precise_mtime: Option<i64>,
+    pub birth: Option<i64>,
 }
 
 impl Expected {
@@ -29,6 +32,8 @@ impl Expected {
             identity: f.identity,
             size: f.size,
             modified: f.modified,
+            precise_mtime: f.precise_mtime,
+            birth: f.birth,
         }
     }
 }
@@ -181,6 +186,8 @@ mod imp {
             modified: mtime_secs(meta),
             links: meta.nlink() as u32,
             kind: kind_of(meta),
+            precise_mtime: Some(meta.mtime().saturating_mul(1_000_000_000) + meta.mtime_nsec()),
+            birth: None,
         }
     }
 
@@ -189,51 +196,87 @@ mod imp {
         Ok(facts(&std::fs::symlink_metadata(path)?))
     }
 
-    /// Déplace `src` vers `dest` si et seulement si c'est toujours le fichier analysé.
-    /// Implémentation de test : le renommage final se fait par chemin.
+    /// Déplace `src` dans `dest_dir/dest_name` si et seulement si c'est toujours le fichier
+    /// analysé et que le dossier de destination est un vrai dossier sous `dest_root`.
+    /// Implémentation de test (Unix) : `renameat` relatif au descripteur du dossier vérifié.
     pub fn move_verified(
         src: &Path,
         expected: &Expected,
         root: &Path,
-        dest: &Path,
+        dest_dir: &Path,
+        dest_name: &str,
+        dest_root: &Path,
     ) -> Result<FileIdentity, SkipReason> {
+        use std::ffi::CString;
+        use std::os::fd::AsRawFd;
+        use std::os::unix::ffi::OsStrExt;
+        if dest_name.is_empty() || dest_name.contains('/') || dest_name == "." || dest_name == ".."
+        {
+            return Err(SkipReason::OutsideRoot);
+        }
         let file = std::fs::OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(src)
             .map_err(map_io)?;
-        let meta = file.metadata().map_err(map_io)?;
-        let f = facts(&meta);
+        let f = facts(&file.metadata().map_err(map_io)?);
         check_facts(&f, expected)?;
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::fd::AsRawFd;
-            let real = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
-                .map_err(map_io)?;
-            if !is_within(root, &real) {
-                return Err(SkipReason::OutsideRoot);
-            }
+        if !is_within(root, &real_path(file.as_raw_fd(), src)?) {
+            return Err(SkipReason::OutsideRoot);
         }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let parent = src.parent().ok_or(SkipReason::OutsideRoot)?;
-            let real = std::fs::canonicalize(parent).map_err(map_io)?;
-            if !is_within(root, &real) {
-                return Err(SkipReason::OutsideRoot);
-            }
+        let dir = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
+            .open(dest_dir)
+            .map_err(map_io)?;
+        if !is_within(dest_root, &real_path(dir.as_raw_fd(), dest_dir)?) {
+            return Err(SkipReason::OutsideRoot);
         }
-        if std::fs::symlink_metadata(dest).is_ok() {
+        let name = CString::new(dest_name).map_err(|_| SkipReason::Special)?;
+        let src_c = CString::new(src.as_os_str().as_bytes()).map_err(|_| SkipReason::Special)?;
+        let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        if unsafe {
+            libc::fstatat(
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                &mut st,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        } == 0
+        {
             return Err(SkipReason::IoError);
         }
         drop(file);
-        std::fs::rename(src, dest).map_err(|e| {
-            if e.raw_os_error() == Some(libc::EXDEV) {
+        let rc = unsafe {
+            libc::renameat(
+                libc::AT_FDCWD,
+                src_c.as_ptr(),
+                dir.as_raw_fd(),
+                name.as_ptr(),
+            )
+        };
+        if rc != 0 {
+            let e = io::Error::last_os_error();
+            return Err(if e.raw_os_error() == Some(libc::EXDEV) {
                 SkipReason::OtherVolume
             } else {
                 map_io(e)
-            }
-        })?;
+            });
+        }
         Ok(f.identity)
+    }
+
+    fn real_path(fd: i32, fallback: &Path) -> Result<PathBuf, SkipReason> {
+        #[cfg(target_os = "linux")]
+        {
+            let _ = fallback;
+            std::fs::read_link(format!("/proc/self/fd/{fd}")).map_err(map_io)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = fd;
+            std::fs::canonicalize(fallback).map_err(map_io)
+        }
     }
 
     pub(super) fn map_io(e: io::Error) -> SkipReason {
@@ -258,6 +301,14 @@ fn check_facts(f: &FileFacts, expected: &Expected) -> Result<(), SkipReason> {
     {
         return Err(SkipReason::Changed);
     }
+    // Un fichier recréé peut réutiliser le même index (inode) avec la même taille et la même
+    // seconde : les horodatages précis le trahissent.
+    if expected.precise_mtime.is_some() && f.precise_mtime != expected.precise_mtime {
+        return Err(SkipReason::Changed);
+    }
+    if expected.birth.is_some() && f.birth != expected.birth {
+        return Err(SkipReason::Changed);
+    }
     Ok(())
 }
 
@@ -272,10 +323,10 @@ mod imp {
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FileRenameInfo, GetFileInformationByHandle, GetFinalPathNameByHandleW,
-        SetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, DELETE, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING, SYNCHRONIZE,
-        VOLUME_NAME_DOS,
+        SetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ADD_FILE,
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED,
+        FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, OPEN_EXISTING, SYNCHRONIZE, VOLUME_NAME_DOS,
     };
 
     struct Handle(HANDLE);
@@ -324,6 +375,10 @@ mod imp {
         }
     }
 
+    fn filetime_raw(t: FILETIME) -> i64 {
+        (((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64) as i64
+    }
+
     fn filetime_secs(t: FILETIME) -> Option<i64> {
         let v = ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
         if v == 0 {
@@ -354,6 +409,8 @@ mod imp {
             modified: filetime_secs(i.ftLastWriteTime),
             links: i.nNumberOfLinks,
             kind,
+            precise_mtime: Some(filetime_raw(i.ftLastWriteTime)),
+            birth: Some(filetime_raw(i.ftCreationTime)),
         })
     }
 
@@ -403,8 +460,17 @@ mod imp {
         src: &Path,
         expected: &Expected,
         root: &Path,
-        dest: &Path,
+        dest_dir: &Path,
+        dest_name: &str,
+        dest_root: &Path,
     ) -> Result<FileIdentity, SkipReason> {
+        if dest_name.is_empty()
+            || dest_name.contains(['\\', '/', ':'])
+            || dest_name == "."
+            || dest_name == ".."
+        {
+            return Err(SkipReason::OutsideRoot);
+        }
         // Partage nul : si un autre processus a le fichier ouvert, on n'y touche pas.
         let h = open(src, DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE, 0).map_err(map_err)?;
         let f = info(&h).map_err(map_err)?;
@@ -413,12 +479,27 @@ mod imp {
         if !is_within(root, &real) {
             return Err(SkipReason::OutsideRoot);
         }
-        rename_by_handle(&h, &verbatim(dest)).map_err(map_err)?;
+        // Dossier de destination ouvert sans suivre de lien, sans partage de suppression :
+        // il ne peut être ni renommé ni remplacé tant que le handle est tenu.
+        let d = open(
+            dest_dir,
+            FILE_ADD_FILE | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+        )
+        .map_err(map_err)?;
+        if info(&d).map_err(map_err)?.kind != FileKind::Directory {
+            return Err(SkipReason::Special);
+        }
+        if !is_within(dest_root, &final_path(&d).map_err(map_err)?) {
+            return Err(SkipReason::OutsideRoot);
+        }
+        rename_by_handle(&h, &d, dest_name).map_err(map_err)?;
         Ok(f.identity)
     }
 
-    fn rename_by_handle(h: &Handle, dest: &Path) -> Result<(), u32> {
-        let name: Vec<u16> = dest.as_os_str().encode_wide().collect();
+    /// Renomme le fichier ouvert `h` en `name`, **relativement** au dossier ouvert `dir`.
+    fn rename_by_handle(h: &Handle, dir: &Handle, name: &str) -> Result<(), u32> {
+        let name: Vec<u16> = std::ffi::OsStr::new(name).encode_wide().collect();
         let header = std::mem::size_of::<FILE_RENAME_INFO>();
         let bytes = header + name.len() * 2;
         // Tampon aligné sur 8 octets.
@@ -426,7 +507,7 @@ mod imp {
         let info = buf.as_mut_ptr() as *mut FILE_RENAME_INFO;
         unsafe {
             (*info).Anonymous.ReplaceIfExists = false;
-            (*info).RootDirectory = std::ptr::null_mut();
+            (*info).RootDirectory = dir.0;
             (*info).FileNameLength = (name.len() * 2) as u32;
             let dst = std::ptr::addr_of_mut!((*info).FileName) as *mut u16;
             std::ptr::copy_nonoverlapping(name.as_ptr(), dst, name.len());

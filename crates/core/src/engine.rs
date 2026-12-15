@@ -69,6 +69,52 @@ pub struct Engine {
     session: Mutex<Option<Session>>,
     op_lock: Mutex<()>,
     rules: Vec<Rule>,
+    /// Verrou interprocessus : une seule instance manipule la quarantaine.
+    _instance_lock: std::fs::File,
+}
+
+/// Prend le verrou exclusif `ardoise.lock` dans le dossier de données.
+fn instance_lock(dir: &Path) -> std::io::Result<std::fs::File> {
+    let path = dir.join("ardoise.lock");
+    let busy = || {
+        std::io::Error::new(
+            std::io::ErrorKind::WouldBlock,
+            "une autre instance d'Ardoise est déjà ouverte",
+        )
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Aucun partage : tant que ce handle est ouvert, aucune autre instance ne l'ouvre.
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(&path)
+            .map_err(|e| {
+                if e.raw_os_error() == Some(32) {
+                    busy()
+                } else {
+                    e
+                }
+            })
+    }
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)?;
+        if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err(busy());
+        }
+        Ok(f)
+    }
 }
 
 pub fn random_id() -> String {
@@ -86,6 +132,7 @@ impl Engine {
     /// `data_dir` : dossier de données d'Ardoise (quarantaine, historique).
     pub fn new(roots: Roots, data_dir: &Path, mutation_enabled: bool) -> std::io::Result<Self> {
         std::fs::create_dir_all(data_dir)?;
+        let lock = instance_lock(data_dir)?;
         let quarantine = Quarantine::open(&data_dir.join("quarantine"))?;
         let data_canon = std::fs::canonicalize(data_dir)?;
         let engine = Self {
@@ -98,6 +145,7 @@ impl Engine {
             session: Mutex::new(None),
             op_lock: Mutex::new(()),
             rules: builtin_rules(),
+            _instance_lock: lock,
         };
         let repaired = engine.quarantine.recover();
         if repaired > 0 {
@@ -141,7 +189,9 @@ impl Engine {
         settings: &Settings,
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(ScanProgress),
-    ) -> ScanReport {
+    ) -> Result<ScanReport, EngineError> {
+        // Pas d'analyse pendant un nettoyage ou une restauration.
+        let _guard = self.op_lock.try_lock().map_err(|_| EngineError::Busy)?;
         let started_at = now_secs();
         let ctx = ScanContext {
             roots: &self.roots,
@@ -220,7 +270,7 @@ impl Engine {
             skipped: vec![],
             error: None,
         });
-        report
+        Ok(report)
     }
 
     /// Déplace en quarantaine les candidats choisis. La session est consommée,
@@ -289,6 +339,8 @@ impl Engine {
                     size: rec.expected.size,
                     modified: rec.expected.modified,
                     identity: rec.expected.identity,
+                    precise_mtime: rec.expected.precise_mtime,
+                    birth: rec.expected.birth,
                     status: ItemStatus::Pending,
                 }),
                 Err(r) => skipped.push(r),
@@ -305,6 +357,7 @@ impl Engine {
             bytes_moved: 0,
             bytes_freed: 0,
             skipped: vec![],
+            warning: None,
         };
         if !items.is_empty() {
             let mut manifest = new_manifest(op.clone(), items);
@@ -319,11 +372,24 @@ impl Engine {
                     }
                     Err(r) => skipped.push(r),
                 }
+                // Sauvegarde périodique : la reprise sait de toute façon retrouver un élément
+                // `pending` déjà présent dans la quarantaine.
+                if (i + 1) % 200 == 0 {
+                    if let Err(e) = self.quarantine.save(&manifest) {
+                        // Journal impossible à écrire : on arrête le lot, le reste n'est pas touché.
+                        outcome.warning = Some(format!("journal de quarantaine non écrit ({e}) : nettoyage arrêté, l'état sera réconcilié au prochain démarrage"));
+                        let untouched = manifest.items.len() - (i + 1);
+                        skipped.extend(std::iter::repeat_n(SkipReason::IoError, untouched));
+                        break;
+                    }
+                }
             }
-            manifest.state = OpState::Complete;
-            self.quarantine
-                .save(&manifest)
-                .map_err(|e| EngineError::Io(e.to_string()))?;
+            if outcome.warning.is_none() {
+                manifest.state = OpState::Complete;
+            }
+            if let Err(e) = self.quarantine.save(&manifest) {
+                outcome.warning = Some(format!("journal de quarantaine non écrit ({e}) : l'état sera réconcilié au prochain démarrage"));
+            }
         }
         outcome.skipped = count_skips(skipped);
         let status = if outcome.moved == outcome.requested {
@@ -343,7 +409,7 @@ impl Engine {
             bytes_moved: outcome.bytes_moved,
             bytes_freed: 0,
             skipped: outcome.skipped.clone(),
-            error: None,
+            error: outcome.warning.clone(),
         });
         Ok(outcome)
     }
@@ -359,7 +425,10 @@ impl Engine {
         let _guard = self.op_lock.try_lock().map_err(|_| EngineError::Busy)?;
         let out = self
             .quarantine
-            .restore(operation_id, only)
+            .restore(operation_id, only, &|rule_id: &str| {
+                let rule = self.rules.iter().find(|r| r.id == rule_id)?;
+                self.roots.resolve(rule.root)
+            })
             .map_err(|e| EngineError::Io(e.to_string()))?;
         let failed: u64 = out.failed.iter().map(|s| s.count).sum();
         let _ = self.history.append(&HistoryEntry {

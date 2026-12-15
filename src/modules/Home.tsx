@@ -161,6 +161,11 @@ export function Home() {
       {report && !running && (
         <>
           <h2 className="section-title">{t("home.resultsTitle")}</h2>
+          {report.rules.some((r) => r.status.kind === "failed") && (
+            <div style={{ marginBottom: 12 }}>
+              <Note kind="warn">{t("home.partial")}</Note>
+            </div>
+          )}
           {report.candidates.length === 0 ? (
             <Note>{t("home.nothing")}</Note>
           ) : (

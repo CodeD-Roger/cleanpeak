@@ -49,7 +49,7 @@ fn engine(e: &Env) -> Engine {
 }
 
 fn scan(eng: &Engine, s: &Settings) -> ardoise_core::model::ScanReport {
-    eng.scan(s, &AtomicBool::new(false), &mut |_| {})
+    eng.scan(s, &AtomicBool::new(false), &mut |_| {}).unwrap()
 }
 
 fn ids(r: &ardoise_core::model::ScanReport) -> Vec<String> {
@@ -96,7 +96,7 @@ fn cleanup_moves_to_quarantine_and_reports_honest_metrics() {
     assert_eq!(out.bytes_moved, 1500);
     assert_eq!(out.bytes_freed, 0, "la quarantaine ne libère rien");
     assert!(!e.temp.join("a.tmp").exists());
-    let ops = eng.quarantine().list();
+    let ops = eng.quarantine().list().operations;
     assert_eq!(ops.len(), 1);
     assert_eq!(ops[0].in_quarantine, 2);
 }
@@ -229,7 +229,9 @@ fn cancelled_scan_yields_no_plan() {
     let e = env();
     old_file(&e.temp.join("a.tmp"), 10, 30);
     let eng = engine(&e);
-    let r = eng.scan(&Settings::default(), &AtomicBool::new(true), &mut |_| {});
+    let r = eng
+        .scan(&Settings::default(), &AtomicBool::new(true), &mut |_| {})
+        .unwrap();
     assert!(r.cancelled);
     assert_eq!(
         eng.clean(&r.session_id, &ids(&r), &Settings::default()),
@@ -312,7 +314,7 @@ fn restore_brings_files_back_without_overwriting() {
         vec![7u8; 10]
     );
     assert!(e.temp.join("b.tmp").exists());
-    let ops = eng.quarantine().list();
+    let ops = eng.quarantine().list().operations;
     assert_eq!(ops[0].in_quarantine, 0);
     assert_eq!(ops[0].restored, 2);
     // Une seconde restauration ne fait rien.
@@ -478,6 +480,8 @@ fn crash_during_cleanup_is_recovered() {
             size: facts.size,
             modified: facts.modified,
             identity: facts.identity,
+            precise_mtime: facts.precise_mtime,
+            birth: facts.birth,
             status: ItemStatus::Pending,
         }
     };
@@ -486,7 +490,7 @@ fn crash_during_cleanup_is_recovered() {
     // Simule un arrêt brutal juste après le déplacement du premier fichier.
     std::fs::rename(&f, e.data.join("quarantine/1-crash/files/0")).unwrap();
     let eng = engine(&e);
-    let ops = eng.quarantine().list();
+    let ops = eng.quarantine().list().operations;
     assert_eq!(ops.len(), 1);
     assert_eq!(ops[0].in_quarantine, 1);
     assert!(g.exists());
@@ -517,4 +521,119 @@ fn storage_analysis_aggregates_without_following_links() {
     assert_eq!(t.summary.skipped_special, 1);
     assert!(t.file_path(0).unwrap().ends_with("big.bin"));
     assert!(t.children(9999).is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn root_reached_through_an_intermediate_link_is_refused() {
+    let e = env();
+    // %LOCALAPPDATA%\NVIDIA est un lien vers un autre dossier qui contient un « DXCache ».
+    let elsewhere = e._dir.path().join("elsewhere");
+    old_file(&elsewhere.join("DXCache/precious.bin"), 10, 60);
+    std::os::unix::fs::symlink(&elsewhere, e.lad.join("NVIDIA")).unwrap();
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    assert!(r.candidates.is_empty(), "{:?}", r.candidates);
+    assert!(r
+        .rules
+        .iter()
+        .any(|v| v.id == "nvidia_shader_cache" && v.status == RuleStatus::Unsupported));
+}
+
+#[test]
+fn temp_must_be_exactly_local_app_data_temp() {
+    let e = env();
+    let other = e.lad.join("Packages/SomeApp/LocalState");
+    old_file(&other.join("state.db"), 10, 60);
+    let roots = Roots {
+        local_app_data: Some(e.lad.clone()),
+        temp: Some(other),
+    };
+    let eng = Engine::new(roots, &e.data, true).unwrap();
+    let r = scan(&eng, &Settings::default());
+    assert!(r.candidates.is_empty());
+}
+
+#[test]
+fn second_instance_is_refused() {
+    let e = env();
+    let _first = engine(&e);
+    let roots = Roots {
+        local_app_data: Some(e.lad.clone()),
+        temp: Some(e.temp.clone()),
+    };
+    let second = Engine::new(roots, &e.data, true);
+    assert!(second.is_err());
+}
+
+#[test]
+fn tampered_manifest_is_reported_and_cannot_redirect_restore() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .unwrap();
+    let mpath = e
+        .data
+        .join("quarantine")
+        .join(&out.operation_id)
+        .join("manifest.json");
+    let original = std::fs::read_to_string(&mpath).unwrap();
+    // 1. La racine et la destination sont réécrites vers un autre dossier.
+    let victim = e._dir.path().join("victim");
+    std::fs::create_dir_all(&victim).unwrap();
+    let canon_temp = std::fs::canonicalize(&e.temp).unwrap();
+    let canon_victim = std::fs::canonicalize(&victim).unwrap();
+    let forged = original.replace(canon_temp.to_str().unwrap(), canon_victim.to_str().unwrap());
+    std::fs::write(&mpath, &forged).unwrap();
+    let res = eng.restore(&out.operation_id, None).unwrap();
+    assert_eq!(res.restored, 0);
+    assert!(std::fs::read_dir(&victim).unwrap().next().is_none());
+    // 2. Un identifiant interne différent du dossier : manifeste invalide, signalé.
+    std::fs::write(&mpath, original.replace(&out.operation_id, "1-other")).unwrap();
+    let l = eng.quarantine().list();
+    assert_eq!(l.invalid_manifests, 1);
+    assert!(eng.restore(&out.operation_id, None).is_err());
+    // 3. Manifeste d'origine : la restauration fonctionne.
+    std::fs::write(&mpath, original).unwrap();
+    assert_eq!(eng.restore(&out.operation_id, None).unwrap().restored, 1);
+    assert!(e.temp.join("a.tmp").exists());
+}
+
+#[test]
+fn interrupted_restore_is_reconciled() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let out = {
+        let eng = engine(&e);
+        let r = scan(&eng, &Settings::default());
+        eng.clean(&r.session_id, &ids(&r), &Settings::default())
+            .unwrap()
+    };
+    // Simule un arrêt pendant la restauration : état « restoring » écrit, fichier déjà revenu
+    // sous un nom de collision, manifeste pas encore mis à jour.
+    let mpath = e
+        .data
+        .join("quarantine")
+        .join(&out.operation_id)
+        .join("manifest.json");
+    let m = std::fs::read_to_string(&mpath)
+        .unwrap()
+        .replace("\"kind\": \"moved\"", "\"kind\": \"restoring\"");
+    std::fs::write(&mpath, m).unwrap();
+    std::fs::write(e.temp.join("a.tmp"), b"occupant").unwrap();
+    std::fs::rename(
+        e.data
+            .join("quarantine")
+            .join(&out.operation_id)
+            .join("files/0"),
+        e.temp.join("a (restored).tmp"),
+    )
+    .unwrap();
+    let eng = engine(&e);
+    let ops = eng.quarantine().list().operations;
+    assert_eq!(ops[0].restored, 1);
+    assert_eq!(ops[0].unresolved, 0);
 }

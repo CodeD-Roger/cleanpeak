@@ -1,16 +1,23 @@
 //! Quarantaine restaurable, avec manifeste transactionnel.
 //!
-//! Protocole : le manifeste est écrit (état `in_progress`, éléments `pending`) **avant**
-//! le premier déplacement, puis réécrit atomiquement après chaque élément. Au démarrage,
-//! [`Quarantine::recover`] réconcilie une opération interrompue : un élément `pending`
-//! présent dans la quarantaine avec la bonne identité devient `moved`, sinon `skipped`.
+//! Protocole de nettoyage : le manifeste est écrit (état `in_progress`, éléments `pending`)
+//! **avant** le premier déplacement, puis sauvegardé périodiquement et à la fin. Protocole de
+//! restauration : les éléments visés passent en `restoring` (sauvegardé) **avant** le premier
+//! renommage. Au démarrage, [`Quarantine::recover`] réconcilie par identité physique ; ce qu'il
+//! ne peut pas trancher (erreur d'accès) reste `unresolved` et sera réessayé, jamais oublié.
+//!
+//! Un manifeste n'est jamais cru sur parole : son identifiant doit correspondre à son dossier,
+//! et la racine de chaque élément doit être celle que la règle intégrée résout aujourd'hui.
 //! Aucune purge n'existe en alpha.
 
+use crate::engine::random_id;
 use crate::model::{now_secs, FileIdentity, RestoreOutcome, SkipReason};
 use crate::safefs::{self, canonical_root, is_within, move_verified, Expected};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+pub const MANIFEST_VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -24,9 +31,18 @@ pub enum OpState {
 pub enum ItemStatus {
     Pending,
     Moved,
-    Skipped { reason: SkipReason },
-    Restored { to: PathBuf },
-    RestoreFailed { reason: SkipReason },
+    Skipped {
+        reason: SkipReason,
+    },
+    Restoring,
+    Restored {
+        to: PathBuf,
+    },
+    RestoreFailed {
+        reason: SkipReason,
+    },
+    /// La reprise n'a pas pu trancher (erreur d'accès) : réessayée au prochain démarrage.
+    Unresolved,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -38,7 +54,23 @@ pub struct Item {
     pub size: u64,
     pub modified: Option<i64>,
     pub identity: FileIdentity,
+    #[serde(default)]
+    pub precise_mtime: Option<i64>,
+    #[serde(default)]
+    pub birth: Option<i64>,
     pub status: ItemStatus,
+}
+
+impl Item {
+    fn expected(&self) -> Expected {
+        Expected {
+            identity: self.identity,
+            size: self.size,
+            modified: self.modified,
+            precise_mtime: self.precise_mtime,
+            birth: self.birth,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -58,6 +90,7 @@ pub struct OperationView {
     pub in_quarantine: u64,
     pub bytes_in_quarantine: u64,
     pub restored: u64,
+    pub unresolved: u64,
     pub items: Vec<ItemView>,
 }
 
@@ -71,9 +104,19 @@ pub struct ItemView {
     pub status: String,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct QuarantineList {
+    pub operations: Vec<OperationView>,
+    /// Manifestes illisibles ou incohérents : signalés, jamais ignorés en silence.
+    pub invalid_manifests: u64,
+}
+
 pub struct Quarantine {
     base: PathBuf,
 }
+
+/// Donne la racine canonique qu'une règle résout aujourd'hui (`None` si inconnue).
+pub type RootOf<'a> = &'a dyn Fn(&str) -> Option<PathBuf>;
 
 impl Quarantine {
     /// Ouvre (et crée si besoin) la quarantaine. Refuse une base qui serait un lien.
@@ -92,87 +135,132 @@ impl Quarantine {
         self.base.join(op)
     }
 
-    fn file_path(&self, op: &str, n: u32) -> PathBuf {
-        self.op_dir(op).join("files").join(n.to_string())
+    fn files_dir(&self, op: &str) -> PathBuf {
+        self.op_dir(op).join("files")
     }
 
     pub fn begin(&self, manifest: &Manifest) -> std::io::Result<()> {
         valid_op_id(&manifest.operation_id)?;
-        std::fs::create_dir_all(self.op_dir(&manifest.operation_id).join("files"))?;
+        let dir = self.op_dir(&manifest.operation_id);
+        // L'identifiant est neuf : un dossier existant est une incohérence.
+        std::fs::create_dir(&dir)?;
+        std::fs::create_dir(dir.join("files"))?;
         self.save(manifest)
     }
 
-    /// Écriture atomique : fichier temporaire synchronisé puis renommage.
+    /// Écriture atomique : fichier temporaire **neuf** (jamais un fichier existant, donc jamais
+    /// un lien physique préparé à l'avance), synchronisé, puis renommage par-dessus.
     pub fn save(&self, m: &Manifest) -> std::io::Result<()> {
+        valid_op_id(&m.operation_id)?;
         let dir = self.op_dir(&m.operation_id);
-        let tmp = dir.join("manifest.json.tmp");
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(&serde_json::to_vec_pretty(m)?)?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, dir.join("manifest.json"))
+        atomic_write(&dir, "manifest.json", &serde_json::to_vec_pretty(m)?)
     }
 
+    /// Charge et valide un manifeste : version connue, identifiant égal au dossier, numéros
+    /// d'éléments égaux à leur position, chemins sans composant relatif.
     pub fn load(&self, op: &str) -> std::io::Result<Manifest> {
         valid_op_id(op)?;
         let raw = std::fs::read(self.op_dir(op).join("manifest.json"))?;
-        serde_json::from_slice(&raw).map_err(std::io::Error::other)
+        let m: Manifest = serde_json::from_slice(&raw).map_err(std::io::Error::other)?;
+        let bad = |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why.to_string());
+        if m.version != MANIFEST_VERSION {
+            return Err(bad("version de manifeste inconnue"));
+        }
+        if m.operation_id != op {
+            return Err(bad("identifiant de manifeste incohérent"));
+        }
+        for (i, it) in m.items.iter().enumerate() {
+            if it.n as usize != i {
+                return Err(bad("numérotation incohérente"));
+            }
+            for p in [&it.root, &it.original] {
+                if !p.is_absolute()
+                    || p.components()
+                        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+                {
+                    return Err(bad("chemin invalide"));
+                }
+            }
+            if !is_within(&it.root, &it.original) || it.original == it.root {
+                return Err(bad("élément hors de sa racine"));
+            }
+        }
+        Ok(m)
     }
 
-    /// Déplace un élément en quarantaine. L'appelant a déjà revalidé la règle.
+    /// Déplace un élément en quarantaine (sans sauvegarder : l'appelant sauvegarde par lots).
     pub fn move_in(&self, m: &mut Manifest, idx: usize) -> Result<(), SkipReason> {
         let item = &m.items[idx];
-        let expected = Expected {
-            identity: item.identity,
-            size: item.size,
-            modified: item.modified,
-        };
-        let dest = self.file_path(&m.operation_id, item.n);
-        let res = move_verified(&item.original, &expected, &item.root, &dest);
+        let res = move_verified(
+            &item.original,
+            &item.expected(),
+            &item.root,
+            &self.files_dir(&m.operation_id),
+            &item.n.to_string(),
+            &self.base,
+        );
         m.items[idx].status = match res {
             Ok(_) => ItemStatus::Moved,
             Err(reason) => ItemStatus::Skipped { reason },
         };
-        self.save(m).map_err(|_| SkipReason::IoError)?;
         res.map(|_| ())
     }
 
-    pub fn list(&self) -> Vec<OperationView> {
-        let mut out = vec![];
-        let Ok(entries) = std::fs::read_dir(&self.base) else {
-            return out;
-        };
-        for e in entries.flatten() {
-            let Some(name) = e.file_name().to_str().map(str::to_owned) else {
-                continue;
+    fn op_ids(&self) -> (Vec<String>, u64) {
+        let mut ids = vec![];
+        let mut invalid = 0;
+        if let Ok(entries) = std::fs::read_dir(&self.base) {
+            for e in entries.flatten() {
+                match e.file_name().to_str() {
+                    Some(n) if valid_op_id(n).is_ok() => ids.push(n.to_owned()),
+                    // Fichiers temporaires ou intrus à la racine : signalés.
+                    _ => invalid += 1,
+                }
+            }
+        }
+        (ids, invalid)
+    }
+
+    pub fn list(&self) -> QuarantineList {
+        let (ids, mut invalid) = self.op_ids();
+        let mut operations = vec![];
+        for id in ids {
+            let m = match self.load(&id) {
+                Ok(m) => m,
+                Err(_) => {
+                    invalid += 1;
+                    continue;
+                }
             };
-            let Ok(m) = self.load(&name) else { continue };
             let mut v = OperationView {
                 operation_id: m.operation_id.clone(),
                 created_at: m.created_at,
                 in_quarantine: 0,
                 bytes_in_quarantine: 0,
                 restored: 0,
+                unresolved: 0,
                 items: vec![],
             };
             for it in &m.items {
                 let status = match &it.status {
-                    ItemStatus::Moved => {
+                    ItemStatus::Moved | ItemStatus::RestoreFailed { .. } => {
                         v.in_quarantine += 1;
                         v.bytes_in_quarantine += it.size;
-                        "moved"
+                        if matches!(it.status, ItemStatus::Moved) {
+                            "moved"
+                        } else {
+                            "restore_failed"
+                        }
                     }
                     ItemStatus::Restored { .. } => {
                         v.restored += 1;
                         "restored"
                     }
-                    ItemStatus::Pending => "pending",
-                    ItemStatus::Skipped { .. } => continue,
-                    ItemStatus::RestoreFailed { .. } => {
-                        v.in_quarantine += 1;
-                        v.bytes_in_quarantine += it.size;
-                        "restore_failed"
+                    ItemStatus::Pending | ItemStatus::Restoring | ItemStatus::Unresolved => {
+                        v.unresolved += 1;
+                        "unresolved"
                     }
+                    ItemStatus::Skipped { .. } => continue,
                 };
                 v.items.push(ItemView {
                     n: it.n,
@@ -183,46 +271,69 @@ impl Quarantine {
                 });
             }
             if !v.items.is_empty() {
-                out.push(v);
+                operations.push(v);
             }
         }
-        out.sort_by_key(|o| std::cmp::Reverse(o.created_at));
-        out
+        operations.sort_by_key(|o| std::cmp::Reverse(o.created_at));
+        QuarantineList {
+            operations,
+            invalid_manifests: invalid,
+        }
     }
 
     /// Réconcilie les opérations interrompues. Renvoie le nombre d'opérations réparées.
     pub fn recover(&self) -> usize {
         let mut repaired = 0;
-        let Ok(entries) = std::fs::read_dir(&self.base) else {
-            return 0;
-        };
-        for e in entries.flatten() {
-            let Some(name) = e.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            let Ok(mut m) = self.load(&name) else {
-                continue;
-            };
-            if m.state != OpState::InProgress {
+        let (ids, _) = self.op_ids();
+        for id in ids {
+            let Ok(mut m) = self.load(&id) else { continue };
+            let open = m.state == OpState::InProgress
+                || m.items.iter().any(|i| {
+                    matches!(
+                        i.status,
+                        ItemStatus::Pending | ItemStatus::Restoring | ItemStatus::Unresolved
+                    )
+                });
+            if !open {
                 continue;
             }
+            let mut unresolved = false;
             for i in 0..m.items.len() {
-                if m.items[i].status != ItemStatus::Pending {
-                    continue;
-                }
-                let q = self.file_path(&m.operation_id, m.items[i].n);
-                let in_quarantine = safefs::probe(&q)
-                    .map(|f| f.identity == m.items[i].identity && f.size == m.items[i].size)
-                    .unwrap_or(false);
-                m.items[i].status = if in_quarantine {
-                    ItemStatus::Moved
-                } else {
-                    ItemStatus::Skipped {
-                        reason: SkipReason::IoError,
-                    }
+                let it = m.items[i].clone();
+                let q = self.files_dir(&m.operation_id).join(it.n.to_string());
+                let here = match safefs::probe(&q) {
+                    Ok(f) => Ok(f.identity == it.identity && f.size == it.size),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+                    Err(e) => Err(e),
                 };
+                let next = match (&it.status, here) {
+                    (ItemStatus::Pending | ItemStatus::Unresolved, Ok(true)) => ItemStatus::Moved,
+                    (ItemStatus::Restoring, Ok(true)) => ItemStatus::Moved,
+                    // Jamais parti : toujours à sa place (ou disparu indépendamment de nous).
+                    (ItemStatus::Pending, Ok(false)) => ItemStatus::Skipped {
+                        reason: SkipReason::Vanished,
+                    },
+                    // Sorti de la quarantaine pendant une restauration : on le retrouve.
+                    (ItemStatus::Restoring | ItemStatus::Unresolved, Ok(false)) => {
+                        match find_restored(&it) {
+                            Some(to) => ItemStatus::Restored { to },
+                            None => ItemStatus::Unresolved,
+                        }
+                    }
+                    (
+                        ItemStatus::Pending | ItemStatus::Restoring | ItemStatus::Unresolved,
+                        Err(_),
+                    ) => ItemStatus::Unresolved,
+                    (other, _) => other.clone(),
+                };
+                if next == ItemStatus::Unresolved {
+                    unresolved = true;
+                }
+                m.items[i].status = next;
             }
-            m.state = OpState::Complete;
+            if !unresolved {
+                m.state = OpState::Complete;
+            }
             if self.save(&m).is_ok() {
                 repaired += 1;
             }
@@ -230,9 +341,15 @@ impl Quarantine {
         repaired
     }
 
-    /// Restaure tout ou partie d'une opération. Jamais d'écrasement : en cas de
-    /// collision, le fichier revient sous un nom « (restauré N) ».
-    pub fn restore(&self, op: &str, only: Option<&[u32]>) -> std::io::Result<RestoreOutcome> {
+    /// Restaure tout ou partie d'une opération. Jamais d'écrasement : en cas de collision,
+    /// le fichier revient sous un nom « (restored N) ». La racine de chaque élément doit être
+    /// celle que sa règle résout aujourd'hui (`root_of`), pas celle écrite dans le manifeste.
+    pub fn restore(
+        &self,
+        op: &str,
+        only: Option<&[u32]>,
+        root_of: RootOf,
+    ) -> std::io::Result<RestoreOutcome> {
         let mut m = self.load(op)?;
         let mut out = RestoreOutcome {
             operation_id: op.into(),
@@ -240,75 +357,144 @@ impl Quarantine {
             renamed_on_collision: 0,
             failed: vec![],
         };
+        let targets: Vec<usize> = (0..m.items.len())
+            .filter(|&i| only.is_none_or(|sel| sel.contains(&m.items[i].n)))
+            .filter(|&i| {
+                matches!(
+                    m.items[i].status,
+                    ItemStatus::Moved | ItemStatus::RestoreFailed { .. }
+                )
+            })
+            .collect();
+        if targets.is_empty() {
+            return Ok(out);
+        }
+        // Intention journalisée avant tout renommage.
+        for &i in &targets {
+            m.items[i].status = ItemStatus::Restoring;
+        }
+        self.save(&m)?;
         let mut failures = vec![];
-        for i in 0..m.items.len() {
+        for (k, &i) in targets.iter().enumerate() {
             let it = m.items[i].clone();
-            if let Some(sel) = only {
-                if !sel.contains(&it.n) {
-                    continue;
-                }
-            }
-            if !matches!(
-                it.status,
-                ItemStatus::Moved | ItemStatus::RestoreFailed { .. }
-            ) {
-                continue;
-            }
-            match self.restore_one(&m.operation_id, &it) {
+            m.items[i].status = match self.restore_one(&m.operation_id, &it, root_of) {
                 Ok((to, renamed)) => {
                     out.restored += 1;
                     if renamed {
                         out.renamed_on_collision += 1;
                     }
-                    m.items[i].status = ItemStatus::Restored { to };
+                    ItemStatus::Restored { to }
                 }
                 Err(reason) => {
                     failures.push(reason);
-                    m.items[i].status = ItemStatus::RestoreFailed { reason };
+                    ItemStatus::RestoreFailed { reason }
                 }
+            };
+            if (k + 1) % 200 == 0 {
+                self.save(&m)?;
             }
-            self.save(&m)?;
         }
+        self.save(&m)?;
         out.failed = crate::model::count_skips(failures);
         Ok(out)
     }
 
-    fn restore_one(&self, op: &str, it: &Item) -> Result<(PathBuf, bool), SkipReason> {
-        let src = self.file_path(op, it.n);
+    fn restore_one(
+        &self,
+        op: &str,
+        it: &Item,
+        root_of: RootOf,
+    ) -> Result<(PathBuf, bool), SkipReason> {
+        let src = self.files_dir(op).join(it.n.to_string());
+        let current = root_of(&it.rule_id).ok_or(SkipReason::Unsupported)?;
+        let root = canonical_root(&current).map_err(|_| SkipReason::Vanished)?;
+        if root != it.root || !is_within(&root, &it.original) {
+            return Err(SkipReason::OutsideRoot);
+        }
         let parent = it.original.parent().ok_or(SkipReason::OutsideRoot)?;
-        let name = it.original.file_name().ok_or(SkipReason::OutsideRoot)?;
-        // La racine d'origine doit toujours exister et être un vrai dossier.
-        let root = canonical_root(&it.root).map_err(|_| SkipReason::Vanished)?;
-        if root != it.root || !is_within(&root, parent) {
-            return Err(SkipReason::OutsideRoot);
-        }
-        std::fs::create_dir_all(parent).map_err(|_| SkipReason::AccessDenied)?;
-        // Aucun ancêtre ne doit avoir été remplacé par un lien vers ailleurs.
-        let real_parent = std::fs::canonicalize(parent).map_err(|_| SkipReason::IoError)?;
-        if !is_within(&root, &real_parent) {
-            return Err(SkipReason::OutsideRoot);
-        }
-        let expected = Expected {
-            identity: it.identity,
-            size: it.size,
-            modified: it.modified,
-        };
-        let mut target = real_parent.join(name);
+        let name = it
+            .original
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or(SkipReason::Special)?
+            .to_owned();
+        ensure_dirs_under(&root, parent)?;
+        let mut target = name.clone();
         let mut renamed = false;
         for attempt in 1..=50u32 {
-            if std::fs::symlink_metadata(&target).is_err() {
-                match move_verified(&src, &expected, &self.base, &target) {
-                    Ok(_) => return Ok((target, renamed)),
-                    // Collision apparue entre-temps : on essaie le nom suivant.
-                    Err(SkipReason::IoError) if std::fs::symlink_metadata(&target).is_ok() => {}
+            if std::fs::symlink_metadata(parent.join(&target)).is_err() {
+                // `move_verified` ouvre `parent` sans suivre de lien et vérifie qu'il est sous
+                // la racine au moment même du renommage.
+                match move_verified(&src, &it.expected(), &self.base, parent, &target, &root) {
+                    Ok(_) => return Ok((parent.join(&target), renamed)),
+                    Err(SkipReason::IoError)
+                        if std::fs::symlink_metadata(parent.join(&target)).is_ok() => {}
                     Err(e) => return Err(e),
                 }
             }
             renamed = true;
-            target = real_parent.join(collision_name(&name.to_string_lossy(), attempt));
+            target = collision_name(&name, attempt);
         }
         Err(SkipReason::IoError)
     }
+}
+
+/// Recrée les dossiers manquants entre `root` et `dir`, un composant à la fois, en refusant
+/// tout composant existant qui ne serait pas un dossier ordinaire.
+fn ensure_dirs_under(root: &Path, dir: &Path) -> Result<(), SkipReason> {
+    let rel = dir
+        .strip_prefix(root)
+        .map_err(|_| SkipReason::OutsideRoot)?;
+    let mut p = root.to_path_buf();
+    for c in rel.components() {
+        let Component::Normal(part) = c else {
+            return Err(SkipReason::OutsideRoot);
+        };
+        p.push(part);
+        match std::fs::symlink_metadata(&p) {
+            Ok(m) if safefs::kind_of(&m) == crate::model::FileKind::Directory => {}
+            Ok(_) => return Err(SkipReason::Special),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::create_dir(&p).map_err(|_| SkipReason::AccessDenied)?
+            }
+            Err(_) => return Err(SkipReason::AccessDenied),
+        }
+    }
+    Ok(())
+}
+
+/// Après une restauration interrompue, retrouve le fichier par identité à son emplacement
+/// d'origine ou sous un nom de collision.
+fn find_restored(it: &Item) -> Option<PathBuf> {
+    let parent = it.original.parent()?;
+    let name = it.original.file_name()?.to_str()?;
+    let candidates =
+        std::iter::once(name.to_owned()).chain((1..=50).map(|k| collision_name(name, k)));
+    for c in candidates {
+        let p = parent.join(&c);
+        if let Ok(f) = safefs::probe(&p) {
+            if f.identity == it.identity && f.size == it.size {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// Écrit `name` dans `dir` via un temporaire neuf puis un renommage atomique.
+pub fn atomic_write(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = dir.join(format!(".{name}.{}.tmp", random_id()));
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
+    let res = f.write_all(bytes).and_then(|_| f.sync_all());
+    drop(f);
+    if let Err(e) = res.and_then(|_| std::fs::rename(&tmp, dir.join(name))) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
 }
 
 fn valid_op_id(op: &str) -> std::io::Result<()> {
@@ -339,7 +525,7 @@ pub fn collision_name(name: &str, n: u32) -> String {
 
 pub fn new_manifest(operation_id: String, items: Vec<Item>) -> Manifest {
     Manifest {
-        version: 1,
+        version: MANIFEST_VERSION,
         operation_id,
         created_at: now_secs(),
         state: OpState::InProgress,
@@ -365,5 +551,15 @@ mod tests {
         assert!(valid_op_id("../x").is_err());
         assert!(valid_op_id("a\\b").is_err());
         assert!(valid_op_id("").is_err());
+    }
+
+    #[test]
+    fn atomic_write_never_reuses_an_existing_temp_file() {
+        let d = tempfile::tempdir().unwrap();
+        atomic_write(d.path(), "m.json", b"one").unwrap();
+        atomic_write(d.path(), "m.json", b"two").unwrap();
+        assert_eq!(std::fs::read(d.path().join("m.json")).unwrap(), b"two");
+        // Aucun temporaire ne traîne.
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1);
     }
 }

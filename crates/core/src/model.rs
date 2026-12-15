@@ -42,6 +42,10 @@ pub struct FileFacts {
     pub modified: Option<i64>,
     pub links: u32,
     pub kind: FileKind,
+    /// Date de modification précise (ns sous Unix, unités de 100 ns sous Windows).
+    pub precise_mtime: Option<i64>,
+    /// Date de création (Windows, unités de 100 ns) ; `None` ailleurs.
+    pub birth: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,6 +165,8 @@ pub struct CleanupOutcome {
     /// quarantaine est sur le même volume, rien n'est purgé.
     pub bytes_freed: u64,
     pub skipped: Vec<SkipCount>,
+    /// Incident non bloquant à signaler (journal non écrit…).
+    pub warning: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

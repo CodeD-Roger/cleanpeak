@@ -9,7 +9,7 @@ import type {
   HistoryPage,
   InstalledApp,
   IpcError,
-  OperationView,
+  QuarantineList,
   RestoreOutcome,
   ScanProgress,
   ScanReport,
@@ -75,7 +75,7 @@ export const api = {
   onScanProgress: (cb: (p: ScanProgress) => void) => listen<ScanProgress>("scan-progress", cb),
   cleanupExecute: (sessionId: string, ids: string[]) =>
     call<CleanupOutcome>("cleanup_execute", { sessionId, ids }),
-  quarantineList: () => call<OperationView[]>("quarantine_list"),
+  quarantineList: () => call<QuarantineList>("quarantine_list"),
   quarantineRestore: (operationId: string, items: number[] | null) =>
     call<RestoreOutcome>("quarantine_restore", { operationId, items }),
   quarantineReveal: () => call<void>("quarantine_reveal"),

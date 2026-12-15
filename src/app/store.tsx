@@ -96,8 +96,13 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     const r = scan.report;
     if (!r) throw new Error("no scan");
     const outcome = await api.cleanupExecute(r.session_id, [...scan.selection]);
-    // Le plan est consommé côté moteur : on l'oublie aussi côté interface.
-    setScan({ status: "idle", report: null, progress: null, error: null, selection: new Set(), receivedAt: null });
+    // Le plan est consommé côté moteur : on l'oublie aussi côté interface, sauf si une
+    // nouvelle analyse l'a remplacé entre-temps.
+    setScan((s) =>
+      s.report?.session_id === r.session_id
+        ? { status: "idle", report: null, progress: null, error: null, selection: new Set(), receivedAt: null }
+        : s,
+    );
     return outcome;
   }, [scan.report, scan.selection]);
 

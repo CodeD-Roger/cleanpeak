@@ -6,7 +6,7 @@ import { useI18n, type T } from "../i18n";
 import { daysSince, formatBytes, formatNumber } from "../lib/format";
 import { useStore } from "../app/store";
 
-const SHOWN = 200;
+const PAGE = 300;
 
 export function SkipList({ skipped, t }: { skipped: SkipCount[]; t: T }) {
   if (!skipped.length) return null;
@@ -40,6 +40,7 @@ export function Cleanup() {
   const { t, locale } = useI18n();
   const { scan, setSelection, clean, go, info, demo, planExpired } = useStore();
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [shown, setShown] = useState<Record<string, number>>({});
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<CleanupOutcome | null>(null);
@@ -74,6 +75,7 @@ export function Cleanup() {
               <SkipList skipped={outcome.skipped} t={t} />
             </div>
           )}
+          {outcome.warning && <Note kind="warn">{outcome.warning}</Note>}
           <p className="faint">{t("cleanup.doneRestoreHint")}</p>
           <div className="row" style={{ marginTop: 16 }}>
             <button className="btn" onClick={() => go("recovery")}>
@@ -202,7 +204,7 @@ export function Cleanup() {
             </div>
             {isOpen && (
               <div className="rule-files">
-                {files.slice(0, SHOWN).map((c) => {
+                {files.slice(0, shown[r.id] ?? PAGE).map((c) => {
                   const age = daysSince(c.modified);
                   return (
                     <label className="file-row" key={c.id}>
@@ -215,7 +217,11 @@ export function Cleanup() {
                     </label>
                   );
                 })}
-                {files.length > SHOWN && <div className="file-row faint">{t("cleanup.moreFiles", { count: files.length - SHOWN })}</div>}
+                {files.length > (shown[r.id] ?? PAGE) && (
+                  <button className="btn small ghost" style={{ margin: "6px 20px" }} onClick={() => setShown({ ...shown, [r.id]: (shown[r.id] ?? PAGE) + 1000 })}>
+                    {t("cleanup.moreFiles", { count: files.length - (shown[r.id] ?? PAGE) })}
+                  </button>
+                )}
               </div>
             )}
           </section>

@@ -217,7 +217,7 @@ export const demo = {
         cancelled = true;
         return r(undefined);
       case "quarantine_list":
-        return r([]);
+        return r({ operations: [], invalid_manifests: 0 });
       case "history_list":
         return r({ entries: [], corrupt_lines: 0 } satisfies HistoryPage);
       case "settings_get":

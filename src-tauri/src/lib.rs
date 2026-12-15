@@ -6,7 +6,7 @@
 
 use ardoise_core::history::HistoryEntry;
 use ardoise_core::model::{CleanupOutcome, IpcError, RestoreOutcome, ScanReport, CONTRACT_VERSION};
-use ardoise_core::quarantine::OperationView;
+use ardoise_core::quarantine::QuarantineList;
 use ardoise_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use ardoise_core::{Engine, Settings};
 use ardoise_platform::system::Sampler;
@@ -80,10 +80,13 @@ impl Inner {
         let path = self
             .prefs_path()
             .ok_or_else(|| err("io", "dossier de données inconnu"))?;
-        let tmp = path.with_extension("json.tmp");
+        let dir = path
+            .parent()
+            .ok_or_else(|| err("io", "dossier de données inconnu"))?;
         let bytes = serde_json::to_vec_pretty(p).map_err(|e| err("io", e.to_string()))?;
-        std::fs::write(&tmp, bytes).map_err(|e| err("io", e.to_string()))?;
-        std::fs::rename(&tmp, &path).map_err(|e| err("io", e.to_string()))
+        // Temporaire neuf (create_new) puis renommage atomique.
+        ardoise_core::quarantine::atomic_write(dir, "settings.json", &bytes)
+            .map_err(|e| err("io", e.to_string()))
     }
 }
 
@@ -191,13 +194,15 @@ async fn scan_start(app: AppHandle, state: State<'_, AppState>) -> Res<ScanRepor
                 .engine
                 .clone();
             let mut last = std::time::Instant::now() - std::time::Duration::from_secs(1);
-            Ok(engine.scan(&settings, &s.scan_cancel, &mut |p| {
-                // Au plus ~10 événements par seconde vers l'interface.
-                if last.elapsed().as_millis() >= 100 {
-                    last = std::time::Instant::now();
-                    let _ = app.emit("scan-progress", p);
-                }
-            }))
+            engine
+                .scan(&settings, &s.scan_cancel, &mut |p| {
+                    // Au plus ~10 événements par seconde vers l'interface.
+                    if last.elapsed().as_millis() >= 100 {
+                        last = std::time::Instant::now();
+                        let _ = app.emit("scan-progress", p);
+                    }
+                })
+                .map_err(|e| err(e.code(), e.to_string()))
         }
     })
     .await;
@@ -235,7 +240,7 @@ async fn cleanup_execute(
 }
 
 #[tauri::command]
-async fn quarantine_list(state: State<'_, AppState>) -> Res<Vec<OperationView>> {
+async fn quarantine_list(state: State<'_, AppState>) -> Res<QuarantineList> {
     let s = state.0.clone();
     blocking(move || Ok(s.engine()?.quarantine().list())).await
 }

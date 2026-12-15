@@ -15,27 +15,44 @@ pub struct Roots {
 }
 
 impl Roots {
+    /// Résout une racine de règle, **strictement** : chaque composant sous `%LOCALAPPDATA%`
+    /// doit être un dossier ordinaire (ni jonction, ni lien, ni point de montage), et la racine
+    /// canonique doit être exactement le sous-dossier attendu. `%TEMP%` n'est accepté que s'il
+    /// est exactement `%LOCALAPPDATA%\Temp`. `None` = non pris en charge ici.
     pub fn resolve(&self, kind: RootKind) -> Option<PathBuf> {
-        match kind {
-            RootKind::LocalAppData(sub) => {
-                let mut p = self.local_app_data.clone()?;
-                for part in sub.split('\\') {
-                    p.push(part);
-                }
-                Some(p)
-            }
+        let lad_raw = self.local_app_data.as_ref()?;
+        let lad_meta = std::fs::symlink_metadata(lad_raw).ok()?;
+        if safefs::kind_of(&lad_meta) != FileKind::Directory {
+            return None;
+        }
+        let lad = std::fs::canonicalize(lad_raw).ok()?;
+        let parts: Vec<&str> = match kind {
+            RootKind::LocalAppData(sub) => sub.split('\\').collect(),
             RootKind::UserTemp => {
-                // Le dossier temporaire n'est accepté que s'il est sous LOCALAPPDATA :
-                // un %TEMP% détourné vers C:\ ou un partage réseau est refusé.
-                let lad = std::fs::canonicalize(self.local_app_data.as_ref()?).ok()?;
-                let temp = self.temp.clone()?;
-                let canon = std::fs::canonicalize(&temp).ok()?;
-                if is_within(&lad, &canon) && canon != lad {
-                    Some(temp)
-                } else {
-                    None
+                let temp = std::fs::canonicalize(self.temp.as_ref()?).ok()?;
+                let expected = lad.join("Temp");
+                if !(is_within(&expected, &temp) && is_within(&temp, &expected)) {
+                    return None;
                 }
+                vec!["Temp"]
             }
+        };
+        let mut p = lad.clone();
+        for part in &parts {
+            p.push(part);
+            match std::fs::symlink_metadata(&p) {
+                Ok(m) if safefs::kind_of(&m) == FileKind::Directory => {}
+                // Un composant qui est un lien ou une jonction : refusé.
+                Ok(_) => return None,
+                // Absent : la règle sera « dossier absent », rien à parcourir.
+                Err(_) => return Some(lad.join(parts.join(std::path::MAIN_SEPARATOR_STR))),
+            }
+        }
+        let canon = std::fs::canonicalize(&p).ok()?;
+        if is_within(&p, &canon) && is_within(&canon, &p) {
+            Some(canon)
+        } else {
+            None
         }
     }
 

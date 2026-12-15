@@ -1,7 +1,7 @@
 import { FolderOpen, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../bridge/api";
-import type { HistoryPage, OperationView, RestoreOutcome } from "../bridge/types";
+import type { HistoryPage, QuarantineList, RestoreOutcome } from "../bridge/types";
 import { Dialog, ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatDate, formatNumber } from "../lib/format";
@@ -11,17 +11,19 @@ import { SkipList } from "./Cleanup";
 export function Recovery() {
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
-  const [ops, setOps] = useState<OperationView[] | null>(null);
+  const [list, setList] = useState<QuarantineList | null>(null);
+  const ops = list?.operations ?? null;
   const [hist, setHist] = useState<HistoryPage | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [ask, setAsk] = useState<{ op: string; items: number[] | null; count: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [limit, setLimit] = useState(300);
   const [result, setResult] = useState<RestoreOutcome | null>(null);
   const canRestore = info.capabilities.cleanup && !demo;
 
   const load = useCallback(() => {
     setError(null);
-    api.quarantineList().then(setOps).catch(setError);
+    api.quarantineList().then(setList).catch(setError);
     api.historyList().then(setHist).catch(setError);
   }, []);
   useEffect(load, [load]);
@@ -68,6 +70,7 @@ export function Recovery() {
       <div style={{ margin: "16px 0" }}>
         <Note>{t("recovery.sameDisk")}</Note>
       </div>
+      {list && list.invalid_manifests > 0 && <Note kind="warn">{t("recovery.invalid", { count: list.invalid_manifests })}</Note>}
       {!ops && !error && <Skeleton lines={3} />}
       {ops && ops.length === 0 && <div className="card empty">{t("recovery.empty")}</div>}
       {ops?.map((op) => (
@@ -76,13 +79,14 @@ export function Recovery() {
             <div>
               <div className="rule-name">{t("recovery.op", { date: formatDate(op.created_at, locale) })}</div>
               <div className="faint">{t("recovery.inQuarantine", { count: formatNumber(op.in_quarantine, locale), size: formatBytes(op.bytes_in_quarantine, locale) })}</div>
+              {op.unresolved > 0 && <div className="faint">{t("recovery.unresolvedNote", { count: op.unresolved })}</div>}
             </div>
             <button className="btn" disabled={!canRestore || op.in_quarantine === 0} onClick={() => setAsk({ op: op.operation_id, items: null, count: op.in_quarantine })}>
               <RotateCcw aria-hidden="true" /> {t("recovery.restoreAll")}
             </button>
           </div>
           <div className="rule-files">
-            {op.items.slice(0, 300).map((it) => (
+            {op.items.slice(0, limit).map((it) => (
               <div className="file-row" key={it.n} style={{ gridTemplateColumns: "minmax(0,1fr) auto auto auto" }}>
                 <span className="mono selectable" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={it.original}>
                   {it.original.replace(/^\\\\\?\\/, "")}
@@ -94,6 +98,11 @@ export function Recovery() {
                 </button>
               </div>
             ))}
+            {op.items.length > limit && (
+              <button className="btn small ghost" onClick={() => setLimit((l) => l + 500)}>
+                {t("cleanup.moreFiles", { count: op.items.length - limit })}
+              </button>
+            )}
           </div>
         </section>
       ))}

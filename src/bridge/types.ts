@@ -82,6 +82,7 @@ export interface CleanupOutcome {
   bytes_moved: number;
   bytes_freed: number;
   skipped: SkipCount[];
+  warning: string | null;
 }
 
 export interface RestoreOutcome {
@@ -96,7 +97,7 @@ export interface ItemView {
   rule_id: string;
   original: string;
   size: number;
-  status: "moved" | "restored" | "pending" | "restore_failed";
+  status: "moved" | "restored" | "unresolved" | "restore_failed";
 }
 
 export interface OperationView {
@@ -105,7 +106,13 @@ export interface OperationView {
   in_quarantine: number;
   bytes_in_quarantine: number;
   restored: number;
+  unresolved: number;
   items: ItemView[];
+}
+
+export interface QuarantineList {
+  operations: OperationView[];
+  invalid_manifests: number;
 }
 
 export interface HistoryEntry {
