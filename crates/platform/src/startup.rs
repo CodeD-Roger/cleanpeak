@@ -4,17 +4,16 @@
 //! suivi, aucune commande n'est exécutée.
 //!
 //! Décodage en fonctions pures, testées hors Windows.
+// Hors Windows, la logique pure ne sert qu'aux tests.
+#![cfg_attr(not(windows), allow(dead_code))]
 use crate::apps::{RegVal, RegValues};
 use crate::types::{PlatformError, StartupEntry, StartupSource};
 
-#[cfg_attr(not(windows), allow(dead_code))]
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-#[cfg_attr(not(windows), allow(dead_code))]
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
 
 /// État de la clé `StartupApproved` correspondant à une source.
 #[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) enum Approved {
     /// Clé illisible (erreur autre que « absente ») : état indéterminable.
     Unreadable,

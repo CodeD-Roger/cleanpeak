@@ -5,12 +5,13 @@
 //!
 //! La logique de filtrage et de conversion est dans des fonctions pures sur une représentation
 //! neutre des valeurs (`RegVal`), testées hors Windows.
+// Hors Windows, la logique pure ne sert qu'aux tests.
+#![cfg_attr(not(windows), allow(dead_code))]
 use crate::types::{AppSource, InstalledApp, PlatformError};
 use std::collections::{HashMap, HashSet};
 
 /// Valeur de registre, indépendante de `winreg` (partagée avec `startup`).
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) enum RegVal {
     Str(String),
     Dword(u32),
@@ -22,7 +23,6 @@ pub(crate) enum RegVal {
 /// Valeurs d'une clé, par nom (le registre est insensible à la casse : noms en minuscules).
 pub(crate) type RegValues = HashMap<String, RegVal>;
 
-#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
 
 fn get_str<'a>(v: &'a RegValues, name: &str) -> Option<&'a str> {
