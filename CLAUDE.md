@@ -62,7 +62,11 @@ avec CleanMyMac en qualité **sans le cloner**. Cadre :
   - Factory 4 × `CABasicAnimation` : 0.49 s, EaseInEaseOut (keyPaths paramétriques)
   - Micro-animations : 0.25 s (×2), 0.77 s, 1.02 s (×1), toutes EaseInEaseOut
   - Aucun shader Metal, aucune bézier custom dans ce build.
-- Suite : animations originales pour Ardoise (pistes : `docs/motion-design/recommandations.md`, direction recommandée : *Strates minérales*, Canvas 2D + WAAPI).
+- **Scène Strates minérales livrée (2026-12-15, session 2)** : `src/lab/scenes/MineralStrata.tsx`.
+  Canvas 2D, bruit procédural précalculé par couche (OffscreenCanvas), front lumineux piloté par
+  `feed.display`, halo modulé par `feed.rate.rate`, fragments → compartiment cuivre en phase "done".
+  Niveaux de qualité respectés (grain/halo/front simplifiés selon tier), `prefers-reduced-motion` via
+  `caps.motion`. 8 nouveaux tests (fonctions pures testables sans DOM). Commit `52f1883`.
 
 ## Décisions techniques
 
