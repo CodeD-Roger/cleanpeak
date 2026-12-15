@@ -73,13 +73,13 @@ pub struct Engine {
     _instance_lock: std::fs::File,
 }
 
-/// Prend le verrou exclusif `ardoise.lock` dans le dossier de données.
+/// Prend le verrou exclusif `cleanpeak.lock` dans le dossier de données.
 fn instance_lock(dir: &Path) -> std::io::Result<std::fs::File> {
-    let path = dir.join("ardoise.lock");
+    let path = dir.join("cleanpeak.lock");
     let busy = || {
         std::io::Error::new(
             std::io::ErrorKind::WouldBlock,
-            "une autre instance d'Ardoise est déjà ouverte",
+            "une autre instance de CleanPeak est déjà ouverte",
         )
     };
     #[cfg(windows)]
@@ -129,7 +129,7 @@ fn operation_id() -> String {
 }
 
 impl Engine {
-    /// `data_dir` : dossier de données d'Ardoise (quarantaine, historique).
+    /// `data_dir` : dossier de données de CleanPeak (quarantaine, historique).
     pub fn new(roots: Roots, data_dir: &Path, mutation_enabled: bool) -> std::io::Result<Self> {
         std::fs::create_dir_all(data_dir)?;
         let lock = instance_lock(data_dir)?;

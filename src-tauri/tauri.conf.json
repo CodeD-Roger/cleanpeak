@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Ardoise",
+  "productName": "CleanPeak",
   "version": "0.1.0",
-  "identifier": "org.ardoise.desktop",
+  "identifier": "org.cleanpeak.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Ardoise",
+        "title": "CleanPeak",
         "width": 1240,
         "height": 800,
         "minWidth": 980,
@@ -33,8 +33,8 @@
       "nsis",
       "app"
     ],
-    "publisher": "Ardoise contributors",
-    "copyright": "© 2026 Ardoise contributors — Apache-2.0",
+    "publisher": "CleanPeak contributors",
+    "copyright": "© 2026 CleanPeak contributors — Apache-2.0",
     "category": "Utility",
     "shortDescription": "Nettoyage et entretien d'ordinateur, open source",
     "icon": [

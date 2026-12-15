@@ -122,7 +122,7 @@ export function springToCss(p: SpringParams, eps = 0.001): { easing: string; dur
   return { easing: `linear(${pts.join(", ")})`, durationMs: Math.round(T * 1000) };
 }
 
-/** Courbes nommées d'Ardoise. Une seule source pour l'app, le Lab et les tests. */
+/** Courbes nommées de CleanPeak. Une seule source pour l'app, le Lab et les tests. */
 export const curves = {
   standard: cubicBezier(0.4, 0, 0.2, 1),
   enter: cubicBezier(0.22, 1, 0.36, 1),

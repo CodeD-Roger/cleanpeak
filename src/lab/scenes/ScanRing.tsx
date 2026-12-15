@@ -1,4 +1,4 @@
-// Scène Ardoise (originale) : anneau d'analyse. Arc = progression réelle lissée ; graduations
+// Scène CleanPeak (originale) : anneau d'analyse. Arc = progression réelle lissée ; graduations
 // = règles terminées ; halo = débit réel de fichiers lus ; libellé = dossier réellement parcouru.
 
 import { useRef } from "react";
@@ -55,8 +55,8 @@ function ScanRing({ params, feed, caps }: SceneProps) {
 }
 
 export const scanRing: SceneDef = {
-  id: "ardoise-scan-ring",
-  group: "Ardoise (original)",
+  id: "cleanpeak-scan-ring",
+  group: "CleanPeak (original)",
   title: "Anneau d'analyse",
   note: "Arc = progression réelle lissée (ressort critique, jamais en avance ni en arrière) ; points = règles terminées ; halo = débit réel de fichiers lus.",
   schema: {

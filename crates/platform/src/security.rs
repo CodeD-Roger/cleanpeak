@@ -269,7 +269,7 @@ mod win {
             defender,
             firewall,
             errors,
-            checked_at: ardoise_core::model::now_secs(),
+            checked_at: cleanpeak_core::model::now_secs(),
         }
     }
 }

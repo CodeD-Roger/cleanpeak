@@ -1,7 +1,7 @@
 import type { Dict } from "./fr";
 
 export const en: Dict = {
-  "app.name": "Ardoise",
+  "app.name": "CleanPeak",
   "app.tagline": "Computer care, with no account and no telemetry",
   "app.demo": "Demo mode — fictional data. Nothing on this computer is scanned or changed.",
   "app.alpha": "Alpha version",
@@ -88,7 +88,7 @@ export const en: Dict = {
   "cleanup.moreFiles": "… and {count} more",
   "cleanup.action": "Move to quarantine",
   "cleanup.confirmTitle": "Confirm cleanup",
-  "cleanup.confirmBody": "{count} files ({size}) will be moved to Ardoise's quarantine. You can restore them from “Recovery”.",
+  "cleanup.confirmBody": "{count} files ({size}) will be moved to CleanPeak's quarantine. You can restore them from “Recovery”.",
   "cleanup.confirmNote": "In this alpha, quarantine lives on the same disk: space is only freed by a purge, which does not exist yet.",
   "cleanup.confirm": "Confirm",
   "cleanup.running": "Moving files…",
@@ -166,7 +166,7 @@ export const en: Dict = {
   "monitor.removable": "removable",
   "monitor.system": "system",
   "monitor.used": "{used} used of {total}",
-  "monitor.noPlacebo": "Ardoise does not “optimise” memory: Windows manages it better than any tool.",
+  "monitor.noPlacebo": "CleanPeak does not “optimise” memory: Windows manages it better than any tool.",
 
   "apps.title": "Applications",
   "apps.subtitle": "Software registered with Windows. Uninstalling goes through Windows, so it is complete and safe.",
@@ -195,7 +195,7 @@ export const en: Dict = {
   "startup.count": "{enabled} enabled of {count}",
 
   "security.title": "Security",
-  "security.subtitle": "The actual state of Windows protection. Ardoise is not an antivirus and changes no setting.",
+  "security.subtitle": "The actual state of Windows protection. CleanPeak is not an antivirus and changes no setting.",
   "security.open": "Open Windows Security",
   "security.antivirus": "Antivirus",
   "security.defender": "Microsoft Defender",
@@ -215,7 +215,7 @@ export const en: Dict = {
   "security.profile.Public": "Public",
 
   "recovery.title": "Recovery",
-  "recovery.subtitle": "Everything Ardoise moved stays here, restorable. There is no purge in this version.",
+  "recovery.subtitle": "Everything CleanPeak moved stays here, restorable. There is no purge in this version.",
   "recovery.empty": "Quarantine is empty.",
   "recovery.restoreAll": "Restore all",
   "recovery.restoreOne": "Restore",
@@ -256,11 +256,11 @@ export const en: Dict = {
   "settings.rules": "Cleanup rules",
   "settings.rulesHint": "A disabled rule is no longer scanned.",
   "settings.exclusions": "Excluded folders",
-  "settings.exclusionsHint": "Ardoise never scans or touches these folders.",
+  "settings.exclusionsHint": "CleanPeak never scans or touches these folders.",
   "settings.addExclusion": "Add a folder…",
   "settings.remove": "Remove",
   "settings.noExclusions": "No exclusions.",
   "settings.about": "About",
-  "settings.aboutText": "Ardoise {version} — free software (Apache-2.0). No data leaves this computer: no account, no telemetry, no network connection.",
+  "settings.aboutText": "CleanPeak {version} — free software (Apache-2.0). No data leaves this computer: no account, no telemetry, no network connection.",
   "settings.unsigned": "This alpha is not code-signed: Windows SmartScreen may show a warning during installation.",
 };

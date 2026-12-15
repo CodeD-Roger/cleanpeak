@@ -1,5 +1,5 @@
 export const fr = {
-  "app.name": "Ardoise",
+  "app.name": "CleanPeak",
   "app.tagline": "Entretien de l'ordinateur, sans compte ni télémétrie",
   "app.demo": "Mode démo — données fictives. Rien n'est analysé ni modifié sur cet ordinateur.",
   "app.alpha": "Version alpha",
@@ -86,7 +86,7 @@ export const fr = {
   "cleanup.moreFiles": "… et {count} autres",
   "cleanup.action": "Déplacer en quarantaine",
   "cleanup.confirmTitle": "Confirmer le nettoyage",
-  "cleanup.confirmBody": "{count} fichiers ({size}) vont être déplacés dans la quarantaine d'Ardoise. Vous pourrez les restaurer depuis « Récupération ».",
+  "cleanup.confirmBody": "{count} fichiers ({size}) vont être déplacés dans la quarantaine de CleanPeak. Vous pourrez les restaurer depuis « Récupération ».",
   "cleanup.confirmNote": "Dans cette version alpha, la quarantaine est sur le même disque : l'espace ne sera libéré qu'après une purge, qui n'existe pas encore.",
   "cleanup.confirm": "Confirmer",
   "cleanup.running": "Déplacement en cours…",
@@ -164,7 +164,7 @@ export const fr = {
   "monitor.removable": "amovible",
   "monitor.system": "système",
   "monitor.used": "{used} utilisés sur {total}",
-  "monitor.noPlacebo": "Ardoise n'« optimise » pas la mémoire : Windows la gère mieux que n'importe quel outil.",
+  "monitor.noPlacebo": "CleanPeak n'« optimise » pas la mémoire : Windows la gère mieux que n'importe quel outil.",
 
   "apps.title": "Applications",
   "apps.subtitle": "Logiciels déclarés à Windows. La désinstallation se fait par Windows, pour être complète et sûre.",
@@ -193,7 +193,7 @@ export const fr = {
   "startup.count": "{enabled} activés sur {count}",
 
   "security.title": "Sécurité",
-  "security.subtitle": "État réel de la protection de Windows. Ardoise ne remplace pas un antivirus et ne modifie aucun réglage.",
+  "security.subtitle": "État réel de la protection de Windows. CleanPeak ne remplace pas un antivirus et ne modifie aucun réglage.",
   "security.open": "Ouvrir Sécurité Windows",
   "security.antivirus": "Antivirus",
   "security.defender": "Microsoft Defender",
@@ -213,7 +213,7 @@ export const fr = {
   "security.profile.Public": "Public",
 
   "recovery.title": "Récupération",
-  "recovery.subtitle": "Tout ce qu'Ardoise a déplacé reste ici, restaurable. Aucune purge n'existe dans cette version.",
+  "recovery.subtitle": "Tout ce que CleanPeak a déplacé reste ici, restaurable. Aucune purge n'existe dans cette version.",
   "recovery.empty": "La quarantaine est vide.",
   "recovery.restoreAll": "Tout restaurer",
   "recovery.restoreOne": "Restaurer",
@@ -254,12 +254,12 @@ export const fr = {
   "settings.rules": "Règles de nettoyage",
   "settings.rulesHint": "Une règle désactivée n'est plus analysée.",
   "settings.exclusions": "Dossiers exclus",
-  "settings.exclusionsHint": "Ardoise n'analyse et ne touche jamais ces dossiers.",
+  "settings.exclusionsHint": "CleanPeak n'analyse et ne touche jamais ces dossiers.",
   "settings.addExclusion": "Ajouter un dossier…",
   "settings.remove": "Retirer",
   "settings.noExclusions": "Aucune exclusion.",
   "settings.about": "À propos",
-  "settings.aboutText": "Ardoise {version} — logiciel libre (Apache-2.0). Aucune donnée ne quitte cet ordinateur : pas de compte, pas de télémétrie, pas de connexion réseau.",
+  "settings.aboutText": "CleanPeak {version} — logiciel libre (Apache-2.0). Aucune donnée ne quitte cet ordinateur : pas de compte, pas de télémétrie, pas de connexion réseau.",
   "settings.unsigned": "Cette version alpha n'est pas signée : Windows SmartScreen peut afficher un avertissement à l'installation.",
 };
 export type Dict = typeof fr;

@@ -8,7 +8,7 @@ import "./lab.css";
 
 type Source = "trace" | "manual";
 
-const KEY = (id: string, v: string) => `ardoise-lab:${id}:${v}`;
+const KEY = (id: string, v: string) => `cleanpeak-lab:${id}:${v}`;
 
 function load(scene: SceneDef, v: string): ParamValues {
   // `?p.<nom>=<valeur>` : réglage imposé par l'URL (mesures automatisées), prioritaire.
@@ -87,7 +87,7 @@ function Hud() {
 
 export function LabShell({ scenes, traces, title }: { scenes: SceneDef[]; traces: Record<string, ScanTrace>; title: string }) {
   const query = useMemo(() => new URLSearchParams(location.search), []);
-  const [sceneId, setSceneId] = useState(() => query.get("scene") ?? localStorage.getItem("ardoise-lab:scene") ?? scenes[0].id);
+  const [sceneId, setSceneId] = useState(() => query.get("scene") ?? localStorage.getItem("cleanpeak-lab:scene") ?? scenes[0].id);
   const scene = scenes.find((s) => s.id === sceneId) ?? scenes[0];
   const [ab, setAb] = useState(false);
   const [params, setParams] = useState<Record<string, ParamValues>>({});
@@ -97,14 +97,19 @@ export function LabShell({ scenes, traces, title }: { scenes: SceneDef[]; traces
   const [source, setSource] = useState<Source>("trace");
   const traceNames = Object.keys(traces);
   const [traceName, setTraceName] = useState(traceNames[0]);
-  const [stretch, setStretch] = useState(8);
+  const [stretch, setStretch] = useState(() => Number(query.get("stretch") ?? 8) || 8);
   const [manual, setManual] = useState(0);
   const [speed, setSpeed] = useState(() => Number(query.get("speed") ?? 1) || 1);
   const [paused, setPaused] = useState(false);
   const { tier } = useTier();
   const replay = useRef<{ off: () => void } | null>(null);
 
-  useEffect(() => localStorage.setItem("ardoise-lab:scene", scene.id), [scene.id]);
+  useEffect(() => localStorage.setItem("cleanpeak-lab:scene", scene.id), [scene.id]);
+  // `?tier=full|balanced|low|reduced` : niveau imposé (mesures automatisées).
+  useEffect(() => {
+    const t = query.get("tier") as Tier | null;
+    if (t && ["full", "balanced", "low", "reduced"].includes(t)) governor.force(t);
+  }, [query]);
   useEffect(() => {
     setParams({});
     feed.reset();
@@ -138,9 +143,22 @@ export function LabShell({ scenes, traces, title }: { scenes: SceneDef[]; traces
     replay.current = { off };
   };
   useEffect(() => stop, []);
-  // `?autoplay=1` : lance la trace au chargement (captures automatisées).
+  // `?autoplay=1` : lance la trace au chargement ; `?autoplay=<ms>` : après <ms> d'horloge
+  // (temps virtuel en enregistrement), pour filmer aussi l'état de repos qui précède.
   useEffect(() => {
-    if (query.get("autoplay") === "1") run();
+    const ap = Number(query.get("autoplay") ?? 0);
+    if (ap === 1) run();
+    else if (ap > 1) {
+      let t = 0;
+      const off = ticker.add((dt) => {
+        t += dt;
+        if (t >= ap) {
+          off();
+          run();
+        }
+      });
+      return off;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

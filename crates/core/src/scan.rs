@@ -90,7 +90,7 @@ pub const MAX_ENTRIES_PER_RULE: u64 = 300_000;
 pub struct ScanContext<'a> {
     pub roots: &'a Roots,
     pub excluded: &'a [PathBuf],
-    /// Dossiers d'Ardoise (quarantaine, données) : jamais analysés.
+    /// Dossiers de CleanPeak (quarantaine, données) : jamais analysés.
     pub protected: &'a [PathBuf],
     pub now: i64,
     pub cancel: &'a AtomicBool,

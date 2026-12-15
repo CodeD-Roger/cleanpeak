@@ -37,8 +37,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: cargo fmt --all --check
-      - run: cargo clippy -p ardoise-core -p ardoise-platform --tests -- -D warnings
-      - run: cargo test -p ardoise-core -p ardoise-platform
+      - run: cargo clippy -p cleanpeak-core -p cleanpeak-platform --tests -- -D warnings
+      - run: cargo test -p cleanpeak-core -p cleanpeak-platform
 
   windows:
     name: Tests et installateur Windows x64
@@ -57,7 +57,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm ci
       - name: Tests du moteur et des adaptateurs sur Windows (verrous, jonctions, registre)
-        run: cargo test --no-fail-fast -p ardoise-core -p ardoise-platform
+        run: cargo test --no-fail-fast -p cleanpeak-core -p cleanpeak-platform
       - name: Clippy sur l'application complète
         run: cargo clippy --workspace -- -D warnings
       - name: Construction de l'installateur NSIS
@@ -68,7 +68,7 @@ jobs:
           $version = (Get-Content package.json | ConvertFrom-Json).version
           New-Item -ItemType Directory -Force dist-release | Out-Null
           $src = Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1
-          $name = "Ardoise_${version}_x64-setup.exe"
+          $name = "CleanPeak_${version}_x64-setup.exe"
           Copy-Item $src.FullName "dist-release/$name"
           $hash = (Get-FileHash "dist-release/$name" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name" | Out-File -Encoding ascii dist-release/SHA256SUMS.txt
@@ -81,8 +81,8 @@ jobs:
           $p = Start-Process $setup.FullName -ArgumentList "/S" -PassThru -Wait
           "Code de sortie de l'installateur : $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "installation échouée" }
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Ardoise", "$env:LOCALAPPDATA\Programs\Ardoise" -Filter ardoise.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw "ardoise.exe introuvable après installation" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\CleanPeak", "$env:LOCALAPPDATA\Programs\CleanPeak" -Filter cleanpeak.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "cleanpeak.exe introuvable après installation" }
           "Installé : $($exe.FullName)"
           $app = Start-Process $exe.FullName -PassThru
           Start-Sleep -Seconds 12
@@ -91,7 +91,7 @@ jobs:
           Stop-Process -Id $app.Id -Force
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ardoise-windows-x64
+          name: cleanpeak-windows-x64
           path: dist-release/
           if-no-files-found: error
           retention-days: 30
@@ -113,9 +113,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm ci
       - name: Tests unitaires Rust (moteur core)
-        run: cargo test -p ardoise-core
-      - name: Vérification types ardoise-core (cible macOS arm64)
-        run: cargo check -p ardoise-core --target aarch64-apple-darwin
+        run: cargo test -p cleanpeak-core
+      - name: Vérification types cleanpeak-core (cible macOS arm64)
+        run: cargo check -p cleanpeak-core --target aarch64-apple-darwin
       - name: Génération icône .icns depuis les PNG
         run: |
           mkdir -p src-tauri/icons.iconset
@@ -141,7 +141,7 @@ jobs:
           du -sh "$APP"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ardoise-macos-arm64
+          name: cleanpeak-macos-arm64
           path: |
             target/aarch64-apple-darwin/release/bundle/macos/*.app
             target/release/bundle/macos/*.app
@@ -159,16 +159,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: ardoise-windows-x64
+          name: cleanpeak-windows-x64
           path: dist-release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: ardoise-macos-arm64
+          name: cleanpeak-macos-arm64
           path: dist-release-macos
       - name: Créer la prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist-release/* dist-release-macos/* \
-            --prerelease --title "Ardoise $GITHUB_REF_NAME" \
+            --prerelease --title "CleanPeak $GITHUB_REF_NAME" \
             --notes-file docs/release-notes.md

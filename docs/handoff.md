@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| Nom de travail | **Ardoise** (aucune vérification juridique du nom) |
+| Nom de travail | **CleanPeak** (aucune vérification juridique du nom) |
 | Dépôt | `CodeD-Roger/projet-nettoyeur` — **privé** — https://github.com/CodeD-Roger/projet-nettoyeur |
 | Branche / commit | `main`, tag `v0.1.0-alpha.1` sur `01c7b23` |
-| Installateur | `Ardoise_0.1.0-alpha.1_x64-setup.exe` (2,3 Mo, NSIS, installation par utilisateur, sans droits admin) + `SHA256SUMS.txt` |
+| Installateur | `Ardoise_0.1.0-alpha.1_x64-setup.exe` (nom d’avant le renommage en CleanPeak) (2,3 Mo, NSIS, installation par utilisateur, sans droits admin) + `SHA256SUMS.txt` |
 | SHA-256 | `7001a56662866b41d78b85395eb2ddd9a3dab7365db108d10642021370d9c16d` |
 | Prerelease | https://github.com/CodeD-Roger/projet-nettoyeur/releases/tag/v0.1.0-alpha.1 (prerelease, dépôt privé) |
 | Signature | **aucune** : SmartScreen avertira à l'installation |
@@ -39,8 +39,8 @@ npm run tauri dev                  # application
 npx tauri build --bundles nsis     # installateur
 # Tests (Windows, Linux, macOS)
 npm run typecheck && npm test
-cargo test -p ardoise-core -p ardoise-platform
-cargo clippy -p ardoise-core -p ardoise-platform --tests -- -D warnings
+cargo test -p cleanpeak-core -p cleanpeak-platform
+cargo clippy -p cleanpeak-core -p cleanpeak-platform --tests -- -D warnings
 # Interface seule, mode démo (navigateur) : npm run dev  → http://127.0.0.1:5173
 ```
 
@@ -57,7 +57,7 @@ Linux/macOS : l'application compile (Tauri) mais le nettoyage, les inventaires e
 | Windows natif : `cargo test` | core 10 + 23 intégration (dont fichier verrouillé, jonction, racine détournée, 2ᵉ instance, manifeste falsifié, reprises), platform 20 → **53 réussis** |
 | Windows : clippy application complète | OK |
 | Windows : `tauri build --bundles nsis` | OK, 2,3 Mo |
-| Test de fumée | installation silencieuse code 0 dans `%LOCALAPPDATA%\Ardoise`, application vivante après 12 s, arrêtée |
+| Test de fumée | installation silencieuse code 0 dans `%LOCALAPPDATA%\CleanPeak`, application vivante après 12 s, arrêtée |
 | Prerelease | créée, 2 fichiers, empreinte ci-dessus |
 
 Historique honnête : deux runs rouges en cours de route et corrigés : formatage, test XDG sous
@@ -105,8 +105,8 @@ Jamais plus de 3 agents actifs (orchestrateur + agent plateforme + Codex au plus
   « moyen » non présélectionné pour les dumps et rapports).
 - **Quarantaine plutôt que corbeille** : contrôlable, testable, restaurable ; mais **ne libère pas
   d'espace** en alpha. La purge (avec confirmation) est la première tâche P1.
-- **Données** dans `%LOCALAPPDATA%\ArdoiseData`, distinct du dossier d'installation NSIS
-  (`%LOCALAPPDATA%\Ardoise`) pour qu'une désinstallation n'emporte jamais la quarantaine.
+- **Données** dans `%LOCALAPPDATA%\CleanPeakData`, distinct du dossier d'installation NSIS
+  (`%LOCALAPPDATA%\CleanPeak`) pour qu'une désinstallation n'emporte jamais la quarantaine.
 - **Pas de build Tauri local** : la machine de dev est un serveur Linux sans webkit2gtk (pas
   d'installation système). Les crates sont vérifiées pour `x86_64-pc-windows-msvc` en local ;
   l'application et l'installateur sont construits uniquement sur le runner Windows.

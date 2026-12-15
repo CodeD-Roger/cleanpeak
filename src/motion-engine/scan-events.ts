@@ -22,7 +22,7 @@ export function scanFraction(p: ScanProgressEvent, softScale = 4000): number {
 }
 
 export interface ScanTrace {
-  kind: "ardoise-scan-trace";
+  kind: "cleanpeak-scan-trace";
   note: string;
   files_generated: number;
   duration_ms: number;

@@ -117,7 +117,7 @@ describe("progression réelle", () => {
 describe("événements du moteur", () => {
   it("fraction monotone sur une trace réelle, terminée par onDone", () => {
     const t = trace as unknown as ScanTrace;
-    expect(t.kind).toBe("ardoise-scan-trace");
+    expect(t.kind).toBe("cleanpeak-scan-trace");
     let last = 0;
     let done = false;
     const r = new TraceReplayer(t, (p) => {
@@ -144,5 +144,21 @@ describe("qualité", () => {
     for (let i = 0; i < 100; i++) s.push(10);
     g.observe(s);
     expect(g.tier).toBe("balanced");
+  });
+});
+
+describe("horloge : observateurs passifs", () => {
+  it("un observateur ne garde pas l'horloge éveillée", () => {
+    const cbs: ((t: number) => void)[] = [];
+    const t = new Ticker((cb) => (cbs.push(cb), cbs.length), () => {}, null);
+    let seen = 0;
+    t.observe(() => seen++);
+    expect(t.running).toBe(false);
+    const off = t.add(() => {});
+    expect(t.running).toBe(true);
+    cbs.shift()!(16);
+    expect(seen).toBe(1);
+    off();
+    expect(t.running).toBe(false);
   });
 });

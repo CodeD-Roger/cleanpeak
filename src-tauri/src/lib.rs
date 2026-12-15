@@ -1,16 +1,16 @@
-//! Couche IPC d'Ardoise. Règles :
+//! Couche IPC de CleanPeak. Règles :
 //! - aucune commande n'accepte de chemin de fichier venant de l'interface ;
 //! - les dossiers sont choisis par une boîte de dialogue native ouverte côté Rust ;
 //! - le travail long tourne hors du thread de l'interface ;
 //! - les erreurs sont typées (`IpcError { code, message }`), jamais avalées.
 
-use ardoise_core::history::HistoryEntry;
-use ardoise_core::model::{CleanupOutcome, IpcError, RestoreOutcome, ScanReport, CONTRACT_VERSION};
-use ardoise_core::quarantine::QuarantineList;
-use ardoise_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
-use ardoise_core::{Engine, Settings};
-use ardoise_platform::system::Sampler;
-use ardoise_platform::{
+use cleanpeak_core::history::HistoryEntry;
+use cleanpeak_core::model::{CleanupOutcome, IpcError, RestoreOutcome, ScanReport, CONTRACT_VERSION};
+use cleanpeak_core::quarantine::QuarantineList;
+use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
+use cleanpeak_core::{Engine, Settings};
+use cleanpeak_platform::system::Sampler;
+use cleanpeak_platform::{
     Capabilities, InstalledApp, PlatformError, SecurityStatus, StartupEntry, SystemPanel,
     SystemSnapshot,
 };
@@ -37,7 +37,7 @@ fn platform_err(e: PlatformError) -> IpcError {
     }
 }
 
-/// Préférences persistées à côté des données d'Ardoise.
+/// Préférences persistées à côté des données de CleanPeak.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 struct Prefs {
     #[serde(default)]
@@ -87,7 +87,7 @@ impl Inner {
             .ok_or_else(|| err("io", "dossier de données inconnu"))?;
         let bytes = serde_json::to_vec_pretty(p).map_err(|e| err("io", e.to_string()))?;
         // Temporaire neuf (create_new) puis renommage atomique.
-        ardoise_core::quarantine::atomic_write(dir, "settings.json", &bytes)
+        cleanpeak_core::quarantine::atomic_write(dir, "settings.json", &bytes)
             .map_err(|e| err("io", e.to_string()))
     }
 }
@@ -142,7 +142,7 @@ fn app_info(state: State<AppState>, warning: State<PrefsWarning>) -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         contract: CONTRACT_VERSION,
-        capabilities: ardoise_platform::capabilities(),
+        capabilities: cleanpeak_platform::capabilities(),
         engine_error: state.0.engine.as_ref().err().cloned(),
         prefs_warning: warning.0.clone(),
         locale: p.locale,
@@ -297,8 +297,8 @@ struct SettingsView {
 #[derive(Serialize)]
 struct RuleInfo {
     id: &'static str,
-    risk: ardoise_core::model::Risk,
-    category: ardoise_core::model::Category,
+    risk: cleanpeak_core::model::Risk,
+    category: cleanpeak_core::model::Category,
     min_age_days: u32,
     root_display: String,
 }
@@ -311,14 +311,14 @@ fn settings_get(state: State<AppState>) -> Res<SettingsView> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
-    let rules = ardoise_core::rules::builtin_rules()
+    let rules = cleanpeak_core::rules::builtin_rules()
         .into_iter()
         .map(|r| RuleInfo {
             id: r.id,
             risk: r.risk,
             category: r.category,
             min_age_days: r.min_age_days,
-            root_display: ardoise_core::scan::Roots::display(r.root),
+            root_display: cleanpeak_core::scan::Roots::display(r.root),
         })
         .collect();
     Ok(SettingsView {
@@ -343,7 +343,7 @@ async fn exclusion_add(app: AppHandle, state: State<'_, AppState>) -> Res<bool> 
         let path = picked
             .into_path()
             .map_err(|e| err("invalid", e.to_string()))?;
-        let canon = ardoise_core::safefs::canonical_root(&path)
+        let canon = cleanpeak_core::safefs::canonical_root(&path)
             .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
         let mut p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
         if !p.engine.excluded_paths.contains(&canon) {
@@ -371,7 +371,7 @@ fn exclusion_remove(state: State<AppState>, index: usize) -> Res<()> {
 
 #[tauri::command]
 fn rule_set_enabled(state: State<AppState>, rule_id: String, enabled: bool) -> Res<()> {
-    if !ardoise_core::rules::builtin_rules()
+    if !cleanpeak_core::rules::builtin_rules()
         .iter()
         .any(|r| r.id == rule_id)
     {
@@ -411,7 +411,7 @@ async fn storage_scan(
         let s = s.clone();
         move || {
             let root = match target {
-                StorageTarget::Home => ardoise_platform::roots::home_dir()
+                StorageTarget::Home => cleanpeak_platform::roots::home_dir()
                     .ok_or_else(|| err("unsupported", "dossier personnel introuvable"))?,
                 StorageTarget::Pick => match app.dialog().file().blocking_pick_folder() {
                     Some(p) => p.into_path().map_err(|e| err("invalid", e.to_string()))?,
@@ -420,7 +420,7 @@ async fn storage_scan(
             };
             let mut last = std::time::Instant::now();
             let tree =
-                ardoise_core::storage::analyze(&root, &s.storage_cancel, &mut |files, bytes| {
+                cleanpeak_core::storage::analyze(&root, &s.storage_cancel, &mut |files, bytes| {
                     if last.elapsed().as_millis() >= 150 {
                         last = std::time::Instant::now();
                         let _ = app.emit("storage-progress", (files, bytes));
@@ -497,48 +497,48 @@ fn storage_reveal(state: State<AppState>, kind: RevealKind, id: u32) -> Res<()> 
         }
         .ok_or_else(|| err("invalid", "élément inconnu"))?
     };
-    ardoise_platform::panels::reveal(&path).map_err(platform_err)
+    cleanpeak_platform::panels::reveal(&path).map_err(platform_err)
 }
 
 // ---------------------------------------------------------------- inventaires
 
 #[tauri::command]
 async fn apps_list() -> Res<Vec<InstalledApp>> {
-    blocking(|| ardoise_platform::apps::list().map_err(platform_err)).await
+    blocking(|| cleanpeak_platform::apps::list().map_err(platform_err)).await
 }
 
 #[tauri::command]
 async fn startup_list() -> Res<Vec<StartupEntry>> {
-    blocking(|| ardoise_platform::startup::list().map_err(platform_err)).await
+    blocking(|| cleanpeak_platform::startup::list().map_err(platform_err)).await
 }
 
 #[tauri::command]
 async fn security_status() -> Res<SecurityStatus> {
-    blocking(|| ardoise_platform::security::status().map_err(platform_err)).await
+    blocking(|| cleanpeak_platform::security::status().map_err(platform_err)).await
 }
 
 #[tauri::command]
 fn open_panel(panel: SystemPanel) -> Res<()> {
-    ardoise_platform::panels::open(panel).map_err(platform_err)
+    cleanpeak_platform::panels::open(panel).map_err(platform_err)
 }
 
 #[tauri::command]
 fn quarantine_reveal(state: State<AppState>) -> Res<()> {
     let e = state.0.engine()?;
-    ardoise_platform::panels::reveal(e.quarantine().base()).map_err(platform_err)
+    cleanpeak_platform::panels::reveal(e.quarantine().base()).map_err(platform_err)
 }
 
 // ---------------------------------------------------------------- démarrage
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let data_dir = ardoise_platform::roots::data_dir();
+    let data_dir = cleanpeak_platform::roots::data_dir();
     let (prefs, prefs_warning) = load_prefs(&data_dir);
     let engine = match &data_dir {
         Some(d) => Engine::new(
-            ardoise_platform::roots::cleanup_roots(),
+            cleanpeak_platform::roots::cleanup_roots(),
             d,
-            ardoise_platform::capabilities().cleanup,
+            cleanpeak_platform::capabilities().cleanup,
         )
         .map_err(|e| format!("moteur indisponible : {e}")),
         None => Err("dossier de données introuvable".to_string()),
@@ -587,10 +587,10 @@ pub fn run() {
         .setup(|app| {
             // Garde-fou : la fenêtre ne charge que le contenu local embarqué.
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.set_title("Ardoise");
+                let _ = w.set_title("CleanPeak");
             }
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("échec du démarrage d'Ardoise");
+        .expect("échec du démarrage de CleanPeak");
 }

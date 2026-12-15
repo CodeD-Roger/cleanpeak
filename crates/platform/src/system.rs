@@ -4,7 +4,7 @@
 //! Règle : une valeur qu'on n'a pas pu mesurer est `None`, jamais un zéro inventé.
 
 use crate::types::{BatteryInfo, DiskInfo, SystemSnapshot};
-use ardoise_core::model::now_secs;
+use cleanpeak_core::model::now_secs;
 use std::path::Path;
 use std::time::Instant;
 use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, System, MINIMUM_CPU_UPDATE_INTERVAL};

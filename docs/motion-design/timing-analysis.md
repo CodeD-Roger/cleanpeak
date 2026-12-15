@@ -141,7 +141,7 @@ Classe Swift héritant de `_SwiftObject`. Garantit une durée minimale de progre
 
 ---
 
-## 5. Recommandations pour Ardoise
+## 5. Recommandations pour CleanPeak
 
 Ces valeurs sont à utiliser dans le `motion-engine` Rust/TypeScript, pilotées par les événements réels du scan.
 

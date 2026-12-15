@@ -1,11 +1,11 @@
 # Sécurité
 
-Ardoise manipule des fichiers personnels : la sûreté est une fonctionnalité.
+CleanPeak manipule des fichiers personnels : la sûreté est une fonctionnalité.
 
 ## Invariants
 
 - **Aucune suppression** en alpha. Le nettoyage déplace les fichiers en quarantaine
-  (`%LOCALAPPDATA%\ArdoiseData\quarantine`), sur le même volume, par renommage atomique. Pas de
+  (`%LOCALAPPDATA%\CleanPeakData\quarantine`), sur le même volume, par renommage atomique. Pas de
   repli vers une copie ou une suppression si le renommage échoue.
 - L'interface ne transmet que des **identifiants opaques** liés à une session d'analyse
   **expirable (30 min) et à usage unique**. Le moteur dérive racines et règles.

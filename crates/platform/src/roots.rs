@@ -1,6 +1,6 @@
 //! Résolution des dossiers connus. Sous Windows, `SHGetKnownFolderPath` d'abord (insensible
 //! aux variables d'environnement modifiées), variables d'environnement en secours.
-use ardoise_core::scan::Roots;
+use cleanpeak_core::scan::Roots;
 use std::path::PathBuf;
 
 /// Racines des règles de nettoyage (`%LOCALAPPDATA%`, `%TEMP%`). Hors Windows : vide (le
@@ -19,17 +19,17 @@ pub fn cleanup_roots() -> Roots {
     }
 }
 
-/// Dossier de données d'Ardoise (`%LOCALAPPDATA%\ArdoiseData`). Volontairement distinct du dossier
-/// d'installation NSIS par utilisateur (`%LOCALAPPDATA%\Ardoise`) : une désinstallation ne
+/// Dossier de données de CleanPeak (`%LOCALAPPDATA%\CleanPeakData`). Volontairement distinct du dossier
+/// d'installation NSIS par utilisateur (`%LOCALAPPDATA%\CleanPeak`) : une désinstallation ne
 /// doit jamais emporter la quarantaine.
 pub fn data_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        local_app_data().map(|p| p.join("ArdoiseData"))
+        local_app_data().map(|p| p.join("CleanPeakData"))
     }
     #[cfg(target_os = "macos")]
     {
-        home_dir().map(|h| h.join("Library/Application Support/Ardoise"))
+        home_dir().map(|h| h.join("Library/Application Support/CleanPeak"))
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
@@ -61,8 +61,8 @@ fn env_dir(var: &str) -> Option<PathBuf> {
 fn xdg_data_dir(xdg: Option<std::ffi::OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
     // La spécification XDG impose d'ignorer une valeur relative.
     match xdg.map(PathBuf::from).filter(|p| p.is_absolute()) {
-        Some(base) => Some(base.join("ardoise")),
-        None => home.map(|h| h.join(".local/share/ardoise")),
+        Some(base) => Some(base.join("cleanpeak")),
+        None => home.map(|h| h.join(".local/share/cleanpeak")),
     }
 }
 
@@ -108,7 +108,7 @@ mod tests {
     fn xdg_absolu_prioritaire() {
         assert_eq!(
             xdg_data_dir(Some("/x/data".into()), Some("/home/u".into())),
-            Some(PathBuf::from("/x/data/ardoise"))
+            Some(PathBuf::from("/x/data/cleanpeak"))
         );
     }
 
@@ -116,7 +116,7 @@ mod tests {
     fn xdg_relatif_ignore() {
         assert_eq!(
             xdg_data_dir(Some("rel".into()), Some("/home/u".into())),
-            Some(PathBuf::from("/home/u/.local/share/ardoise"))
+            Some(PathBuf::from("/home/u/.local/share/cleanpeak"))
         );
         assert_eq!(xdg_data_dir(None, None), None);
     }

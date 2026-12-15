@@ -450,7 +450,7 @@ mod imp {
     fn map_err(code: u32) -> SkipReason {
         // Diagnostic des builds de test : le code Win32 exact.
         #[cfg(debug_assertions)]
-        eprintln!("ardoise safefs: erreur Win32 {code}");
+        eprintln!("cleanpeak safefs: erreur Win32 {code}");
         match code {
             ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION => SkipReason::Locked,
             ERROR_ACCESS_DENIED => SkipReason::AccessDenied,

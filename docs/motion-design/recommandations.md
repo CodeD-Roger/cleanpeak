@@ -28,7 +28,7 @@ Sources : [Motion](https://motion.dev/docs/react-reduce-bundle-size) · [Licence
 - WebGL2 facultatif pour la lumière, les textures et les champs de particules originaux.
 - View Transitions en amélioration progressive, avec fondu classique de secours. [Chromium 111+](https://developer.chrome.com/docs/web-platform/view-transitions) · [Safari 18+](https://webkit.org/blog/16458/announcing-interop-2025/)
 
-Rive mérite une expérimentation ultérieure. La CSP actuelle d'Ardoise limite les scripts à `self`. Le WASM nécessiterait une revue spécifique et un hébergement intégralement local, puisque le runtime peut charger son WASM depuis un CDN. [Rive hors ligne](https://rive.app/docs/runtimes/web/preloading-wasm) · [MDN CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src)
+Rive mérite une expérimentation ultérieure. La CSP actuelle de CleanPeak limite les scripts à `self`. Le WASM nécessiterait une revue spécifique et un hébergement intégralement local, puisque le runtime peut charger son WASM depuis un CDN. [Rive hors ligne](https://rive.app/docs/runtimes/web/preloading-wasm) · [MDN CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/script-src)
 
 ## C.2 — Moteur connecté au travail réel
 
@@ -73,7 +73,7 @@ speed += (measuredSpeed - speed) * alpha
 
 ### Grammaire temporelle proposée
 
-Ces valeurs sont originales et destinées aux essais d'Ardoise.
+Ces valeurs sont originales et destinées aux essais de CleanPeak.
 
 | Interaction | Durée cible | Mouvement |
 |---|---:|---|
@@ -99,7 +99,7 @@ Une coupe géologique abstraite composée de fines couches d'ardoise, graphite, 
 - **Quarantaine** — les fragments sélectionnés coulissent vers un compartiment latéral sécurisé.
 - **Fin** — les couches se réalignent et la lumière devient fixe.
 
-Canvas 2D, bruit procédural discret, ombres précalculées. Identité particulièrement cohérente avec le nom Ardoise.
+Canvas 2D, bruit procédural discret, ombres précalculées. Identité particulièrement cohérente avec le nom CleanPeak.
 
 ### 2. Métier à tisser numérique
 

@@ -1,4 +1,4 @@
-//! Moteur d'Ardoise : analyse en lecture seule et nettoyage réversible par quarantaine.
+//! Moteur de CleanPeak : analyse en lecture seule et nettoyage réversible par quarantaine.
 //! Aucune dépendance à une interface graphique ; tout est testable en ligne de commande.
 
 pub mod engine;

@@ -1,8 +1,8 @@
 //! Tests du moteur, exclusivement dans des dossiers temporaires.
 
-use ardoise_core::model::{RuleStatus, SkipReason};
-use ardoise_core::scan::Roots;
-use ardoise_core::{Engine, EngineError, Settings};
+use cleanpeak_core::model::{RuleStatus, SkipReason};
+use cleanpeak_core::scan::Roots;
+use cleanpeak_core::{Engine, EngineError, Settings};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
@@ -19,7 +19,7 @@ fn env() -> Env {
     let lad = dir.path().join("LocalAppData");
     let temp = lad.join("Temp");
     std::fs::create_dir_all(&temp).unwrap();
-    let data = lad.join("Ardoise");
+    let data = lad.join("CleanPeak");
     Env {
         lad,
         temp,
@@ -48,11 +48,11 @@ fn engine(e: &Env) -> Engine {
     Engine::new(roots, &e.data, true).unwrap()
 }
 
-fn scan(eng: &Engine, s: &Settings) -> ardoise_core::model::ScanReport {
+fn scan(eng: &Engine, s: &Settings) -> cleanpeak_core::model::ScanReport {
     eng.scan(s, &AtomicBool::new(false), &mut |_| {}).unwrap()
 }
 
-fn ids(r: &ardoise_core::model::ScanReport) -> Vec<String> {
+fn ids(r: &cleanpeak_core::model::ScanReport) -> Vec<String> {
     r.candidates.iter().map(|c| c.id.clone()).collect()
 }
 
@@ -277,12 +277,12 @@ fn temp_outside_local_app_data_is_unsupported() {
 #[test]
 fn data_dir_is_never_scanned() {
     let e = env();
-    // Données d'Ardoise placées (à tort) sous %TEMP%.
+    // Données de CleanPeak placées (à tort) sous %TEMP%.
     let roots = Roots {
         local_app_data: Some(e.lad.clone()),
         temp: Some(e.temp.clone()),
     };
-    let data = e.temp.join("ArdoiseData");
+    let data = e.temp.join("CleanPeakData");
     let eng = Engine::new(roots, &data, true).unwrap();
     old_file(&data.join("quarantine/x.tmp"), 10, 30);
     old_file(&e.temp.join("ok.tmp"), 10, 30);
@@ -462,7 +462,7 @@ fn junction_is_not_traversed_on_windows() {
 
 #[test]
 fn crash_during_cleanup_is_recovered() {
-    use ardoise_core::quarantine::{new_manifest, Item, ItemStatus, Quarantine};
+    use cleanpeak_core::quarantine::{new_manifest, Item, ItemStatus, Quarantine};
     let e = env();
     let f = e.temp.join("a.tmp");
     old_file(&f, 10, 30);
@@ -471,7 +471,7 @@ fn crash_during_cleanup_is_recovered() {
     let q = Quarantine::open(&e.data.join("quarantine")).unwrap();
     let root = std::fs::canonicalize(&e.temp).unwrap();
     let mk = |n: u32, p: &Path| {
-        let facts = ardoise_core::safefs::probe(p).unwrap();
+        let facts = cleanpeak_core::safefs::probe(p).unwrap();
         Item {
             n,
             rule_id: "user_temp".into(),
@@ -508,7 +508,7 @@ fn storage_analysis_aggregates_without_following_links() {
     #[cfg(unix)]
     std::os::unix::fs::symlink(e._dir.path(), e.temp.join("loop")).unwrap();
     let t =
-        ardoise_core::storage::analyze(&e.temp, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+        cleanpeak_core::storage::analyze(&e.temp, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
     assert_eq!(t.summary.total_bytes, 5110);
     assert_eq!(t.summary.files, 3);
     let kids = t.children(0).unwrap();

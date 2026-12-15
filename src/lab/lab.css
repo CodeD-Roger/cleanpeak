@@ -33,3 +33,4 @@ body { background: var(--bg); color: var(--text); font: 14px/1.45 var(--font-san
 .lab-hud .ok { color: var(--accent-strong); } .lab-hud .mid { color: var(--warn); } .lab-hud .bad { color: var(--danger); }
 @media (max-width: 1100px) { .lab-stages.n2 { grid-template-columns: 1fr; } .lab { grid-template-columns: 180px 1fr; } }
 .lab-error { position: absolute; inset: 0; margin: 0; padding: 16px; overflow: auto; color: var(--danger); font: 12px var(--font-mono); white-space: pre-wrap; }
+.lab-recording .lab-hud { display: none; }

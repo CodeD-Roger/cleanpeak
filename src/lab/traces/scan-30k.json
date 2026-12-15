@@ -147,7 +147,7 @@
     }
   ],
   "files_generated": 30000,
-  "kind": "ardoise-scan-trace",
+  "kind": "cleanpeak-scan-trace",
   "note": "Trace réelle du moteur sur une arborescence générée (dossier temporaire).",
   "report": {
     "bytes": 16361920,

@@ -3,10 +3,10 @@
 //! Sert à l'Animation Lab : les animations y sont pilotées par ces événements, rejoués avec
 //! leurs horodatages d'origine (ou ralentis, ce que le Lab affiche).
 //!
-//! `cargo run -p ardoise-core --example trace_scan -- <sortie.json> [nombre_de_fichiers]`
+//! `cargo run -p cleanpeak-core --example trace_scan -- <sortie.json> [nombre_de_fichiers]`
 
-use ardoise_core::scan::Roots;
-use ardoise_core::{Engine, Settings};
+use cleanpeak_core::scan::Roots;
+use cleanpeak_core::{Engine, Settings};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant, SystemTime};
@@ -59,7 +59,7 @@ fn main() {
             local_app_data: Some(lad.clone()),
             temp: Some(temp),
         },
-        &lad.join("ArdoiseData"),
+        &lad.join("CleanPeakData"),
         false,
     )
     .unwrap();
@@ -73,7 +73,7 @@ fn main() {
         .expect("analyse");
     let total_ms = start.elapsed().as_secs_f64() * 1000.0;
     let json = serde_json::json!({
-        "kind": "ardoise-scan-trace",
+        "kind": "cleanpeak-scan-trace",
         "note": "Trace réelle du moteur sur une arborescence générée (dossier temporaire).",
         "files_generated": k,
         "duration_ms": total_ms,

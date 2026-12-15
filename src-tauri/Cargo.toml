@@ -1,12 +1,12 @@
 [package]
-name = "ardoise"
+name = "cleanpeak"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Ardoise — nettoyage, diagnostic et entretien d'ordinateur, open source."
+description = "CleanPeak — nettoyage, diagnostic et entretien d'ordinateur, open source."
 
 [lib]
-name = "ardoise_lib"
+name = "cleanpeak_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -17,5 +17,5 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde.workspace = true
 serde_json.workspace = true
-ardoise-core.workspace = true
-ardoise-platform.workspace = true
+cleanpeak-core.workspace = true
+cleanpeak-platform.workspace = true

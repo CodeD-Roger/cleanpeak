@@ -1,7 +1,11 @@
-# Ardoise (nom de travail) — dépôt `projet-nettoyeur` (nom provisoire)
+# CleanPeak — dépôt `projet-nettoyeur` (nom du dossier local inchangé)
 
-> CodeD-Roger choisira le nom définitif (produit, dossier, dépôt GitHub). « Ardoise » n'a fait
-> l'objet d'aucune vérification juridique.
+> **Nom choisi par CodeD-Roger le 2026-12-15 : « CleanPeak »** (ex-« Ardoise »). Renommé partout
+> dans le code (crates `cleanpeak-core` / `cleanpeak-platform`, `cleanpeak_lib`, identifiant
+> `org.cleanpeak.desktop`, données `%LOCALAPPDATA%\CleanPeakData`, fichier verrou `cleanpeak.lock`).
+> Le dépôt GitHub est renommé par CodeD-Roger lui-même. Restent volontairement « ardoise » : le
+> matériau (scènes du Lab), `~/.local/share/ardoise-mesure` (venv) et `~/git/ardoise-motion-references`
+> (autre dépôt). Aucune vérification juridique du nom n'a été faite.
 
 ## Le projet
 
@@ -72,16 +76,16 @@ Toutes les mesures pixel extraites des NIBs + CAR + ObjC :
   build Tauri ad-hoc non signé, smoke test présence `.app`, release joint Windows + macOS
 - `tauri.conf.json` : targets += `"app"`, section `macOS` (minVersion 12.5, category utilities), icns
 - `cmm.css` : commentaire compat WebKit (linear(), color-mix() → WebKit 15.4+, macOS 12.5+)
-- `docs/motion-design/visual-comparison-checklist.md` : checklist pixel-perfect Ardoise vs CMM X
+- `docs/motion-design/visual-comparison-checklist.md` : checklist pixel-perfect CleanPeak vs CMM X
 
 **Phase 5 — Comparaison visuelle** : CodeD-Roger effectue la comparaison sur Mac avec la
 checklist `docs/motion-design/visual-comparison-checklist.md`. Télécharger l'artifact
-`ardoise-macos-arm64` depuis le dernier run CI réussi.
+`cleanpeak-macos-arm64` depuis le dernier run CI réussi.
 
 ### État phase 2 (2026-12-15, ~14:20 UTC)
 
 - Fait : `src/motion-engine/` (11 tests), Animation Lab `lab.html` (dev seulement), trace réelle
-  `src/lab/traces/scan-30k.json` (`cargo run -p ardoise-core --example trace_scan`), WebView2
+  `src/lab/traces/scan-30k.json` (`cargo run -p cleanpeak-core --example trace_scan`), WebView2
   `offlineInstaller` dans `tauri.conf.json`, recherche Codex (mission 4) dans `docs/motion-design/`.
 - Dépôt privé `~/git/ardoise-motion-references` (GitHub privé) : mesures vidéo, scènes de
   référence (changement de module, analyse en tuiles + résultats), boucle capture↔vidéo
@@ -108,12 +112,39 @@ checklist `docs/motion-design/visual-comparison-checklist.md`. Télécharger l'a
   Niveaux de qualité respectés (grain/halo/front simplifiés selon tier), `prefers-reduced-motion` via
   `caps.motion`. 8 nouveaux tests (fonctions pures testables sans DOM). Commit `52f1883`.
 
+## Phase 3 — Pipeline piloté par références visuelles (lancée le 2026-12-15 au soir)
+
+Demande de CodeD-Roger : ne plus considérer une animation finie parce qu'elle marche ; niveau
+artistique « logiciel commercial premium » ; **une seule animation à la fois** ; Claude (Opus) =
+ingénieur motion design, **Codex = auditeur visuel et technique**. Bibliothèque de références :
+`Ardoise_15_references_video.zip` (racine, non suivi) extrait dans
+`~/atelier/projet-nettoyeur/references-video-2026-12-15/` (15 liens, 17 scénarios ; vidéos locales
+déjà présentes : `~/atelier/projet-nettoyeur/videos/`).
+
+Pipeline (`tools/motion/`, lancer avec `~/.local/share/ardoise-mesure/venv/bin/python -I`) :
+1. `analyse.py <video> <sortie> --debut --fin [--roi]` : PTS réels, coupes, segments de mouvement,
+   courbe de progression + ajustement (Bézier nommées/libre, ressort), lumière (L, hautes
+   lumières, saturation), flux optique, storyboard, rapport. Validé sur le changement de module.
+2. `enregistre.py <url_lab> <sortie.mp4> --duree ms [--fps 60] [--perf s]` : Lab en `record=1`
+   (horloge pilotée `ticker.manual()`, WAAPI avancées à la main) → vidéo à cadence exacte.
+   Échoue si la page écrit une erreur. URL utiles : `scene=`, `autoplay=<ms>`, `stretch=`, `tier=`, `p.<param>=`.
+3. `critique.py <video> <analyse> <sortie> --spec <md> --reference <storyboard>` : Codex
+   (`gpt-6.3-astra`, lecture seule, images jointes, schéma JSON) → `critique.md` (notes /10, défauts, priorité).
+4. Corriger, ré-enregistrer, ré-auditer. Journal des itérations dans la spec de l'animation.
+Sorties : `~/atelier/projet-nettoyeur/motion/<date>-<nom>/` (jamais commitées).
+Piège : WebGL sur ce VPS = SwiftShader (CPU) : ~1 image/s à l'enregistrement, mesures de vitesse sans valeur.
+
+**Animation n° 1 en cours : « L'ardoise qu'on essuie »** (Smart Scan), scène `cleanpeak-slate-scan`,
+spec + journal : `docs/motion-design/analyse-ardoise-essuyee.md` ; choix WebGL2 brut vs Three.js :
+`docs/motion-design/rendu-3d.md`. v1 → v2 faites ; v2 envoyée à Codex.
+Note : le concept « ardoise » date d'avant le renommage en CleanPeak — à confirmer par CodeD-Roger.
+
 ## Décisions techniques
 
 - **Tauri 2 + Rust + React/TypeScript/Vite**. Workspace Cargo : `crates/core` (moteur pur,
   testable sans interface), `crates/platform` (adaptateurs OS), `src-tauri` (IPC). Front dans `src/`.
 - **Nettoyage = déplacement en quarantaine**, jamais de suppression en alpha. Quarantaine dans
-  `%LOCALAPPDATA%\ArdoiseData\quarantine` (**pas** `%LOCALAPPDATA%\Ardoise` : c'est le dossier
+  `%LOCALAPPDATA%\CleanPeakData\quarantine` (**pas** `%LOCALAPPDATA%\CleanPeak` : c'est le dossier
   d'installation NSIS par utilisateur, une désinstallation l'emporterait), même volume que les cibles : un renommage atomique, donc
   **aucun octet libéré** tant qu'il n'y a pas de purge (P1). L'interface le dit clairement.
 - Sûreté Windows : le fichier est ouvert sans suivre les reparse points, en accès exclusif
@@ -123,7 +154,7 @@ checklist `docs/motion-design/visual-comparison-checklist.md`. Télécharger l'a
   expirable et à usage unique ; le backend dérive racines et règles.
 - Nettoyage **désactivé hors Windows** (le code Unix ne sert qu'aux tests du moteur).
 - Machine : pas de dépendances système Linux pour Tauri (pas de webkit installé) → on ne compile
-  pas l'app Tauri en local. Local : `cargo test -p ardoise-core`, `cargo check --target
+  pas l'app Tauri en local. Local : `cargo test -p cleanpeak-core`, `cargo check --target
   x86_64-pc-windows-msvc` sur les crates, tests front. Build complet = CI Windows.
 - Rust installé dans le home via rustup (`~/.cargo/bin`, ajouter au PATH).
 
@@ -136,7 +167,7 @@ P2 : macOS/Linux natifs, tray, signature, animations avancées.
 ## État (fin de session 2026-12-15)
 
 - Livré : moteur + plateforme + IPC + interface + CI. Installateur NSIS construit et test de
-  fumée réussi en CI (install silencieuse dans `%LOCALAPPDATA%\Ardoise`, app vivante après 12 s).
+  fumée réussi en CI (install silencieuse dans `%LOCALAPPDATA%\CleanPeak`, app vivante après 12 s).
 - Revue Codex (2 passes) : critiques et élevés corrigés ; reliquats listés dans
   `docs/handoff.md` §5/§7 (création des dossiers parents par handle, journal incrémental,
   signature des manifestes, parcours par handles).
@@ -146,7 +177,7 @@ P2 : macOS/Linux natifs, tray, signature, animations avancées.
 ## Pièges rencontrés
 
 - Tauri NSIS `installMode: currentUser` installe dans `%LOCALAPPDATA%\<productName>` : ne jamais y
-  mettre de données (d'où `ArdoiseData`).
+  mettre de données (d'où `CleanPeakData`).
 - ext4 réutilise immédiatement un inode : identité + taille + mtime à la seconde ne suffisent pas,
   comparer les horodatages précis (et la date de création sous Windows).
 - `cargo test` s'arrête au premier binaire en échec : `--no-fail-fast` en CI.
@@ -154,6 +185,6 @@ P2 : macOS/Linux natifs, tray, signature, animations avancées.
 
 ## Commandes utiles
 
-- Tests : `npm test`, `npm run typecheck`, `cargo test -p ardoise-core -p ardoise-platform`.
-- Vérif Windows locale : `cargo clippy -p ardoise-core -p ardoise-platform --tests --target x86_64-pc-windows-msvc -- -D warnings`.
+- Tests : `npm test`, `npm run typecheck`, `cargo test -p cleanpeak-core -p cleanpeak-platform`.
+- Vérif Windows locale : `cargo clippy -p cleanpeak-core -p cleanpeak-platform --tests --target x86_64-pc-windows-msvc -- -D warnings`.
 - CI : `gh run list`, `gh run view <id> --log-failed`.

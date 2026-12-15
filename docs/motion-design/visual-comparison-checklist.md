@@ -1,4 +1,4 @@
-# Checklist de comparaison visuelle — Ardoise vs CleanMyMac X 4.15.15
+# Checklist de comparaison visuelle — CleanPeak vs CleanMyMac X 4.15.15
 
 > À effectuer sur un Mac avec les deux apps lancées côte à côte.
 > Résolutions testées : 2560×1600 Retina (MacBook Pro 14") et 1920×1200.
@@ -6,8 +6,8 @@
 
 ## Setup
 
-- [ ] Télécharger `ardoise-macos-arm64` depuis la CI (onglet Actions → dernier run → Artifacts)
-- [ ] Ouvrir le `.app` téléchargé (`xattr -d com.apple.quarantine Ardoise.app` si bloqué par Gatekeeper)
+- [ ] Télécharger `cleanpeak-macos-arm64` depuis la CI (onglet Actions → dernier run → Artifacts)
+- [ ] Ouvrir le `.app` téléchargé (`xattr -d com.apple.quarantine CleanPeak.app` si bloqué par Gatekeeper)
 - [ ] Installer CleanMyMac X 4.15.15 (`~/atelier/projet-nettoyeur/decompilation-*/CleanMyMacX.dmg`)
 - [ ] Lancer les deux apps côte à côte, même taille de fenêtre
 
@@ -15,7 +15,7 @@
 
 ## 1. Fenêtre principale
 
-| Point | CMM | Ardoise | OK ? |
+| Point | CMM | CleanPeak | OK ? |
 |---|---|---|---|
 | Largeur sidebar | 185 px | mesurer | |
 | Fond sidebar (clair) | blanc/très clair | | |
@@ -30,7 +30,7 @@
 
 ## 2. Smart Scan — Intro
 
-| Point | CMM | Ardoise | OK ? |
+| Point | CMM | CleanPeak | OK ? |
 |---|---|---|---|
 | Titre | "Welcome to CleanMyMac X" | idem | |
 | Sous-titre | "Start with a nice and thorough scan…" | idem | |
@@ -44,7 +44,7 @@
 
 ## 3. Smart Scan — Scan en cours
 
-| Point | CMM | Ardoise | OK ? |
+| Point | CMM | CleanPeak | OK ? |
 |---|---|---|---|
 | Cercle largeur/hauteur | 280 × 280 px | | |
 | Spinner vitesse | 20 s / tour | 20 s / tour | |
@@ -61,7 +61,7 @@
 
 ## 4. Smart Scan — Résultats
 
-| Point | CMM | Ardoise | OK ? |
+| Point | CMM | CleanPeak | OK ? |
 |---|---|---|---|
 | Titre résultats | "Alright, here's what I've found." | idem | |
 | Sous-titre | "Run them all at once!" | idem | |
@@ -75,7 +75,7 @@
 
 ## 5. Transitions entre modules
 
-| Point | CMM | Ardoise | OK ? |
+| Point | CMM | CleanPeak | OK ? |
 |---|---|---|---|
 | Durée transition | ~490 ms | 490 ms | |
 | Courbe | EaseInEaseOut | cubic-bezier(0.65,0,0.35,1) | |
@@ -88,7 +88,7 @@
 
 Choisir System Junk, Mail Attachments et Maintenance.
 
-| Point | CMM | Ardoise | OK ? |
+| Point | CMM | CleanPeak | OK ? |
 |---|---|---|---|
 | Intro avec bouton Scan | présent | présent | |
 | Icône module 128 px centré | présent | PNG extrait | |
@@ -121,6 +121,6 @@ Choisir System Junk, Mail Attachments et Maintenance.
 ## Remontées
 
 Documenter les écarts dans `docs/motion-design/visual-delta.md` (à créer) avec :
-- Capture d'écran CMM + capture Ardoise
+- Capture d'écran CMM + capture CleanPeak
 - Valeur mesurée vs valeur attendue
 - Priorité (bloquant / majeur / mineur)

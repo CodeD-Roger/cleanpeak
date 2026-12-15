@@ -1,4 +1,4 @@
-# Ardoise (nom de travail)
+# CleanPeak (nom de travail)
 
 Nettoyage, diagnostic et entretien d'ordinateur. Gratuit, open source (Apache-2.0),
 sans compte, sans télémétrie, sans connexion réseau. Windows 11 d'abord ; macOS et Linux ensuite.
@@ -31,7 +31,7 @@ npm ci
 npm run tauri dev          # application de bureau (Windows / Linux avec webkit2gtk)
 npm run dev                # interface seule dans un navigateur : mode démo, données fictives
 npm test && npm run typecheck
-cargo test -p ardoise-core -p ardoise-platform
+cargo test -p cleanpeak-core -p cleanpeak-platform
 npx tauri build --bundles nsis   # installateur Windows
 ```
 

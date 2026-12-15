@@ -1,4 +1,4 @@
-//! Adaptateurs système d'Ardoise. Windows est implémenté ; les autres systèmes renvoient
+//! Adaptateurs système de CleanPeak. Windows est implémenté ; les autres systèmes renvoient
 //! `PlatformError::Unsupported` ou des valeurs `None` explicites.
 //!
 //! Propriété des fichiers : `types.rs` et `lib.rs` → Claude principal ; les modules

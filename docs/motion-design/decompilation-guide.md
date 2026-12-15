@@ -1,6 +1,6 @@
 # Analyse statique de CleanMyMac X depuis Ubuntu 26.04 x86_64
 
-Recherche et essais du **15 décembre 2026**. Cadre : accord de recherche MacPaw indiqué dans le brief et `CLAUDE.md`. Objectif : préparer une analyse reproductible des techniques visuelles et de la structure des modules. Les ressources et le code propriétaires restent hors dépôt ; Ardoise conserve une implémentation et des visuels originaux.
+Recherche et essais du **15 décembre 2026**. Cadre : accord de recherche MacPaw indiqué dans le brief et `CLAUDE.md`. Objectif : préparer une analyse reproductible des techniques visuelles et de la structure des modules. Les ressources et le code propriétaires restent hors dépôt ; CleanPeak conserve une implémentation et des visuels originaux.
 
 ## 1. Résultat et limites
 
@@ -47,7 +47,7 @@ command -v 7z r2 rabin2 clang llvm-lipo llvm-objdump llvm-dis go
 
 Ubuntu 26.04 propose bien les paquets `7zip`, `radare2`, `llvm` et `clang` : inutile de supposer radare2 absent d'APT. Le paquet `7zip` testé fournit **`7z`**, pas `7zz`. Préférer ce paquet actuel aux anciennes recettes `p7zip-full`. Les commandes suivantes ne requièrent pas sudo, sauf la solution de montage facultative.
 
-Les outils d'investigation sont externes au projet : aucune dépendance ajoutée à Cargo/npm. Notamment `nibarchive` est GPL-3.0 ; ne pas intégrer son code dans Ardoise. `carfile-go` est MIT et Ghidra est Apache-2.0 ; consulter les licences des composants avant toute redistribution.
+Les outils d'investigation sont externes au projet : aucune dépendance ajoutée à Cargo/npm. Notamment `nibarchive` est GPL-3.0 ; ne pas intégrer son code dans CleanPeak. `carfile-go` est MIT et Ghidra est Apache-2.0 ; consulter les licences des composants avant toute redistribution.
 
 ## 3. Télécharger et extraire le DMG
 
@@ -415,7 +415,7 @@ Ce dernier essai affiche notamment `fmov d0, 0.37500000`. L'offset n'est valable
 
 ## 12. Livraison de l'analyse ultérieure
 
-Conserver hors dépôt : DMG, hash, version, inventaire, slices, logs, bases Ghidra, exports de classes, NIB/plist/CAR et éventuels AIR/IR. Dans le dépôt, ne livrer que les conclusions techniques et les propositions originales pour Ardoise, avec provenance et niveau de confiance.
+Conserver hors dépôt : DMG, hash, version, inventaire, slices, logs, bases Ghidra, exports de classes, NIB/plist/CAR et éventuels AIR/IR. Dans le dépôt, ne livrer que les conclusions techniques et les propositions originales pour CleanPeak, avec provenance et niveau de confiance.
 
 Pour chaque étape, noter **réussi / partiel / absent du bundle / incompatible / non testé**. L'absence de shaders ou d'un layer tree sérialisé est un résultat valide, pas une invitation à inventer leur contenu. Un guide qui fonctionne sur les échantillons ne remplace pas l'analyse détaillée des effets et chemins de code de l'application.
 

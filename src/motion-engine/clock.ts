@@ -78,6 +78,18 @@ export class Ticker {
     doc?.addEventListener("visibilitychange", () => this.setHidden(doc.visibilityState === "hidden"));
   }
 
+  private watchers = new Set<FrameCallback>();
+  /** Observateur passif : appelé à chaque image calculée, mais ne garde PAS l'horloge éveillée
+   *  (surveillance des performances). Sans abonné actif, plus aucune image n'est demandée. */
+  observe(cb: FrameCallback): () => void {
+    this.watchers.add(cb);
+    return () => this.watchers.delete(cb);
+  }
+  /** Nombre d'abonnés actifs (instrumentation). */
+  get activeCount() {
+    return this.subs.size;
+  }
+
   /** Abonne `cb` ; renvoie la fonction de désabonnement. */
   add(cb: FrameCallback): () => void {
     this.subs.add(cb);
@@ -93,6 +105,34 @@ export class Ticker {
     this.hidden = h;
     if (h) this.sleep();
     else this.wake();
+  }
+
+  /**
+   * Horloge pilotée (enregistrement image par image) : plus de requestAnimationFrame, chaque
+   * appel de la fonction rendue avance d'exactement `dtMs`. Rend le rendu déterministe quelle
+   * que soit la vitesse réelle de la machine (VPS sans GPU, rendu logiciel).
+   */
+  manual(): (dtMs: number) => void {
+    this.sleep();
+    let now = 0;
+    let pending: ((t: number) => void) | null = null;
+    let ids = 0;
+    this.raf = (cb) => {
+      pending = cb;
+      return ++ids;
+    };
+    this.caf = () => {
+      pending = null;
+    };
+    this.wake();
+    return (dtMs: number) => {
+      now += dtMs;
+      // première image : `frame` suppose 16,7 ms ; ensuite l'écart réel entre appels
+      if (this.last === null) this.last = now - dtMs;
+      const cb = pending;
+      pending = null;
+      cb?.(now);
+    };
   }
 
   get running() {
@@ -119,6 +159,7 @@ export class Ticker {
     this.stats.push(raw);
     const dt = raw * this.timeScale;
     for (const cb of [...this.subs]) cb(dt, now);
+    for (const cb of this.watchers) cb(dt, now);
     if (this.subs.size && !this.hidden) this.id = this.raf(this.frame);
   };
 }

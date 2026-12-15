@@ -1,4 +1,4 @@
-# Motion design d'Ardoise
+# Motion design de CleanPeak
 
 Phase 2 (lancée le 2026-12-15) : un moteur d'animation et un **Animation Lab** pour atteindre une
 qualité de mouvement de premier plan avec des animations **originales**, pilotées par le travail
@@ -37,7 +37,7 @@ QualityGovernor : full → balanced → low selon le p95 des images ; « reduced
 `npm run dev`, puis `http://127.0.0.1:5173/lab.html` (tunnel SSH). Page de développement seulement :
 elle n'est pas dans le build de l'application (`vite build` n'a que `index.html` en entrée).
 
-- Source **trace réelle** (enregistrée par `cargo run -p ardoise-core --example trace_scan -- src/lab/traces/<nom>.json 30000`)
+- Source **trace réelle** (enregistrée par `cargo run -p cleanpeak-core --example trace_scan -- src/lab/traces/<nom>.json 30000`)
   rejouée avec ses horodatages, ralentie ×N (affiché) ; ou **réglage manuel**, étiqueté simulé.
 - Réglages générés depuis le schéma de chaque scène, A/B côte à côte, copie JSON, mémorisation locale.
 - Vitesse globale, pause, image par image, niveau de qualité forcé, mesures i/s / p95 / images longues.

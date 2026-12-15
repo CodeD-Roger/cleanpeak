@@ -1,4 +1,4 @@
-// Scène Ardoise originale : coupe géologique abstraite — ardoise, graphite, cuivre, turquoise.
+// Scène CleanPeak originale : coupe géologique abstraite — ardoise, graphite, cuivre, turquoise.
 // Front lumineux = progression réelle lissée ; grain précalculé par couche (OffscreenCanvas) ;
 // fragments → compartiment quarantaine en phase "done". Canvas 2D, sans bibliothèque de rendu.
 
@@ -377,8 +377,8 @@ function MineralStrata({ params, feed, caps }: SceneProps) {
 }
 
 export const mineralStrata: SceneDef = {
-  id: "ardoise-mineral-strata",
-  group: "Ardoise (original)",
+  id: "cleanpeak-mineral-strata",
+  group: "CleanPeak (original)",
   title: "Strates minérales",
   note: "Coupe géologique abstraite : ardoise, graphite, cuivre, turquoise. Front lumineux = progression réelle lissée (jamais en avance) ; grain précalculé par couche ; fragments → quarantaine en fin d'analyse.",
   schema: {

@@ -1,9 +1,9 @@
 [package]
-name = "ardoise-core"
+name = "cleanpeak-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Moteur d'analyse et de nettoyage réversible d'Ardoise (sans interface)."
+description = "Moteur d'analyse et de nettoyage réversible de CleanPeak (sans interface)."
 
 [dependencies]
 serde.workspace = true

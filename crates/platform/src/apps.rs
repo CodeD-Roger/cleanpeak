@@ -1,5 +1,5 @@
 //! Inventaire des applications installées, en lecture seule, depuis les clés `Uninstall` du
-//! registre (HKLM 64 bits, HKLM 32 bits, HKCU). `UninstallString` n'est jamais lu : Ardoise
+//! registre (HKLM 64 bits, HKLM 32 bits, HKCU). `UninstallString` n'est jamais lu : CleanPeak
 //! n'exécute aucune commande trouvée dans le registre. Pas de WMI `Win32_Product` (lent, et
 //! déclenche une vérification MSI de chaque produit).
 //!

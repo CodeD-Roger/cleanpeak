@@ -5,12 +5,13 @@ import { ticker, type FrameCallback } from "./clock";
 import { initialTier, QualityGovernor, readEnv, tiers, type Tier } from "./quality";
 
 export const governor = new QualityGovernor(initialTier(readEnv()));
-// La surveillance des performances suit la même horloge (aucune boucle en plus).
+// La surveillance des performances suit la même horloge en observateur PASSIF : elle ne garde
+// jamais l'horloge éveillée (sinon la boucle d'images ne s'arrêterait jamais au repos).
 let watching = false;
 function watch() {
   if (watching) return;
   watching = true;
-  ticker.add(() => governor.observe(ticker.stats));
+  ticker.observe(() => governor.observe(ticker.stats));
 }
 
 /** Rappel à chaque image tant que `active` ; suspendu fenêtre cachée. */

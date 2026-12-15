@@ -1,4 +1,4 @@
-// Moteur d'animation d'Ardoise. Sans dépendance ; tout est piloté par une horloge unique.
+// Moteur d'animation de CleanPeak. Sans dépendance ; tout est piloté par une horloge unique.
 export * from "./easing";
 export * from "./clock";
 export * from "./quality";
