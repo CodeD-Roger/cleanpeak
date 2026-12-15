@@ -1,5 +1,296 @@
-//! Inventaire des programmes au démarrage, en lecture seule. STUB.
-use crate::types::{PlatformError, StartupEntry};
+//! Inventaire des programmes au démarrage, en lecture seule : clés `Run` (HKCU, HKLM 64 bits,
+//! HKLM 32 bits) et dossiers Démarrage (utilisateur et commun). L'état activé/désactivé vient
+//! de `Explorer\StartupApproved` ; rien n'est jamais écrit, aucun raccourci n'est ouvert ni
+//! suivi, aucune commande n'est exécutée.
+//!
+//! Décodage en fonctions pures, testées hors Windows.
+use crate::apps::{RegVal, RegValues};
+use crate::types::{PlatformError, StartupEntry, StartupSource};
+
+#[cfg_attr(not(windows), allow(dead_code))]
+const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg_attr(not(windows), allow(dead_code))]
+const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+
+/// État de la clé `StartupApproved` correspondant à une source.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) enum Approved {
+    /// Clé illisible (erreur autre que « absente ») : état indéterminable.
+    Unreadable,
+    /// Clé lue (une clé absente compte comme vide). Noms en minuscules.
+    Values(RegValues),
+}
+
+/// Décode une valeur `StartupApproved` : premier octet pair (0x02, 0x06) = activé, impair
+/// (0x03, 0x07…) = désactivé. Entrée absente d'une clé lisible = activée (comportement du
+/// Gestionnaire des tâches). Valeur non binaire ou vide = indéterminable.
+pub(crate) fn approved_state(approved: &Approved, name: &str) -> Option<bool> {
+    match approved {
+        Approved::Unreadable => None,
+        Approved::Values(v) => match v.get(&name.to_ascii_lowercase()) {
+            None => Some(true),
+            Some(RegVal::Binary(b)) => b.first().map(|first| first % 2 == 0),
+            Some(_) => None,
+        },
+    }
+}
+
+fn source_key(source: StartupSource) -> &'static str {
+    match source {
+        StartupSource::RunUser => "run_user",
+        StartupSource::RunMachine => "run_machine",
+        StartupSource::RunMachine32 => "run_machine32",
+        StartupSource::StartupFolderUser => "folder_user",
+        StartupSource::StartupFolderCommon => "folder_common",
+    }
+}
+
+/// Entrées d'une clé `Run` (noms d'origine, dans l'ordre du registre). La valeur par
+/// défaut (nom vide) et les valeurs non textuelles sont ignorées.
+pub(crate) fn run_entries(
+    source: StartupSource,
+    values: &[(String, RegVal)],
+    approved: &Approved,
+) -> Vec<StartupEntry> {
+    values
+        .iter()
+        .filter_map(|(name, v)| match v {
+            RegVal::Str(cmd) if !name.is_empty() => Some(StartupEntry {
+                id: format!("{}:{}", source_key(source), name),
+                name: name.clone(),
+                command: cmd.trim().to_string(),
+                source,
+                enabled: approved_state(approved, name),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Entrées d'un dossier Démarrage : `(nom de fichier, chemin affiché)`. `desktop.ini` est
+/// ignoré (fichier de présentation de l'Explorateur).
+pub(crate) fn folder_entries(
+    source: StartupSource,
+    files: &[(String, String)],
+    approved: &Approved,
+) -> Vec<StartupEntry> {
+    files
+        .iter()
+        .filter(|(name, _)| !name.eq_ignore_ascii_case("desktop.ini"))
+        .map(|(name, path)| StartupEntry {
+            id: format!("{}:{}", source_key(source), name),
+            name: name.clone(),
+            command: path.clone(),
+            source,
+            enabled: approved_state(approved, name),
+        })
+        .collect()
+}
+
 pub fn list() -> Result<Vec<StartupEntry>, PlatformError> {
-    Err(PlatformError::Unsupported)
+    #[cfg(windows)]
+    {
+        win::list()
+    }
+    #[cfg(not(windows))]
+    {
+        Err(PlatformError::Unsupported)
+    }
+}
+
+#[cfg(windows)]
+mod win {
+    use super::*;
+    use crate::apps::win::{convert, open_read, read_values};
+    use std::path::PathBuf;
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
+    use winreg::HKEY;
+
+    fn approved(root: HKEY, sub: &str) -> Approved {
+        match open_read(root, &format!(r"{APPROVED}\{sub}"), KEY_WOW64_64KEY) {
+            Ok(None) => Approved::Values(RegValues::new()),
+            Ok(Some(k)) => read_values(&k).map_or(Approved::Unreadable, Approved::Values),
+            Err(_) => Approved::Unreadable,
+        }
+    }
+
+    fn run_values(root: HKEY, view: u32) -> Result<Vec<(String, RegVal)>, PlatformError> {
+        let fail = |e: std::io::Error| {
+            PlatformError::Failed(format!("lecture d'une clé Run impossible : {e}"))
+        };
+        let Some(key) = open_read(root, RUN, view).map_err(fail)? else {
+            return Ok(Vec::new());
+        };
+        key.enum_values()
+            .map(|item| item.map(|(n, v)| (n, convert(&v))).map_err(fail))
+            .collect()
+    }
+
+    fn folder_files(dir: Option<PathBuf>) -> Result<Vec<(String, String)>, PlatformError> {
+        let dir =
+            dir.ok_or_else(|| PlatformError::Failed("dossier Démarrage introuvable".into()))?;
+        let fail = |e: std::io::Error| {
+            PlatformError::Failed(format!("lecture du dossier Démarrage impossible : {e}"))
+        };
+        let rd = match std::fs::read_dir(&dir) {
+            Ok(rd) => rd,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(fail(e)),
+        };
+        let mut out = Vec::new();
+        for entry in rd {
+            let entry = entry.map_err(fail)?;
+            // `file_type` ne suit pas les liens : un lien symbolique ou une jonction n'est
+            // pas listé, un raccourci .lnk l'est comme simple fichier, sans être ouvert.
+            if !entry.file_type().map_err(fail)?.is_file() {
+                continue;
+            }
+            out.push((
+                entry.file_name().to_string_lossy().into_owned(),
+                entry.path().to_string_lossy().into_owned(),
+            ));
+        }
+        out.sort();
+        Ok(out)
+    }
+
+    fn startup_dir(common: bool) -> Option<PathBuf> {
+        use windows_sys::Win32::UI::Shell::{FOLDERID_CommonStartup, FOLDERID_Startup};
+        let id = if common {
+            &FOLDERID_CommonStartup
+        } else {
+            &FOLDERID_Startup
+        };
+        crate::roots::known_folder(id).or_else(|| {
+            let (var, rel) = if common {
+                (
+                    "ProgramData",
+                    r"Microsoft\Windows\Start Menu\Programs\StartUp",
+                )
+            } else {
+                ("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Startup")
+            };
+            std::env::var_os(var)
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .map(|p| p.join(rel))
+        })
+    }
+
+    pub(super) fn list() -> Result<Vec<StartupEntry>, PlatformError> {
+        let mut out = Vec::new();
+        out.extend(run_entries(
+            StartupSource::RunUser,
+            &run_values(HKEY_CURRENT_USER, 0)?,
+            &approved(HKEY_CURRENT_USER, "Run"),
+        ));
+        out.extend(run_entries(
+            StartupSource::RunMachine,
+            &run_values(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY)?,
+            &approved(HKEY_LOCAL_MACHINE, "Run"),
+        ));
+        out.extend(run_entries(
+            StartupSource::RunMachine32,
+            &run_values(HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY)?,
+            &approved(HKEY_LOCAL_MACHINE, "Run32"),
+        ));
+        out.extend(folder_entries(
+            StartupSource::StartupFolderUser,
+            &folder_files(startup_dir(false))?,
+            &approved(HKEY_CURRENT_USER, "StartupFolder"),
+        ));
+        out.extend(folder_entries(
+            StartupSource::StartupFolderCommon,
+            &folder_files(startup_dir(true))?,
+            &approved(HKEY_LOCAL_MACHINE, "StartupFolder"),
+        ));
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn approved(items: &[(&str, RegVal)]) -> Approved {
+        Approved::Values(
+            items
+                .iter()
+                .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
+                .collect(),
+        )
+    }
+
+    fn bin(first: u8) -> RegVal {
+        RegVal::Binary(vec![first, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    #[test]
+    fn decodage_startup_approved() {
+        let a = approved(&[
+            ("OneDrive", bin(0x02)),
+            ("Teams", bin(0x03)),
+            ("Steam", bin(0x06)),
+            ("Discord", bin(0x07)),
+            ("Vide", RegVal::Binary(vec![])),
+            ("Texte", RegVal::Str("02".into())),
+        ]);
+        assert_eq!(approved_state(&a, "onedrive"), Some(true));
+        assert_eq!(approved_state(&a, "Teams"), Some(false));
+        assert_eq!(approved_state(&a, "Steam"), Some(true));
+        assert_eq!(approved_state(&a, "Discord"), Some(false));
+        assert_eq!(approved_state(&a, "Vide"), None);
+        assert_eq!(approved_state(&a, "Texte"), None);
+        assert_eq!(approved_state(&a, "Absent"), Some(true));
+        assert_eq!(approved_state(&Approved::Unreadable, "OneDrive"), None);
+    }
+
+    #[test]
+    fn cle_run() {
+        let values = vec![
+            (String::new(), RegVal::Str("défaut".into())),
+            (
+                "SecurityHealth".to_string(),
+                RegVal::Str(r"%windir%\system32\SecurityHealthSystray.exe".into()),
+            ),
+            ("Binaire".to_string(), RegVal::Binary(vec![1])),
+            (
+                "Teams".to_string(),
+                RegVal::Str(" teams.exe --quiet ".into()),
+            ),
+        ];
+        let e = run_entries(
+            StartupSource::RunMachine,
+            &values,
+            &approved(&[("Teams", bin(3))]),
+        );
+        assert_eq!(e.len(), 2);
+        assert_eq!(e[0].id, "run_machine:SecurityHealth");
+        assert_eq!(e[0].enabled, Some(true));
+        assert_eq!(e[1].command, "teams.exe --quiet");
+        assert_eq!(e[1].enabled, Some(false));
+    }
+
+    #[test]
+    fn dossier_demarrage() {
+        let files = vec![
+            ("desktop.ini".to_string(), r"C:\S\desktop.ini".to_string()),
+            ("Outil.lnk".to_string(), r"C:\S\Outil.lnk".to_string()),
+        ];
+        let e = folder_entries(
+            StartupSource::StartupFolderUser,
+            &files,
+            &Approved::Unreadable,
+        );
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0].id, "folder_user:Outil.lnk");
+        assert_eq!(e[0].enabled, None);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn non_pris_en_charge() {
+        assert_eq!(list(), Err(PlatformError::Unsupported));
+    }
 }
