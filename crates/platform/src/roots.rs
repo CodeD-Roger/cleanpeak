@@ -1,9 +1,127 @@
-//! Résolution des dossiers connus. STUB.
+//! Résolution des dossiers connus. Sous Windows, `SHGetKnownFolderPath` d'abord (insensible
+//! aux variables d'environnement modifiées), variables d'environnement en secours.
 use ardoise_core::scan::Roots;
 use std::path::PathBuf;
-/// Racines des règles de nettoyage (`%LOCALAPPDATA%`, `%TEMP%`).
-pub fn cleanup_roots() -> Roots { Roots::default() }
+
+/// Racines des règles de nettoyage (`%LOCALAPPDATA%`, `%TEMP%`). Hors Windows : vide (le
+/// nettoyage y est désactivé).
+pub fn cleanup_roots() -> Roots {
+    #[cfg(windows)]
+    {
+        Roots {
+            local_app_data: local_app_data(),
+            temp: Some(std::env::temp_dir()).filter(|p| p.is_absolute()),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        Roots::default()
+    }
+}
+
 /// Dossier de données d'Ardoise (`%LOCALAPPDATA%\Ardoise`).
-pub fn data_dir() -> Option<PathBuf> { None }
+pub fn data_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        local_app_data().map(|p| p.join("Ardoise"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        home_dir().map(|h| h.join("Library/Application Support/Ardoise"))
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        xdg_data_dir(std::env::var_os("XDG_DATA_HOME"), home_dir())
+    }
+}
+
 /// Dossier personnel de l'utilisateur (point de départ du module Stockage).
-pub fn home_dir() -> Option<PathBuf> { None }
+pub fn home_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::FOLDERID_Profile;
+        known_folder(&FOLDERID_Profile).or_else(|| env_dir("USERPROFILE"))
+    }
+    #[cfg(not(windows))]
+    {
+        env_dir("HOME")
+    }
+}
+
+/// Variable d'environnement contenant un chemin absolu, sinon `None`.
+fn env_dir(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+}
+
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn xdg_data_dir(xdg: Option<std::ffi::OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
+    // La spécification XDG impose d'ignorer une valeur relative.
+    match xdg.map(PathBuf::from).filter(|p| p.is_absolute()) {
+        Some(base) => Some(base.join("ardoise")),
+        None => home.map(|h| h.join(".local/share/ardoise")),
+    }
+}
+
+#[cfg(windows)]
+fn local_app_data() -> Option<PathBuf> {
+    use windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData;
+    known_folder(&FOLDERID_LocalAppData).or_else(|| env_dir("LOCALAPPDATA"))
+}
+
+/// Chemin d'un dossier connu de Windows (`FOLDERID_*`), `None` si l'API échoue.
+#[cfg(windows)]
+pub(crate) fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::SHGetKnownFolderPath;
+
+    let mut raw: windows_sys::core::PWSTR = std::ptr::null_mut();
+    // SAFETY: `id` pointe sur un GUID valide ; `raw` reçoit une chaîne allouée par
+    // l'API (à libérer par CoTaskMemFree, y compris en cas d'échec selon la doc).
+    let hr = unsafe { SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut raw) };
+    let result = if hr >= 0 && !raw.is_null() {
+        // SAFETY: chaîne UTF-16 terminée par zéro, renvoyée par l'API.
+        let len = (0..).take_while(|&i| unsafe { *raw.add(i) } != 0).count();
+        let slice = unsafe { std::slice::from_raw_parts(raw, len) };
+        Some(PathBuf::from(OsString::from_wide(slice))).filter(|p| p.is_absolute())
+    } else {
+        None
+    };
+    if !raw.is_null() {
+        // SAFETY: pointeur alloué par SHGetKnownFolderPath.
+        unsafe { CoTaskMemFree(raw as *const core::ffi::c_void) };
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xdg_absolu_prioritaire() {
+        assert_eq!(
+            xdg_data_dir(Some("/x/data".into()), Some("/home/u".into())),
+            Some(PathBuf::from("/x/data/ardoise"))
+        );
+    }
+
+    #[test]
+    fn xdg_relatif_ignore() {
+        assert_eq!(
+            xdg_data_dir(Some("rel".into()), Some("/home/u".into())),
+            Some(PathBuf::from("/home/u/.local/share/ardoise"))
+        );
+        assert_eq!(xdg_data_dir(None, None), None);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn nettoyage_desactive_hors_windows() {
+        let r = cleanup_roots();
+        assert!(r.local_app_data.is_none() && r.temp.is_none());
+    }
+}
