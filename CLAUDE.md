@@ -59,8 +59,24 @@ Toutes les mesures pixel extraites des NIBs + CAR + ObjC :
 - `src/app/store.tsx` : Route type mis à jour (15 routes)
 - TypeScript ✓, 30/30 tests ✓
 
-**Phase 3 — Animations branchées** : brancher le motion engine sur chaque module
-(ScanFeed + ticker), implémenter l'arc 389 ms piloté par événements Rust réels.
+**Phase 3 — Animations branchées (TERMINÉE)** : commit `2e168e7`.
+- `src/cmm/SmartScan.tsx` réécrit avec le vrai motion engine : arc via `useFrame` sur
+  `feed.display`, spinner WAAPI 20 s via `ticker.track()`, spring entries `springToCss({stiffness:256,damping:16})`,
+  IPC réel `api.onScanProgress()` → `feed.push()` → `api.scanStart()` → `feed.finish()`
+- `src/cmm/ModuleView.tsx` réécrit : setTimeout → `ticker.add(dt => ...)` pour simulation
+- `prefers-reduced-motion` : transitions 150 ms, spinner statique
+- TypeScript ✓, 30/30 tests ✓
+
+**Phase 4 — CI macOS arm64 + compatibilité WebKit (TERMINÉE)** : commit `30021d8`.
+- `ci.yml` : job macOS arm64 (macos-latest, 60 min), génération `.icns` via sips/iconutil,
+  build Tauri ad-hoc non signé, smoke test présence `.app`, release joint Windows + macOS
+- `tauri.conf.json` : targets += `"app"`, section `macOS` (minVersion 12.5, category utilities), icns
+- `cmm.css` : commentaire compat WebKit (linear(), color-mix() → WebKit 15.4+, macOS 12.5+)
+- `docs/motion-design/visual-comparison-checklist.md` : checklist pixel-perfect Ardoise vs CMM X
+
+**Phase 5 — Comparaison visuelle** : CodeD-Roger effectue la comparaison sur Mac avec la
+checklist `docs/motion-design/visual-comparison-checklist.md`. Télécharger l'artifact
+`ardoise-macos-arm64` depuis le dernier run CI réussi.
 
 ### État phase 2 (2026-12-15, ~14:20 UTC)
 
