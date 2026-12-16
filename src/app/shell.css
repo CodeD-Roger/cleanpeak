@@ -364,3 +364,55 @@ img.cp-icon-cmm {
     gap: 0;
   }
 }
+
+/* Menu condensé (fenêtre ≲ 1040 px) : la colonne latérale passe à 72 px (app.css §adaptatif),
+   le menu bascule en icônes seules. Les libellés disparaissent, l'icône est centrée, le pied
+   empile Réglages et raccourcis dans la largeur étroite ; les titres de groupe cèdent la place
+   à un simple filet. Le titre complet reste accessible via `title=""` sur chaque bouton. */
+@media (max-width: 1040px) {
+  .cp-side {
+    padding: 0 calc(4 * var(--u));
+  }
+  .cp-brand {
+    justify-content: center;
+    padding-left: 0;
+    gap: 0;
+  }
+  .cp-brand > span {
+    display: none;
+  }
+  .cp-item,
+  .cp-settings .cp-item {
+    padding-left: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  .cp-label,
+  .cp-group-title,
+  .cp-badge,
+  .cp-soon {
+    display: none;
+  }
+  .cp-group:not(.cp-group-untitled) {
+    border-top: 1px solid #ffffff1f;
+    margin-top: calc(8 * var(--u));
+    padding-top: calc(8 * var(--u));
+  }
+  .cp-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: calc(4 * var(--u));
+  }
+  .cp-tools {
+    flex-direction: column;
+    align-items: center;
+  }
+  .cp-item.compact {
+    width: 100%;
+  }
+  .cp-dot {
+    left: auto;
+    right: calc(8 * var(--u));
+    top: calc(6 * var(--u));
+  }
+}
