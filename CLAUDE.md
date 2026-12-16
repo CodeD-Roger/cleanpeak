@@ -282,9 +282,21 @@ Données brutes extraites du bundle CMM : `~/atelier/projet-nettoyeur/cmm-analys
   téléchargé est CMM 5.6.1 (10 modules fusionnés, pas de groupes Protection/Speed/Files) ; le
   `ui-specs.md` existant et les icônes `src/cmm/icons/` viennent de CMM X 4.15.15 (15 modules
   groupés). Les 185 px de sidebar, 280×280 du cercle, groupes de la sidebar actuelle = CMM X.
-- **Décision attendue de CodeD-Roger pour les Tâches 6/7** : cible de reproduction = CMM X 4.15.15
-  (mesures dispos, continuité avec le code actuel, mais version ancienne) ou CMM 5.6.1 (actuel,
-  mais mesures à faire sur VM macOS d'abord) ?
+- **Décision CodeD-Roger (2026-12-16) : cible = CMM X 4.15.15.** 15 modules groupés
+  Protection/Vitesse/Fichiers, sidebar 185 px, icônes PNG `src/cmm/icons/` + assets Tâche 2.
+
+**Tâches 6 et 7 livrées (branche `reproduction-fidelite`, non poussée) :**
+- Tâche 6 (sidebar) : commits `fd017a8` (i18n Vitesse/Broyeur), `659f8ce` (Sidebar.tsx → 15
+  items CMM X dans l'ordre, groupes Protection/Vitesse/Fichiers + 1 sans titre, icônes PNG CMM
+  prioritaires, accent CSS `color-mix`), `0080122` (shell.css : `--sidebar-w: 185px`, transition
+  490 ms `cubic-bezier(0.42,0,0.58,1)`). +200/−43, 60/60 tests ✓.
+- Tâche 7 (15 modules) : commits `4bfdd61` (`src/modules/accents.ts` central ; `.cp-view` reçoit
+  `--accent` par route ; `PageHead` accepte `icon` PNG 48×48), `1a9106c` (i18n pastille modules 3D :
+  « Aperçu · aucun fichier n'est consulté ni modifié »). +106/−11, 60/60 tests ✓, `vite build` ✓.
+  Non traités : Broyeur (pas de backend, règle « bouton actif = fonction réelle »), scènes 3D
+  elles-mêmes (hors scope), Monitor/Settings (pas d'équivalent CMM X, accent menthe CleanPeak).
+- **À valider sur Windows/Mac par CodeD-Roger** : labels FR longs à 185 px (« Fichiers volumineux »
+  tronque en ellipsis), rendu PNG 512×512 à ~30 px cible dans WebView2, captures 1024/1280/1536/2560.
 
 **Pièges animation :**
 - Transition CSS retardée par montage WebGL (~680 ms) → toujours démonter une vue sur `transitionend`, jamais sur un timer fixe
