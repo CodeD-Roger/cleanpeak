@@ -310,13 +310,27 @@ Données brutes extraites du bundle CMM : `~/atelier/projet-nettoyeur/cmm-analys
 - **Deux reliquats connus** avant exercice 2 : (1) sidebar responsive < 1040 px à corriger,
   (2) icônes `src/cmm/icons/` du bundle CMM à remplacer (déjà noté Phase 3, relève naturellement
   de l'exercice 2 §2.2). Le reste (laptop + bouton menthe, scènes 3D) est assumé par Phase 4/5.
-- **Décision CodeD-Roger pour la suite** : corriger le responsive sur `reproduction-fidelite`
-  d'abord, ou passer direct à l'exercice 2 (réinvention CleanPeak, §2.2 remplacement assets
-  rend le point 2 automatique) ?
+**Correctif responsive sidebar < 1040 px livré** (commit `679c5ca`, +52 lignes dans
+`src/app/shell.css`) : les deux media queries `src/styles/app.css:629` et `:999` ciblaient des
+classes mortes `.cmm-*` (refonte CMM supprimée) — seule `--sidebar-w: 72px` s'appliquait, les
+libellés `.cp-label` restaient visibles. Nouveau bloc `@media (max-width: 1040px)` dans
+shell.css : brand/libellés/titres de groupe/badges masqués, items centrés, filets `#ffffff1f`
+remplacent les titres de groupe, pied en colonne, dot repositionné à droite. 60/60 tests ✓,
+`vite build` ✓ CSS 30,53 kB. Captures :
+`/tmp/claude-1000/s/441287372957/scratchpad/fix-responsive/cap-1000.png` (72 px icônes) et
+`cap-1200.png` (185 px complète, bascule bien bornée).
 
-**État branche `reproduction-fidelite`** (locale, non poussée, 8 commits au-dessus de `d9a4170`) :
-d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 → 1a9106c (T7) → 9ebbc61
-(CLAUDE.md) → 5226fc4 (T8 rapport). 60/60 tests ✓, `vite build` ✓.
+**Prochaine décision CodeD-Roger pour l'exercice 2 — direction visuelle CleanPeak**. Trois
+pistes coexistent dans le dépôt : (a) « ardoise qu'on essuie » (Phase 3 Smart Scan,
+v1→v4 faites, audit Codex 5,9/10) ; (b) laptop + menthe de la maquette UI-01 (Phase 4,
+intégré sur accueil + Smart Scan) ; (c) 6 scènes 3D ChatGPT (Phase 5, aperçus modules).
+L'exercice 2 doit en trancher une (ou les fusionner) pour attaquer identité (2.1),
+remplacement assets (2.2), branding (2.7).
+
+**État branche `reproduction-fidelite`** (locale, non poussée, 10 commits au-dessus de
+`d9a4170`) : d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 →
+1a9106c (T7) → 9ebbc61 (CLAUDE.md) → 5226fc4 (T8 rapport) → fe783a6 (CLAUDE.md T8) →
+679c5ca (responsive). 60/60 tests ✓, `vite build` ✓.
 
 **Pièges animation :**
 - Transition CSS retardée par montage WebGL (~680 ms) → toujours démonter une vue sur `transitionend`, jamais sur un timer fixe
