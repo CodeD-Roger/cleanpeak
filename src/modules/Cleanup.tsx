@@ -6,6 +6,7 @@ import { useI18n, type T } from "../i18n";
 import { daysSince, formatBytes, formatNumber } from "../lib/format";
 import { caItemIn } from "../motion-engine/easing";
 import { useStore } from "../app/store";
+import { ROUTE_ICONS } from "./accents";
 
 const PAGE = 300;
 /** Entrée d'un résultat d'analyse : ressort de Core Animation (`caItemIn`), lu par `.item-in`. */
@@ -73,7 +74,7 @@ export function Cleanup() {
     const skippedTotal = outcome.skipped.reduce((a, s) => a + s.count, 0);
     return (
       <div className="page">
-        <PageHead title={t("cleanup.doneTitle")} />
+        <PageHead title={t("cleanup.doneTitle")} icon={ROUTE_ICONS.cleanup} />
         <div className="card result-card">
           <div className="row">
             <CheckCircle2 aria-hidden="true" style={{ color: "var(--ok)", width: 28, height: 28 }} />
@@ -105,7 +106,7 @@ export function Cleanup() {
   if (!report) {
     return (
       <div className="page">
-        <PageHead title={t("cleanup.title")} sub={t("cleanup.subtitle")} />
+        <PageHead title={t("cleanup.title")} sub={t("cleanup.subtitle")} icon={ROUTE_ICONS.cleanup} />
         <div className="card empty">
           <p>{t("cleanup.noScan")}</p>
           <button className="btn primary" onClick={() => go("home")}>
@@ -147,6 +148,7 @@ export function Cleanup() {
       <PageHead
         title={t("cleanup.title")}
         sub={t("cleanup.subtitle")}
+        icon={ROUTE_ICONS.cleanup}
         actions={
           <>
             <button className="btn small" onClick={() => setSelection(new Set(report.candidates.map((c) => c.id)))}>

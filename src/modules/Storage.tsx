@@ -6,6 +6,7 @@ import { ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatDay, formatNumber } from "../lib/format";
 import { useStore } from "../app/store";
+import { ROUTE_ICONS } from "./accents";
 
 export function Storage() {
   const { t, locale } = useI18n();
@@ -60,6 +61,7 @@ export function Storage() {
       <PageHead
         title={t("storage.title")}
         sub={t("storage.subtitle")}
+        icon={ROUTE_ICONS.storage}
         actions={
           running ? (
             <button className="btn" onClick={() => api.storageCancel()}>

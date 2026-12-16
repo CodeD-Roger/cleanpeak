@@ -5,6 +5,7 @@ import type { StartupEntry } from "../bridge/types";
 import { ErrorNote, PageHead, Skeleton } from "../components/ui";
 import { useI18n } from "../i18n";
 import { useStore } from "../app/store";
+import { ROUTE_ICONS } from "./accents";
 
 export function Startup() {
   const { t } = useI18n();
@@ -23,6 +24,7 @@ export function Startup() {
       <PageHead
         title={t("startup.title")}
         sub={t("startup.subtitle")}
+        icon={ROUTE_ICONS.startup}
         actions={
           <button className="btn primary" disabled={!info.capabilities.panels || demo} onClick={() => api.openPanel("startup_apps").catch(setError)}>
             <ExternalLink aria-hidden="true" /> {t("startup.manage")}

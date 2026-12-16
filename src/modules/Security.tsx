@@ -6,6 +6,7 @@ import { ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n, type T } from "../i18n";
 import { formatDate } from "../lib/format";
 import { useStore } from "../app/store";
+import { ROUTE_ICONS } from "./accents";
 
 function OnOff({ v, t }: { v: boolean | null; t: T }) {
   return <span className={`pill ${v === true ? "ok" : v === false ? "danger" : ""}`}>{v === true ? t("security.on") : v === false ? t("security.off") : t("common.unknown")}</span>;
@@ -29,6 +30,7 @@ export function Security() {
       <PageHead
         title={t("security.title")}
         sub={t("security.subtitle")}
+        icon={ROUTE_ICONS.security}
         actions={
           <>
             <button className="btn" onClick={load} disabled={loading}>

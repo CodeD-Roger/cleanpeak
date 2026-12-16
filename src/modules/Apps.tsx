@@ -6,6 +6,7 @@ import { ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatInstallDate } from "../lib/format";
 import { useStore } from "../app/store";
+import { ROUTE_ICONS } from "./accents";
 
 export function Apps() {
   const { t, locale } = useI18n();
@@ -31,6 +32,7 @@ export function Apps() {
       <PageHead
         title={t("apps.title")}
         sub={t("apps.subtitle")}
+        icon={ROUTE_ICONS.apps}
         actions={
           <button className="btn primary" disabled={!info.capabilities.panels || demo} onClick={() => api.openPanel("installed_apps").catch(setError)}>
             <ExternalLink aria-hidden="true" /> {t("apps.uninstall")}

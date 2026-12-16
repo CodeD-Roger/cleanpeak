@@ -20,12 +20,17 @@ export function Logo() {
   );
 }
 
-export function PageHead({ title, sub, actions }: { title: string; sub?: string; actions?: ReactNode }) {
+export function PageHead({ title, sub, actions, icon }: { title: string; sub?: string; actions?: ReactNode; icon?: string }) {
+  // Icône CMM X 4.15.15 (PNG 512×512) alignée sur le titre : même repère visuel que la sidebar,
+  // fidélité Phase 6. `icon` optionnel : rien s'affiche si la route n'a pas d'équivalent CMM X.
   return (
     <header className="page-head">
-      <div>
-        <h1 className="page-title">{title}</h1>
-        {sub && <p className="page-sub">{sub}</p>}
+      <div className="page-head-main">
+        {icon && <img className="page-head-icon" src={icon} alt="" aria-hidden="true" draggable={false} />}
+        <div>
+          <h1 className="page-title">{title}</h1>
+          {sub && <p className="page-sub">{sub}</p>}
+        </div>
       </div>
       {actions && <div className="row">{actions}</div>}
     </header>

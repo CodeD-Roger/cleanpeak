@@ -7,6 +7,9 @@ import { useI18n } from "../i18n";
 import { formatBytes, formatDate, formatNumber } from "../lib/format";
 import { useStore } from "../app/store";
 import { SkipList } from "./Cleanup";
+import { ROUTE_ICONS } from "./accents";
+import { caItemIn } from "../motion-engine/easing";
+import type { CSSProperties } from "react";
 
 export function Recovery() {
   const { t, locale } = useI18n();
@@ -47,6 +50,7 @@ export function Recovery() {
       <PageHead
         title={t("recovery.title")}
         sub={t("recovery.subtitle")}
+        icon={ROUTE_ICONS.recovery}
         actions={
           <button className="btn" disabled={!info.capabilities.panels || demo} onClick={() => api.quarantineReveal().catch(setError)}>
             <FolderOpen aria-hidden="true" /> {t("recovery.openFolder")}
@@ -75,7 +79,7 @@ export function Recovery() {
       {!ops && !error && <Skeleton lines={3} />}
       {ops && ops.length === 0 && <div className="card empty">{t("recovery.empty")}</div>}
       {ops?.map((op) => (
-        <section className="rule" key={op.operation_id}>
+        <section className="rule item-in" style={{ "--item-in": caItemIn.easing } as CSSProperties} key={op.operation_id}>
           <div className="rule-head" style={{ gridTemplateColumns: "minmax(0,1fr) auto" }}>
             <div>
               <div className="rule-name">{t("recovery.op", { date: formatDate(op.created_at, locale) })}</div>

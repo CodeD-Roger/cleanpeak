@@ -1,6 +1,6 @@
 import "./shell.css";
 import { FlaskConical, TriangleAlert } from "lucide-react";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { api, isTauri } from "../bridge/api";
 import type { AppInfo } from "../bridge/types";
 import { I18nProvider, detectLocale, translator, useI18n, type Locale } from "../i18n";
@@ -10,7 +10,8 @@ import { StoreProvider, useStore, type Route } from "./store";
 import { SmartScanView } from "../smart-scan/SmartScanView";
 import { paintGradient } from "../smart-scan/gradient";
 import { ModuleHeroView } from "../modules-3d/ModuleHeroView";
-import { isModuleRoute } from "../modules-3d/modules";
+import { isModuleRoute, type ModuleId } from "../modules-3d/modules";
+import { ACCENTS, M3D_ACCENTS } from "../modules/accents";
 import { Cleanup } from "../modules/Cleanup";
 import { Storage } from "../modules/Storage";
 import { Monitor } from "../modules/Monitor";
@@ -166,11 +167,17 @@ function Shell() {
         {views.map(({ route: r, enter }) => {
           const hero = isHero(r);
           const leaving = r !== route;
+          // Phase 6, Tâche 7 : accent CMM X (`moduleGlowColor`) exposé à la vue en variable CSS.
+          // Boutons, barres et pastilles de la page lisent `--accent` pour prendre la teinte
+          // du module (System Junk bleu, LAOF orange, Trash rouge…).
+          const accent = isModuleRoute(r) ? M3D_ACCENTS[r as ModuleId] : ACCENTS[r];
+          const style = accent ? ({ "--accent": accent } as CSSProperties) : undefined;
           return (
             <div
               key={r}
               className={`cp-view${hero ? " cp-view-hero" : " main"}${enter ? " cp-view-in" : ""}${leaving ? " cp-view-out" : ""}`}
               inert={leaving}
+              style={style}
               onTransitionEnd={(e) => {
                 if (leaving && e.target === e.currentTarget && e.propertyName === "opacity") drop(r);
               }}
