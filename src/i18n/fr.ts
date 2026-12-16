@@ -328,7 +328,7 @@ export const fr = {
 
   // Modules en volume (aperçus : aucun moteur encore, rien n'est lu ni modifié)
   "m3d.preview": "Aperçu",
-  "m3d.badge": "Aperçu · module en préparation",
+  "m3d.badge": "Aperçu · aucun fichier n’est consulté ni modifié",
   "m3d.analysisNote": "Démonstration · aucun fichier n’est consulté.",
   "m3d.done": "Fin de l’aperçu",
   "m3d.doneText": "Ce module arrive bientôt. Rien n’a été\nconsulté ni modifié sur votre ordinateur.",

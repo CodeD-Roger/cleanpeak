@@ -330,7 +330,7 @@ export const en: Dict = {
 
   // 3D modules (previews: no engine yet, nothing is read or changed)
   "m3d.preview": "Preview",
-  "m3d.badge": "Preview · module in progress",
+  "m3d.badge": "Preview · no file is read or changed",
   "m3d.analysisNote": "Demonstration · no files are read.",
   "m3d.done": "End of preview",
   "m3d.doneText": "This module is coming soon. Nothing on\nyour computer was read or changed.",
