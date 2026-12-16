@@ -7,7 +7,7 @@
 
 import "./smart-scan.css";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ScanFeed, governor, useFrame, useReducedMotion, cubicBezier, strictScanFraction } from "../motion-engine";
+import { ScanFeed, governor, useFrame, useReducedMotion, cubicBezier, curves, strictScanFraction } from "../motion-engine";
 import { useStore } from "../app/store";
 import { useI18n } from "../i18n";
 import { formatNumber } from "../lib/format";
@@ -20,6 +20,8 @@ export const PHASE_REST = 0.225;
 export const PHASE_WAVE_END = 0.89;
 const SETTLE_MS = 720;
 const HOLD_BEFORE_RESULTS_MS = 650;
+/** Arc : `CABasicAnimation("strokeEnd")` de CMProgressIndicator (binaire CMM), 0,389 s EaseInEaseOut. */
+const STROKE_END_MS = 389;
 
 export function scanPhase(display: number): number {
   return PHASE_REST + (PHASE_WAVE_END - PHASE_REST) * Math.min(1, Math.max(0, display));
@@ -35,6 +37,9 @@ export function SmartScanView() {
     const f = new ScanFeed();
     // Total fiable seulement : règles terminées / nombre de règles. Aucune estimation intra-règle.
     f.fraction = (ev) => strictScanFraction(ev) ?? 0;
+    // Chaque palier réel est rejoint en 389 ms EaseInEaseOut depuis la valeur affichée (anneau,
+    // pourcentage et dalle suivent la même valeur).
+    f.follower.setTween({ durationMs: STROKE_END_MS, easing: curves.inOut });
     return f;
   }, []);
   const [state, setState] = useState<HeroState>("idle");
@@ -251,6 +256,7 @@ export function SmartScanView() {
           {state === "idle" ? "" : heading}
         </p>
         <div className="ss-ring">
+          <span className="ss-orbit" aria-hidden="true" />
           <button
             type="button"
             className="ss-action"

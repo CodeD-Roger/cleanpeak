@@ -773,6 +773,19 @@ select {
   overflow: hidden;
 }
 
+/* Entrée d'un résultat d'analyse : échelle 0 → 1 en 500 ms, ressort de Core Animation
+   (`caItemIn`, src/motion-engine/easing.ts, posé en --item-in par Cleanup.tsx). */
+.item-in {
+  animation: item-in 500ms var(--item-in, cubic-bezier(0.34, 1.56, 0.64, 1)) backwards;
+}
+
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
 .rule-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -999,6 +1012,7 @@ select {
   }
   .page,
   .result-card,
+  .item-in,
   .dialog,
   .dialog-backdrop {
     animation: none;

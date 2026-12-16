@@ -244,6 +244,26 @@
   }
 }
 
+/* Couche de fond de l'anneau : piste en pointillés sous l'arc, un tour en 20 s linéaire, sans fin
+   (`rotationAnimation` de CMProgressIndicator, binaire CMM : 0 → 2π, 20 s, repeatCount ∞).
+   z-index -1 : peinte dans le contexte de .ss, au-dessus du fond, sous l'anneau blanc et l'arc. */
+.ss-orbit {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(#fff 0 1.6deg, transparent 1.6deg 6deg);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4.5em), #000 calc(100% - 4em));
+  mask: radial-gradient(closest-side, transparent calc(100% - 4.5em), #000 calc(100% - 4em));
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.ss-scanning .ss-orbit {
+  opacity: 0.18;
+  animation: ss-spin 20s linear infinite;
+}
+
 /* Indéterminé : trois points dans le bouton, aucun pourcentage inventé. */
 .ss-scanning:not(.ss-known) .ss-action span::after {
   content: "• • •";

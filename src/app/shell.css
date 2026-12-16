@@ -254,22 +254,71 @@ img.cp-icon {
 
 /* ---- Zone principale --------------------------------------------------------- */
 
+/* Une couche par vue montée, empilées dans la même cellule : chaque vue garde son cadre et son
+   défilement (classe `main` des vues classiques). Changement de vue : la vue qui part reste
+   490 ms (fondu + légère réduction) pendant que la nouvelle entre (fondu + retour à l'échelle 1).
+   Fabrique 4 × CABasicAnimation 0,49 s EaseInEaseOut du binaire CMM : caEaseInOut
+   (src/motion-engine/easing.ts). App.tsx démonte la vue sortante à la fin de son fondu
+   (transitionend). Au repos, aucune transformation : les boîtes de dialogue en position fixe
+   restent relatives à la fenêtre. */
 .cp-main {
   position: relative;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
-.cp-main-hero {
+.cp-view {
+  grid-area: 1 / 1;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  transition:
+    opacity 490ms cubic-bezier(0.42, 0, 0.58, 1),
+    transform 490ms cubic-bezier(0.42, 0, 0.58, 1);
+}
+@starting-style {
+  .cp-view-in {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.cp-view-out {
+  opacity: 0;
+  transform: scale(0.97);
+  pointer-events: none;
+}
+/* Vues plein cadre (fond dégradé, scène) : l'accueil et les modules en volume. */
+.cp-view-hero {
   overflow: hidden;
 }
-.cp-main-hero > .cp-view {
+/* Vues classiques : fond opaque (celui de la page, identique au repos), pour sortir telles
+   quelles même quand la vue suivante est plein cadre. */
+.cp-view.main {
+  background: var(--bg);
+}
+/* Fond commun des vues plein cadre, visible seulement si la vue courante en est une : d'une vue
+   plein cadre à l'autre, le fond reste fixe et seul le contenu fait le fondu enchaîné. */
+.cp-backdrop {
+  grid-area: 1 / 1;
+  display: block;
+  width: 100%;
   height: 100%;
+  visibility: hidden;
+}
+.cp-main-hero > .cp-backdrop {
+  visibility: visible;
+}
+/* Vues classiques : la transition de vue remplace l'entrée de page (page-in, app.css). */
+.cp-view > .page {
+  animation: none;
 }
 .cp-prefs {
   position: relative;
   z-index: 4;
 }
-.cp-main-hero .cp-prefs {
+.cp-view-hero .cp-prefs {
   position: absolute;
   left: 16px;
   right: 16px;
@@ -278,7 +327,8 @@ img.cp-icon {
 
 @media (prefers-reduced-motion: reduce) {
   .cp-item,
-  .cp-soon {
+  .cp-soon,
+  .cp-view {
     transition: none;
   }
 }

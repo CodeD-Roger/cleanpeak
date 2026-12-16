@@ -1,12 +1,15 @@
 import { ArrowLeft, CheckCircle2, ChevronDown, ChevronRight, ShieldCheck, Archive } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import type { CleanupOutcome, RuleView, SkipCount } from "../bridge/types";
 import { Dialog, ErrorNote, Note, PageHead } from "../components/ui";
 import { useI18n, type T } from "../i18n";
 import { daysSince, formatBytes, formatNumber } from "../lib/format";
+import { caItemIn } from "../motion-engine/easing";
 import { useStore } from "../app/store";
 
 const PAGE = 300;
+/** Entrée d'un résultat d'analyse : ressort de Core Animation (`caItemIn`), lu par `.item-in`. */
+const ITEM_IN = { "--item-in": caItemIn.easing } as CSSProperties;
 
 export function SkipList({ skipped, t }: { skipped: SkipCount[]; t: T }) {
   if (!skipped.length) return null;
@@ -163,7 +166,7 @@ export function Cleanup() {
         const st = statusText(r, t);
         const isOpen = open.has(r.id);
         return (
-          <section className="rule" key={r.id} aria-labelledby={`rule-${r.id}`}>
+          <section className="rule item-in" key={r.id} aria-labelledby={`rule-${r.id}`} style={ITEM_IN}>
             <div className="rule-head">
               <input
                 type="checkbox"

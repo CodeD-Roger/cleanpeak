@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cubicBezier, spring, springFromFeel, springToCss } from "./easing";
+import { caEaseIn, caEaseInOut, caEaseOut, caItemIn, cubicBezier, curves, spring, springFromFeel, springToCss } from "./easing";
 import { FrameStats, Ticker } from "./clock";
 import { ProgressFollower, RateMeter } from "./progress";
 import { QualityGovernor, initialTier } from "./quality";
@@ -45,6 +45,29 @@ describe("courbes", () => {
     expect(easing.startsWith("linear(0")).toBe(true);
     expect(easing.endsWith(", 1)")).toBe(true);
     expect(durationMs).toBeGreaterThan(100);
+  });
+  it("EaseInEaseOut de Core Animation : la chaîne CSS et la fonction concordent", () => {
+    expect(caEaseInOut).toBe("cubic-bezier(0.42, 0, 0.58, 1)");
+    expect(caEaseIn).toBe("cubic-bezier(0.42, 0, 1, 1)");
+    expect(caEaseOut).toBe("cubic-bezier(0, 0, 0.58, 1)");
+    const [x1, y1, x2, y2] = caEaseInOut.match(/[\d.]+/g)!.map(Number);
+    const ref = cubicBezier(x1, y1, x2, y2);
+    for (let t = 0; t <= 1; t += 0.02) expect(curves.inOut(t)).toBeCloseTo(ref(t), 9);
+    expect(curves.inOut(0.5)).toBeCloseTo(0.5, 6);
+  });
+  it("ressort d'entrée des items : 500 ms exactement, de 0, coupé pendant le dépassement", () => {
+    expect(caItemIn.durationMs).toBe(500);
+    const pts = caItemIn.easing.slice("linear(".length, -1).split(", ").map(Number);
+    expect(pts[0]).toBe(0);
+    expect(pts[pts.length - 1]).toBe(1);
+    // k = 100, c = 16, m = 1 : ζ = 0,8 ; à 0,5 s le ressort vaut ~1,015, puis saut à 1.
+    const peak = Math.max(...pts);
+    expect(peak).toBeGreaterThan(1.01);
+    expect(peak).toBeLessThan(1.02);
+    expect(pts[pts.length - 2]).toBeGreaterThan(1);
+    // EaseInEaseOut appliqué au temps du ressort : départ lent, puis montée sans recul.
+    expect(pts[1]).toBeLessThan(0.01);
+    for (let i = 1; i < pts.length - 1; i++) expect(pts[i]).toBeGreaterThanOrEqual(pts[i - 1]);
   });
 });
 
@@ -105,6 +128,44 @@ describe("progression réelle", () => {
     expect(f.finished).toBe(false);
     f.complete();
     for (let i = 0; i < 300; i++) f.step(16.7);
+    expect(f.finished).toBe(true);
+  });
+  it("mode interpolé (strokeEnd) : chaque palier en 389 ms EaseInEaseOut, depuis la valeur affichée", () => {
+    const f = new ProgressFollower();
+    f.setTween({ durationMs: 389, easing: curves.inOut });
+    const dt = 389 / 10;
+    f.set(0.5);
+    let v = 0;
+    for (let i = 1; i <= 10; i++) {
+      // Échantillons répétés à la même valeur (événements dans une règle) : pas de redémarrage.
+      f.set(0.5);
+      const nv = f.step(dt);
+      expect(nv).toBeGreaterThanOrEqual(v);
+      expect(nv).toBeLessThanOrEqual(0.5);
+      if (i === 5) expect(nv).toBeCloseTo(0.25, 6); // courbe symétrique : mi-temps = mi-course
+      v = nv;
+    }
+    expect(v).toBeCloseTo(0.5, 6); // 389 ms (à l'arrondi de 10 × 38,9 près)
+    expect(f.step(dt)).toBe(0.5); // temps borné à la durée : cible exacte
+    // Nouveau palier en cours de route : repart de la valeur affichée, sans saut.
+    f.set(0.8);
+    f.step(dt);
+    f.step(dt);
+    const shown = f.step(dt);
+    f.set(0.9);
+    const after = f.step(dt);
+    expect(after).toBeGreaterThanOrEqual(shown);
+    expect(after - shown).toBeLessThan(0.05 * (0.9 - shown)); // départ lent (ease-in)
+    for (let i = 0; i < 9; i++) f.step(dt);
+    expect(f.step(dt)).toBe(0.9);
+    expect(f.finished).toBe(false);
+    f.set(0.2); // retour en arrière ignoré
+    expect(f.step(dt)).toBe(0.9);
+    f.complete();
+    for (let i = 0; i < 9; i++) expect(f.step(dt)).toBeLessThan(1);
+    expect(f.finished).toBe(false); // pas avant la fin de la courbe (ScanFeed cesse alors d'avancer)
+    f.step(dt);
+    expect(f.step(dt)).toBe(1);
     expect(f.finished).toBe(true);
   });
   it("débit", () => {

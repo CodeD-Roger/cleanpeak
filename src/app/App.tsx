@@ -1,12 +1,14 @@
 import "./shell.css";
 import { FlaskConical, TriangleAlert } from "lucide-react";
-import { createContext, useContext, useEffect, useState, type ReactElement } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { api, isTauri } from "../bridge/api";
 import type { AppInfo } from "../bridge/types";
 import { I18nProvider, detectLocale, translator, useI18n, type Locale } from "../i18n";
 import { Skeleton } from "../components/ui";
+import { useReducedMotion } from "../motion-engine";
 import { StoreProvider, useStore, type Route } from "./store";
 import { SmartScanView } from "../smart-scan/SmartScanView";
+import { paintGradient } from "../smart-scan/gradient";
 import { ModuleHeroView } from "../modules-3d/ModuleHeroView";
 import { isModuleRoute } from "../modules-3d/modules";
 import { Cleanup } from "../modules/Cleanup";
@@ -102,11 +104,41 @@ export function App() {
 
 // ---- Shell (maquette CleanPeak-UI-01) -----------------------------------
 
+/** Filet de démontage d'une vue sortante si `transitionend` ne vient pas. La transition elle-même
+ *  (490 ms EaseInEaseOut, fabrique 4 × CABasicAnimation 0,49 s du binaire CMM) est dans shell.css. */
+const VIEW_FALLBACK_MS = 3000;
+
+/** Vues plein cadre (fond dégradé, scène) : l'accueil et les modules en volume. */
+const isHero = (r: Route) => r === "home" || isModuleRoute(r);
+
 function Shell() {
   const { route, demo, info } = useStore();
   const { t } = useI18n();
-  // Vues plein cadre (fond dégradé, scène) : l'accueil et les modules en volume.
-  const hero = route === "home" || isModuleRoute(route);
+  const reduced = useReducedMotion();
+  // Vues montées, dans l'ordre d'insertion : la vue courante et celles qui sortent. Une vue qui
+  // sort reste le temps du fondu enchaîné, puis est démontée ; y revenir pendant ce temps la
+  // reprend telle quelle. `enter` : insérée par une navigation (pas d'entrée au démarrage).
+  const [views, setViews] = useState(() => [{ route, enter: false }]);
+  if (!views.some((v) => v.route === route)) setViews([...views, { route, enter: true }]);
+  // Démontage à la fin réelle du fondu (`transitionend`) : la transition CSS ne part qu'à la
+  // première image après le commit, parfois bien plus tard qu'un minuteur (montage d'une scène
+  // WebGL). Filet si l'événement ne vient pas (transition annulée, déjà invisible) : 3 s ;
+  // mouvement réduit : tout de suite. Effet de mise en page : réarmé dans le même commit que la route.
+  const drop = (r: Route) => setViews((vs) => vs.filter((v) => v.route !== r));
+  useLayoutEffect(() => {
+    if (views.length < 2) return;
+    const id = window.setTimeout(
+      () => setViews((vs) => vs.filter((v) => v.route === route)),
+      reduced ? 0 : VIEW_FALLBACK_MS,
+    );
+    return () => window.clearTimeout(id);
+  }, [views, route, reduced]);
+  // Fond commun des vues plein cadre (le même que .ss-bg), peint une fois : c'est lui que
+  // découvrent le fondu enchaîné et la réduction quand la vue courante est plein cadre.
+  const backdrop = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (backdrop.current) paintGradient(backdrop.current);
+  }, []);
 
   const pages: Record<Route, ReactElement> = {
     home: <SmartScanView />,
@@ -129,26 +161,40 @@ function Shell() {
   return (
     <div className="cp-shell">
       <Sidebar />
-      <main className={`cp-main${hero ? " cp-main-hero" : " main"}`}>
-        {/* Vues plein cadre : la mention démo (et l'indisponibilité du moteur) sont dans la vue. */}
-        {demo && !hero && (
-          <div className="banner demo" role="status">
-            <FlaskConical aria-hidden /> {t("app.demo")}
-          </div>
-        )}
-        {info.engine_error && !hero && (
-          <div className="banner error" role="alert">
-            <TriangleAlert aria-hidden /> {t("app.engineError", { message: info.engine_error })}
-          </div>
-        )}
-        {info.prefs_warning && (
-          <div className="banner error cp-prefs" role="alert">
-            <TriangleAlert aria-hidden /> {info.prefs_warning}
-          </div>
-        )}
-        <div key={route} className="cp-view">
-          {pages[route]}
-        </div>
+      <main className={`cp-main${isHero(route) ? " cp-main-hero" : ""}`}>
+        <canvas ref={backdrop} className="cp-backdrop" aria-hidden="true" />
+        {views.map(({ route: r, enter }) => {
+          const hero = isHero(r);
+          const leaving = r !== route;
+          return (
+            <div
+              key={r}
+              className={`cp-view${hero ? " cp-view-hero" : " main"}${enter ? " cp-view-in" : ""}${leaving ? " cp-view-out" : ""}`}
+              inert={leaving}
+              onTransitionEnd={(e) => {
+                if (leaving && e.target === e.currentTarget && e.propertyName === "opacity") drop(r);
+              }}
+            >
+              {/* Vues plein cadre : la mention démo (et l'indisponibilité du moteur) sont dans la vue. */}
+              {demo && !hero && (
+                <div className="banner demo" role="status">
+                  <FlaskConical aria-hidden /> {t("app.demo")}
+                </div>
+              )}
+              {info.engine_error && !hero && (
+                <div className="banner error" role="alert">
+                  <TriangleAlert aria-hidden /> {t("app.engineError", { message: info.engine_error })}
+                </div>
+              )}
+              {info.prefs_warning && (
+                <div className="banner error cp-prefs" role="alert">
+                  <TriangleAlert aria-hidden /> {info.prefs_warning}
+                </div>
+              )}
+              {pages[r]}
+            </div>
+          );
+        })}
       </main>
     </div>
   );

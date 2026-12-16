@@ -111,23 +111,57 @@ export function springFromFeel(durationMs: number, bounce = 0): SpringParams {
   return { stiffness: w0 * w0, damping: 2 * zeta * w0, mass: 1 };
 }
 
-/** Échantillonne un ressort en `linear()` CSS, pour les animations CSS et WAAPI. */
-export function springToCss(p: SpringParams, eps = 0.001): { easing: string; durationMs: number } {
+/** Durée imposée à un ressort, comme `CASpringAnimation` quand `duration` est fixée. */
+export interface SpringCut {
+  /** Le ressort est échantillonné sur exactement cette durée, puis posé sur 1. */
+  durationMs: number;
+  /** Courbe appliquée au temps du ressort (Core Animation y applique `timingFunction`). */
+  timing?: Easing;
+}
+
+/**
+ * Échantillonne un ressort en `linear()` CSS, pour les animations CSS et WAAPI.
+ * Sans `cut`, la durée est celle où le ressort se pose (`settleTime`) ; avec `cut`, valeur
+ * s(timing(t / D) · D) sur [0, D], puis 1 à la fin (coupure à la Core Animation).
+ */
+export function springToCss(p: SpringParams, eps = 0.001, cut?: SpringCut): { easing: string; durationMs: number } {
   const s = spring(p);
-  const T = Math.max(0.05, s.settleTime(eps));
+  const T = cut ? cut.durationMs / 1000 : Math.max(0.05, s.settleTime(eps));
+  const warp = cut?.timing ?? linear;
   const n = Math.min(80, Math.max(12, Math.round(T * 60)));
   const pts: string[] = [];
-  for (let i = 0; i <= n; i++) pts.push(+s.at((T * i) / n).value.toFixed(4) + "");
+  for (let i = 0; i <= n; i++) pts.push(+s.at(cut ? T * warp(i / n) : (T * i) / n).value.toFixed(4) + "");
   pts[pts.length - 1] = "1";
   return { easing: `linear(${pts.join(", ")})`, durationMs: Math.round(T * 1000) };
 }
+
+/**
+ * Courbes de Core Animation (`kCAMediaTimingFunction…`, Apple), en CSS. Le binaire CMM n'emploie
+ * que celles-ci, aucune Bézier personnalisée (timing-analysis.md §6) : « EaseInEaseOut » du binaire
+ * = `caEaseInOut`.
+ */
+export const caEaseInOut = "cubic-bezier(0.42, 0, 0.58, 1)";
+export const caEaseIn = "cubic-bezier(0.42, 0, 1, 1)";
+export const caEaseOut = "cubic-bezier(0, 0, 0.58, 1)";
 
 /** Courbes nommées de CleanPeak. Une seule source pour l'app, le Lab et les tests. */
 export const curves = {
   standard: cubicBezier(0.4, 0, 0.2, 1),
   enter: cubicBezier(0.22, 1, 0.36, 1),
   exit: cubicBezier(0.55, 0, 1, 0.45),
-  inOut: cubicBezier(0.65, 0, 0.35, 1),
+  /** EaseInEaseOut de Core Animation : `caEaseInOut` en fonction. */
+  inOut: cubicBezier(0.42, 0, 0.58, 1),
   linear,
 } as const;
 export type CurveName = keyof typeof curves;
+
+/**
+ * Entrée d'un item de résultat : `CASpringAnimation("transform.scale")` de
+ * `SmartScanItemViewController` (binaire CMM) : 0 → 1, 0,5 s, damping 16, EaseInEaseOut.
+ * Raideur et masse ne sont pas dans le binaire : défauts de Core Animation (100, 1), soit
+ * ζ = 0,8 et ~1,5 % de dépassement, coupé à 500 ms.
+ */
+export const caItemIn = springToCss({ stiffness: 100, damping: 16, mass: 1 }, undefined, {
+  durationMs: 500,
+  timing: curves.inOut,
+});
