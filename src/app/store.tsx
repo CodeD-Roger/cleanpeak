@@ -2,9 +2,19 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { api, ApiError } from "../bridge/api";
 import type { AppInfo, CleanupOutcome, ScanProgress, ScanReport } from "../bridge/types";
 
-/** Routes RÉELLES uniquement : les modules à venir du menu ne sont pas des routes. */
+/**
+ * Routes de l'app. Les six modules en volume (`src/modules-3d/`) n'ont pas encore de moteur :
+ * leur vue est un aperçu étiqueté qui ne lit ni ne modifie rien. Les autres modules à venir du
+ * menu ne sont pas des routes.
+ */
 export type Route =
   | "home"
+  | "attachments"
+  | "trash"
+  | "threats"
+  | "privacy"
+  | "maintenance"
+  | "optimization"
   | "cleanup"
   | "storage"
   | "monitor"

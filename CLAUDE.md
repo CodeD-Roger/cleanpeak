@@ -265,3 +265,53 @@ P2 : macOS/Linux natifs, tray, signature, animations avancées.
 - Tests : `npm test`, `npm run typecheck`, `cargo test -p cleanpeak-core -p cleanpeak-platform`.
 - Vérif Windows locale : `cargo clippy -p cleanpeak-core -p cleanpeak-platform --tests --target x86_64-pc-windows-msvc -- -D warnings`.
 - CI : `gh run list`, `gh run view <id> --log-failed`.
+
+## Phase 5 — Modules 3D (lancée le 2026-12-16 ~13:30 UTC)
+
+CodeD-Roger a fourni (racine, non suivis) six pages autonomes faites avec ChatGPT, une par module :
+`CleanPeak-Courrier.html` (Pièces jointes), `-Corbeilles`, `-Menaces`, `-Confidentialite`,
+`-Maintenance`, `-Optimisation` (+ `CleanPeak-Pieces-jointes.mp4`). Chacune = sidebar maquette +
+`displayModel` (vertex/fragment/geometry base64, rendu WebGL 2 propre au module) + image de repli PNG +
+fond dégradé + `createScan`/`demoScan` (3,8 s ; certaines ont d'autres durées). Aucun branchement réel
+(seul Courrier attend `host.scanAttachments`). « Photos inutiles » n'est pas encore fait.
+Mandat : les intégrer dans l'app comme le Smart Scan, améliorer si besoin, via **un agent design
+Opus** ; puis retirer de la racine les fichiers utilisés/obsolètes (déplacés dans
+`~/atelier/archives/projet-nettoyeur-2026-12/` (tout y est rangé : les six HTML, la vidéo, Scan-04.html, UI-01.zip, Ardoise zip, installateur 0.2.17), pas supprimés). CodeD-Roger teste ensuite.
+Copies sans base64 pour lecture : scratchpad de session (temporaire).
+
+### Agent design — intégration (2026-12-16, en cours)
+- **Barre latérale : celle de l'app** (`src/app/Sidebar.tsx`), décision de CodeD-Roger. Des pages
+  fournies on ne reprend QUE la zone principale (scène 3D, titre, description, anneau/bouton, fond).
+- Code : `src/modules-3d/` = vue générique `ModuleHeroView.tsx` + `display.ts` (WebGL 2, options
+  par module : premultiplied/blend/uniform `verdict`) + un dossier par module
+  (`<id>/scene.vert|frag`, `geometry.json` importé à la demande, `rest.png`/`end.png` de repli).
+  Extraction depuis les pages : `~/atelier/projet-nettoyeur/2026-12-16-modules-3d/outils/split.py`.
+- Chorégraphie des pages : phase 0→1 = analyse (3,8 s ; Menaces 4 s), puis 1→2 = « action »
+  (vider / fermer le volet / maintenance / fusée ; 1,77 / 1,0 / 1,9 / 1,9 s) après ~0,73 s de pause.
+  Courrier n'a que 0→1. Menaces 1→2 = verdict simulé (sain/alerte) → **non repris** (règle
+  « aucune donnée simulée ») : la scène s'arrête à 1.
+- **Pas de backend** pour ces modules : le bouton s'appelle « Aperçu » (pas « Analyser »), mention
+  « Aperçu · aucun fichier n'est consulté ni modifié » visible, aucun chiffre, aucun bouton
+  « Vider/Nettoyer » simulé (règle « bouton actif = fonction réelle ») : l'aperçu joue 0→2 d'un trait.
+  Liens réels en fin d'aperçu : Optimisation → `startup`, Menaces → `security`, Corbeilles → panneau
+  Windows `recycle_bin` (`api.openPanel`, il n'y a pas de règle corbeille dans `crates/core`).
+- **État (2026-12-16 ~13:50 UTC)** : intégration faite et vue à 1536×1024 (repos, analyse, action, fin)
+  pour les six modules. Améliorations : ombre portée en fondu (elle était coupée net par les bords du
+  canevas, défaut cuit aussi dans les PNG d'origine), canevas élargi ×1,5, images fixes WebP
+  régénérées depuis le rendu corrigé (`outils/images-fixes.py`, serveur vite requis), documents qui
+  se soulèvent au passage du faisceau (Pièces jointes). Captures :
+  `~/atelier/projet-nettoyeur/2026-12-16-modules-3d/captures/` (`origine/` = pages fournies).
+- Pièges : un autre `vite` de ce dépôt tourne déjà sur 5173 → lancer le sien avec `--bypass-lock`.
+  Sous SwiftShader l'aperçu avance plus lentement que l'horloge réelle (images > 100 ms bornées) ;
+  pour capturer une phase précise, figer l'horloge depuis la page :
+  `import('/src/motion-engine/clock.ts').then(m=>m.ticker.timeScale=0)` (outil `cdp.py`, étape `until:`).
+- **Fin de l'agent design (2026-12-16 ~14:10 UTC)** : typecheck ✓, 55 tests ✓ (dont
+  `src/modules-3d/modules-3d.test.ts`), `vite build` ✓ (maillages = 6 morceaux à part, chargés à
+  l'ouverture du module, préchargés au repos par `requestIdleCallback`). Vérifié en captures :
+  1536×1024, 980×640, 1280×800 à 150 %, 2560×1440, 1000×1000, sans WebGL (`--disable-3d-apis` :
+  images fixes + faisceau CSS découpé par la silhouette), mouvement réduit (fin affichée directement,
+  « Revoir » ramène au repos), arrêt en cours, revoir (fondu fin → repos), aller-retour de vue,
+  lien Optimisation → Démarrage (l'entrée Optimisation reste allumée, `also` dans `Sidebar.tsx`).
+  Rien commité. Restes : la vidéo `CleanPeak-Pieces-jointes.mp4` montre des fichiers (photo, vidéo,
+  ZIP, DOC) qui sortent tour à tour de l'enveloppe : absents des maillages fournis, non faits.
+  À valider sur Windows : perf réelle GPU, 125 %, `open_panel recycle_bin`.

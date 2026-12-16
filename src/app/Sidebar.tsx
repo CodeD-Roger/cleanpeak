@@ -1,5 +1,6 @@
-// Menu latéral de la maquette CleanPeak-UI-01. Une entrée n'est active que si elle mène à un
-// module RÉEL du produit ; les modules à venir sont visibles, focalisables, et annoncés comme
+// Menu latéral de la maquette CleanPeak-UI-01. Une entrée est active si elle mène à un module
+// réel ou à l'aperçu en volume d'un module (`src/modules-3d/`, étiqueté, sans effet sur le
+// système) ; les autres modules à venir sont visibles, focalisables, et annoncés comme
 // « Bientôt disponible » (aria-disabled, aucune action).
 
 import type { CSSProperties } from "react";
@@ -20,6 +21,8 @@ interface Entry {
   /** Bord gauche du cadrage (défaut 34). */
   x?: number;
   route?: Route;
+  /** Autres routes qui gardent l'entrée allumée (vue atteinte depuis ce module). */
+  also?: Route[];
 }
 
 const TOP: Entry = { key: "menu.smartScan", icon: "smart-scan", y: 122, route: "home" };
@@ -28,24 +31,25 @@ const GROUPS: { key: string; items: Entry[] }[] = [
     key: "menu.groupCleaning",
     items: [
       { key: "menu.systemFiles", icon: "fichiers-systeme", y: 215, route: "cleanup" },
-      { key: "menu.attachments", icon: "pieces-jointes", y: 258 },
+      { key: "menu.attachments", icon: "pieces-jointes", y: 258, route: "attachments" },
       { key: "menu.photos", icon: "photos-inutiles", y: 302 },
-      { key: "menu.trash", icon: "corbeilles", y: 343 },
+      { key: "menu.trash", icon: "corbeilles", y: 343, route: "trash" },
     ],
   },
   {
     key: "menu.groupProtection",
     items: [
-      { key: "menu.threats", icon: "detection-menaces", y: 432 },
-      { key: "menu.privacy", icon: "confidentialite", y: 474 },
+      { key: "menu.threats", icon: "detection-menaces", y: 432, route: "threats" },
+      { key: "menu.privacy", icon: "confidentialite", y: 474, route: "privacy" },
     ],
   },
   {
     key: "menu.groupPerformance",
     items: [
-      { key: "menu.maintenance", icon: "maintenance", y: 561 },
-      // Programmes lancés au démarrage : l'optimisation réelle disponible aujourd'hui.
-      { key: "menu.optimization", icon: "optimisation", y: 603, route: "startup" },
+      { key: "menu.maintenance", icon: "maintenance", y: 561, route: "maintenance" },
+      // Aperçu en volume ; il mène aux programmes au démarrage (l'optimisation réelle d'aujourd'hui),
+      // qui gardent cette entrée allumée.
+      { key: "menu.optimization", icon: "optimisation", y: 603, route: "optimization", also: ["startup"] },
     ],
   },
   {
@@ -85,7 +89,7 @@ function Icon({ e }: { e: Entry }) {
 function Item({ e, t, compact = false }: { e: Entry; t: T; compact?: boolean }) {
   const { route, go, scan } = useStore();
   const label = t(e.key);
-  const active = e.route != null && route === e.route;
+  const active = e.route != null && (route === e.route || !!e.also?.includes(route));
   if (!e.route) {
     return (
       <button type="button" className="cp-item soon" aria-disabled="true" title={`${label} · ${t("ss.soon")}`}>

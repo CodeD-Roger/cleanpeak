@@ -7,6 +7,8 @@ import { I18nProvider, detectLocale, translator, useI18n, type Locale } from "..
 import { Skeleton } from "../components/ui";
 import { StoreProvider, useStore, type Route } from "./store";
 import { SmartScanView } from "../smart-scan/SmartScanView";
+import { ModuleHeroView } from "../modules-3d/ModuleHeroView";
+import { isModuleRoute } from "../modules-3d/modules";
 import { Cleanup } from "../modules/Cleanup";
 import { Storage } from "../modules/Storage";
 import { Monitor } from "../modules/Monitor";
@@ -103,10 +105,17 @@ export function App() {
 function Shell() {
   const { route, demo, info } = useStore();
   const { t } = useI18n();
-  const hero = route === "home";
+  // Vues plein cadre (fond dégradé, scène) : l'accueil et les modules en volume.
+  const hero = route === "home" || isModuleRoute(route);
 
   const pages: Record<Route, ReactElement> = {
     home: <SmartScanView />,
+    attachments: <ModuleHeroView id="attachments" />,
+    trash: <ModuleHeroView id="trash" />,
+    threats: <ModuleHeroView id="threats" />,
+    privacy: <ModuleHeroView id="privacy" />,
+    maintenance: <ModuleHeroView id="maintenance" />,
+    optimization: <ModuleHeroView id="optimization" />,
     cleanup: <Cleanup />,
     storage: <Storage />,
     monitor: <Monitor />,
@@ -121,7 +130,7 @@ function Shell() {
     <div className="cp-shell">
       <Sidebar />
       <main className={`cp-main${hero ? " cp-main-hero" : " main"}`}>
-        {/* Sur l'accueil, la mention démo et l'indisponibilité du moteur sont dans la vue. */}
+        {/* Vues plein cadre : la mention démo (et l'indisponibilité du moteur) sont dans la vue. */}
         {demo && !hero && (
           <div className="banner demo" role="status">
             <FlaskConical aria-hidden /> {t("app.demo")}
