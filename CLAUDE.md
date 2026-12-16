@@ -298,6 +298,26 @@ Données brutes extraites du bundle CMM : `~/atelier/projet-nettoyeur/cmm-analys
 - **À valider sur Windows/Mac par CodeD-Roger** : labels FR longs à 185 px (« Fichiers volumineux »
   tronque en ellipsis), rendu PNG 512×512 à ~30 px cible dans WebView2, captures 1024/1280/1536/2560.
 
+**Tâche 8 livrée — Exercice 1 bouclé** : commit `5226fc4` sur `reproduction-fidelite`,
+`docs/motion-design/rapport-fidelite.md` (237 lignes). **Note globale 7,6/10** sur 22 vues.
+- Tête (9/10) : Sidebar desktop, transition de vue, SmartScan hero.
+- Queue : Sidebar responsive < 1040 px (5/10, défaut CSS réel — le media query
+  `src/styles/app.css:999` passe `--sidebar-w` à 72 px mais ne masque pas les libellés
+  `.cp-item span` ni ne centre les items) ; SmartScan progress vs CMM (7/10, divergence
+  assumée) ; vues classiques (7/10 en moyenne).
+- Vite tourné à la main sur port 5176 pour les captures CDP, tué en fin de T8 (zéro
+  processus laissé).
+- **Deux reliquats connus** avant exercice 2 : (1) sidebar responsive < 1040 px à corriger,
+  (2) icônes `src/cmm/icons/` du bundle CMM à remplacer (déjà noté Phase 3, relève naturellement
+  de l'exercice 2 §2.2). Le reste (laptop + bouton menthe, scènes 3D) est assumé par Phase 4/5.
+- **Décision CodeD-Roger pour la suite** : corriger le responsive sur `reproduction-fidelite`
+  d'abord, ou passer direct à l'exercice 2 (réinvention CleanPeak, §2.2 remplacement assets
+  rend le point 2 automatique) ?
+
+**État branche `reproduction-fidelite`** (locale, non poussée, 8 commits au-dessus de `d9a4170`) :
+d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 → 1a9106c (T7) → 9ebbc61
+(CLAUDE.md) → 5226fc4 (T8 rapport). 60/60 tests ✓, `vite build` ✓.
+
 **Pièges animation :**
 - Transition CSS retardée par montage WebGL (~680 ms) → toujours démonter une vue sur `transitionend`, jamais sur un timer fixe
 - `ScanFeed` en mode interpolé : `finished` doit recevoir exactement `1`, pas `0.99986`
