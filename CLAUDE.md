@@ -316,3 +316,4 @@ Copies sans base64 pour lecture : scratchpad de session (temporaire).
   Rien commité. Restes : la vidéo `CleanPeak-Pieces-jointes.mp4` montre des fichiers (photo, vidéo,
   ZIP, DOC) qui sortent tour à tour de l'enveloppe : absents des maillages fournis, non faits.
   À valider sur Windows : perf réelle GPU, 125 %, `open_panel recycle_bin`.
+- **Publiée : v0.2.19** (2026-12-16 15:45 UTC, run 49835096767 vert, Windows + macOS) = modules 3D. À tester visuellement par CodeD-Roger.
