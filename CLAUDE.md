@@ -206,6 +206,9 @@ Décisions de CodeD-Roger (2026-12-16) : dépôt **public `CodeD-Roger/cleanpeak
   `cleanpeak-releases`, aucun accès au dépôt de code) ; (2) fusionner `mise-a-jour-distance` + `refonte-ui` (autre session) dans `main` en
   un seul push = première version publiée, à installer une dernière fois à la main ; (3) vérifier
   sur Windows : Réglages → Mises à jour, puis un 2e push pour voir la mise à jour arriver.
+- **2026-12-16 ~04:20 UTC** : la session de la refonte est morte (coupure SSH) ; son travail, vérifié
+  (tsc ✓, 46 tests ✓, vite build ✓, UpdateProvider + badge branchés), a été commité sur `main` avec
+  la fusion de `mise-a-jour-distance`, puis poussé = première version publiée par la CI.
 - Fichiers de l'updater (ne pas écraser) : `src-tauri/src/update.rs`, `src/app/update.tsx`
   (`UpdateProvider demo=…` doit envelopper Sidebar ET Settings), carte dans `Settings.tsx`,
   `scripts/scan-secrets.pl`, job `publish` de `ci.yml`.
