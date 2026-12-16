@@ -21,12 +21,20 @@ export function Logo() {
 }
 
 export function PageHead({ title, sub, actions, icon }: { title: string; sub?: string; actions?: ReactNode; icon?: string }) {
-  // Icône CMM X 4.15.15 (PNG 512×512) alignée sur le titre : même repère visuel que la sidebar,
-  // fidélité Phase 6. `icon` optionnel : rien s'affiche si la route n'a pas d'équivalent CMM X.
+  // Icône CleanPeak duotone (exercice 2.2) inlinée pour que `currentColor` et
+  // `var(--cp-cuivre-500)` héritent du style de la page. `icon` = markup SVG brut (string)
+  // fourni par ROUTE_ICONS ; `undefined` ⇒ pas d'icône. Le markup provient d'assets au build,
+  // jamais d'une entrée utilisateur, d'où `dangerouslySetInnerHTML` sans échappement.
   return (
     <header className="page-head">
       <div className="page-head-main">
-        {icon && <img className="page-head-icon" src={icon} alt="" aria-hidden="true" draggable={false} />}
+        {icon && (
+          <span
+            className="page-head-icon"
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: icon }}
+          />
+        )}
         <div>
           <h1 className="page-title">{title}</h1>
           {sub && <p className="page-sub">{sub}</p>}
