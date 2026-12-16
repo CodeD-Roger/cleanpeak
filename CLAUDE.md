@@ -356,6 +356,26 @@ pierre + trombone (Pièces jointes), bouclier pentagonal taillé (Menaces), tach
   pour Doublons).
 - 60/60 tests ✓, `vite build` ✓ CSS 30,53 kB inchangé (SVG non embarqués tant que non importés).
 
+**Branchement identité + icônes livré** (commits `730ff09` → `b0313ec` → `7be0dbc` → `4d2c1dc`,
+7 fichiers +380/−194, 60/60 tests ✓, `vite build` ✓ CSS 37,47 Kio) : `identity.css` importé
+dans `main.tsx` avant `app.css` ; `tokens.css` remappé (bg → `--cp-ardoise-900`, text →
+`--cp-craie-50`, accent → `--cp-cuivre-500`, mode clair sur papier/encre) ; `Sidebar.tsx` sert
+les 15 SVG duotone (plus de PNG CMM) ; `PageHead.icon` prend un SVG inline via
+`dangerouslySetInnerHTML` ; `accents.ts` bascule sur la palette terre (cuivre action principale,
+lagon info/dépendances, malachite OS sain, soufre choix utilisateur, rouille alerte).
+- **Pièges résolus** : Vite transformait `?url` en data URL → impossible de retrouver le slug,
+  résolu par table `ICON_SLUG` dans Sidebar ; `color: #fff` hardcodé cassait le mode light, passé
+  à `color: inherit`. `src/cmm/icons/` non référencé mais conservé (règle code mort).
+- **Captures** `/tmp/claude-1000/s/441287372957/scratchpad/branchement-identite/` :
+  `home-1536-dark.png`, `home-1536-light.png`, `home-1000.png` (sidebar condensée), `cleanup.png`
+  (entièrement sur identité ardoise), `attachments.png`.
+- **Reliquats hors scope — restent en rose/mauve/turquoise** : SmartScanView du home (scope 2.3),
+  6 scènes modules 3D (scope 2.4), icônes de pied quarantaine/surveillance/sécurité Windows
+  (passent OK sur ardoise, hors scope 2.2).
+- **Questions ouvertes** : (1) accent sidebar actif = par-module (choix actuel, `color-mix 24%`
+  avec l'accent de la route) ou uniforme cuivre ? (2) actif mode clair = cuivre 18 % sur papier
+  — un peu pâle, acceptable mais remontable à 25 %.
+
 **État branche `reproduction-fidelite`** (locale, non poussée, 10 commits au-dessus de
 `d9a4170`) : d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 →
 1a9106c (T7) → 9ebbc61 (CLAUDE.md) → 5226fc4 (T8 rapport) → fe783a6 (CLAUDE.md T8) →
