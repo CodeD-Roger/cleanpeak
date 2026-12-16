@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+  <path d="M2.5 20 L9 9 L14 15 L17 11 L21.5 20 Z" stroke="currentColor" stroke-width="1.5"/>
+  <path d="M5 5 L13.5 13.5" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
+  <circle cx="13.5" cy="13.5" r="1.4" fill="var(--cp-cuivre-500,#B8744A)"/>
+</svg>

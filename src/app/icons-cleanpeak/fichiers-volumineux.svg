@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+  <rect x="3" y="4" width="18" height="6" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
+  <rect x="5" y="11" width="14" height="4" stroke="currentColor" stroke-width="1.5"/>
+  <rect x="8" y="16" width="8" height="4" stroke="currentColor" stroke-width="1.5"/>
+  <circle cx="18" cy="7" r="1" fill="var(--cp-cuivre-500,#B8744A)"/>
+</svg>
