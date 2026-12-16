@@ -244,6 +244,19 @@ export const fr = {
   "history.status.cancelled": "annulé",
   "history.detail": "{files} fichiers · sélection {selected} · déplacés {moved} · libérés {freed}",
 
+  "update.title": "Mises à jour",
+  "update.current": "Version installée : {version}",
+  "update.check": "Rechercher une mise à jour",
+  "update.checking": "Recherche…",
+  "update.upToDate": "CleanPeak est à jour.",
+  "update.available": "Version {version} disponible",
+  "update.install": "Mettre à jour et relancer",
+  "update.downloading": "Téléchargement… {percent}",
+  "update.downloadingUnknown": "Téléchargement… {size}",
+  "update.installing": "Installation, CleanPeak va se relancer…",
+  "update.badge": "Mise à jour",
+  "update.demo": "Non disponible en mode démo.",
+  "update.signed": "Chaque mise à jour est signée ; une archive dont la signature ne correspond pas est refusée.",
   "settings.title": "Réglages",
   "settings.language": "Langue",
   "settings.languageAuto": "Automatique",
@@ -259,7 +272,7 @@ export const fr = {
   "settings.remove": "Retirer",
   "settings.noExclusions": "Aucune exclusion.",
   "settings.about": "À propos",
-  "settings.aboutText": "CleanPeak {version} — logiciel libre (Apache-2.0). Aucune donnée ne quitte cet ordinateur : pas de compte, pas de télémétrie, pas de connexion réseau.",
+  "settings.aboutText": "CleanPeak {version} — logiciel libre (Apache-2.0). Aucune donnée ne quitte cet ordinateur : pas de compte, pas de télémétrie. Seule connexion : la vérification des mises à jour sur GitHub, sans aucune donnée personnelle.",
   "settings.unsigned": "Cette version alpha n'est pas signée : Windows SmartScreen peut afficher un avertissement à l'installation.",
 };
 export type Dict = typeof fr;

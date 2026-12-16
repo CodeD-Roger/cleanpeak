@@ -6,6 +6,7 @@ import { ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n, type Locale } from "../i18n";
 import { useAppearance, type ThemePref } from "../app/App";
 import { useStore } from "../app/store";
+import { UpdateCard } from "../app/update";
 
 export function Settings() {
   const { t } = useI18n();
@@ -87,6 +88,9 @@ export function Settings() {
           ))}
         </div>
       )}
+
+      <h2 className="section-title">{t("update.title")}</h2>
+      <UpdateCard version={info.version} />
 
       <h2 className="section-title">{t("settings.about")}</h2>
       <p className="muted">{t("settings.aboutText", { version: info.version })}</p>

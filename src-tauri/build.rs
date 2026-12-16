@@ -24,6 +24,8 @@ const COMMANDS: &[&str] = &[
     "startup_list",
     "security_status",
     "open_panel",
+    "update_check",
+    "update_install",
 ];
 
 fn main() {

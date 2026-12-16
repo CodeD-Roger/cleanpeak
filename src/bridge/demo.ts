@@ -254,6 +254,10 @@ export const demo = {
       case "quarantine_reveal":
       case "open_panel":
         throw refused("l'ouverture de dossiers et panneaux système");
+      case "update_check":
+      case "update_install":
+        // Mode démo : aucune connexion réseau, aucune installation.
+        throw { code: "demo", message: "update unavailable in demo mode" };
       default:
         throw { code: "unknown_command", message: cmd };
     }

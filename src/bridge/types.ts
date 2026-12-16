@@ -145,6 +145,18 @@ export interface Capabilities {
   panels: boolean;
 }
 
+export interface UpdateCheck {
+  current: string;
+  /** null : l'application est à jour. */
+  available: { version: string; notes: string | null; date: string | null } | null;
+}
+
+export interface UpdateProgress {
+  downloaded: number;
+  /** null : taille inconnue, affichage indéterminé. */
+  total: number | null;
+}
+
 export interface AppInfo {
   version: string;
   contract: number;
