@@ -1,7 +1,8 @@
 # CleanPeak (nom de travail)
 
 Nettoyage, diagnostic et entretien d'ordinateur. Gratuit, open source (Apache-2.0),
-sans compte, sans télémétrie, sans connexion réseau. Windows 11 d'abord ; macOS et Linux ensuite.
+sans compte, sans télémétrie. Seule connexion réseau : la vérification des mises à jour
+(lecture d'un fichier public `latest.json` sur GitHub, aucune donnée envoyée). Windows 11 d'abord ; macOS et Linux ensuite.
 
 > **Alpha.** Rien n'est jamais supprimé : le nettoyage déplace les fichiers dans une quarantaine
 > restaurable. Le binaire n'est pas signé : Windows SmartScreen peut afficher un avertissement.

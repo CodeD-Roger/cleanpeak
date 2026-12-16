@@ -21,6 +21,15 @@ export function scanFraction(p: ScanProgressEvent, softScale = 4000): number {
   return Math.min(1, (p.rule_index + 0.9 * within) / p.rule_count);
 }
 
+/**
+ * Fraction stricte : seules les règles TERMINÉES comptent (aucune estimation dans une règle dont
+ * le volume est inconnu). `null` si le total n'est pas fiable : l'interface reste indéterminée.
+ */
+export function strictScanFraction(p: ScanProgressEvent): number | null {
+  if (!(p.rule_count > 0) || !(p.rule_index >= 0)) return null;
+  return Math.min(1, p.rule_index / p.rule_count);
+}
+
 export interface ScanTrace {
   kind: "cleanpeak-scan-trace";
   note: string;

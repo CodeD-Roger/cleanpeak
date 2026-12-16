@@ -5,7 +5,9 @@
 //! - les erreurs sont typées (`IpcError { code, message }`), jamais avalées.
 
 use cleanpeak_core::history::HistoryEntry;
-use cleanpeak_core::model::{CleanupOutcome, IpcError, RestoreOutcome, ScanReport, CONTRACT_VERSION};
+use cleanpeak_core::model::{
+    CleanupOutcome, IpcError, RestoreOutcome, ScanReport, CONTRACT_VERSION,
+};
 use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
@@ -20,6 +22,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
+
+mod update;
 
 type Res<T> = Result<T, IpcError>;
 
@@ -122,7 +126,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static
 
 #[derive(Serialize)]
 struct AppInfo {
-    version: &'static str,
+    version: String,
     contract: u32,
     capabilities: Capabilities,
     engine_error: Option<String>,
@@ -132,7 +136,7 @@ struct AppInfo {
 }
 
 #[tauri::command]
-fn app_info(state: State<AppState>, warning: State<PrefsWarning>) -> AppInfo {
+fn app_info(app: AppHandle, state: State<AppState>, warning: State<PrefsWarning>) -> AppInfo {
     let p = state
         .0
         .prefs
@@ -140,7 +144,8 @@ fn app_info(state: State<AppState>, warning: State<PrefsWarning>) -> AppInfo {
         .unwrap_or_else(|e| e.into_inner())
         .clone();
     AppInfo {
-        version: env!("CARGO_PKG_VERSION"),
+        // Version de tauri.conf.json : celle que compare la mise à jour (0.2.N en CI).
+        version: app.package_info().version.to_string(),
         contract: CONTRACT_VERSION,
         capabilities: cleanpeak_platform::capabilities(),
         engine_error: state.0.engine.as_ref().err().cloned(),
@@ -557,6 +562,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Pending::default())
         .manage(state)
         .manage(PrefsWarning(prefs_warning))
         .invoke_handler(tauri::generate_handler![
@@ -583,6 +590,8 @@ pub fn run() {
             startup_list,
             security_status,
             open_panel,
+            update::update_check,
+            update::update_install,
         ])
         .setup(|app| {
             // Garde-fou : la fenêtre ne charge que le contenu local embarqué.

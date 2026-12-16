@@ -146,6 +146,70 @@ retirer avant toute diffusion (contraire à « animations originales, exclusives
 Commits locaux non poussés (CodeD-Roger renomme le dépôt GitHub lui-même).
 Note : le concept « ardoise » date d'avant le renommage en CleanPeak — à confirmer par CodeD-Roger.
 
+## Phase 4 — Refonte de l'interface « CleanPeak-UI-01 » (lancée le 2026-12-16)
+
+Fournis par CodeD-Roger (racine, non suivis) : `CleanPeak-UI-01.zip` (maquette `assets/design.png`
+1536×1024, démo HTML, sources séparées, `PROMPT-CLAUDE.md` = cahier des charges) et
+`CleanPeak-Scan-04.html` (scène 3D V4 du portable, référence de mouvement ; identique à
+`reference/` du zip). Extraits dans `~/atelier/projet-nettoyeur/2026-12-16-ui-01/`.
+Mandat : intégrer **seulement l'accueil + Smart Scan** au projet, niveau « exceptionnel », carte
+blanche pour aller plus loin, **2 agents max**. Rien publier.
+
+Décisions prises (session 2026-12-16) :
+- Le shell CMM (`src/cmm/`, marque « CleanMyMac », icônes extraites, modules simulés) est
+  **débranché** de l'app au profit du nouveau shell ; fichiers laissés en place (décision de
+  suppression = CodeD-Roger). Les routes réelles d'avant le clone (Cleanup, Storage, Monitor, Apps,
+  Startup, Security, Recovery, Settings) sont **rebranchées** dans le nouveau menu.
+- Barre de titre : `decorations` Tauri par défaut = natives → pas de boutons de fenêtre maison.
+- Progression : `ScanFeed` du moteur de mouvement (`scanFraction` : règle courante + avancée
+  asymptotique dans la règle ; lissée, jamais devant le réel, 100 % à la résolution de `scan_start`
+  seulement ; aucun % avant le premier événement = état indéterminé). Fin → vue Nettoyage
+  (`src/modules/Cleanup.tsx`) après la retombée des applications (~1,4 s).
+- `store.startScan(onProgress)` = analyse **partagée** : un second appel s'abonne à l'analyse en
+  cours (vue quittée puis rouverte) au lieu d'en lancer une autre ; renvoie l'issue réelle.
+- Menu : Fichiers système → Cleanup, Optimisation → Startup, Désinstallation → Apps, Fichiers
+  volumineux → Storage, Réglages → Settings ; Quarantaine / Surveillance / Sécurité Windows =
+  raccourcis à droite de Réglages. Autres entrées : « Bientôt disponible » (aria-disabled).
+- Pictogrammes : 20 SVG de l'agent design (`src/app/icons/`, générateur :
+  `~/atelier/projet-nettoyeur/2026-12-16-icones/variante-volume/outils/gen.mjs`). Le portable au
+  repos reste un cadrage de `src/smart-scan/art/maquette.png` (exigé par la maquette).
+
+### État (2026-12-16, ~03:15 UTC)
+- Fait : `src/smart-scan/` (contrôleur + tests, dalle WebGL 2 V4, fond, vue), `src/app/Sidebar.tsx`
+  + `shell.css`, routes réelles rebranchées, liens cassés réparés (`privacy`→`recovery`…).
+  tsc ✓, 45 tests ✓. Captures 1536×1024 / 1280×800 / 1024×720 / 980×640, 150 %, sans WebGL,
+  mouvements réduits : `~/atelier/projet-nettoyeur/2026-12-16-ui-01/captures/` (outil `outils/cdp.py`).
+- Coordination : l'autre session (updater) est sur la branche `mise-a-jour-distance` ; mon
+  travail va sur `refonte-ui` (partie de la sienne : `App.tsx` importe `./update`). **Ne pas
+  pousser sur main** : chaque push publie une version.
+- À valider sur Windows : WebView2 à 100/125/150 %, perf réelle de la dalle, analyse réelle longue.
+
+## Mise à jour à distance (demandée le 2026-12-16)
+
+CodeD-Roger veut cliquer « Mettre à jour » dans l'app au lieu de retélécharger l'installateur.
+Décisions de CodeD-Roger (2026-12-16) : dépôt **public `CodeD-Roger/cleanpeak-releases`**
+(installateurs signés + `latest.json` seulement, le code reste privé, modèle Tempo/`tempo-releases`) ;
+**une version publiée à chaque push sur `main`** (CI verte), numérotée `0.2.<run_number>`.
+- Brique copiée : `~/git/tempo` (`tauri-plugin-updater`, `release.yml`, `scripts/scan-secrets.pl`).
+- Clé de signature : `~/.cleanpeak/updater.key` (+ `.password`, `.pub`) ; secrets
+  `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` sur `projet-nettoyeur`. **La perdre = plus aucune mise à jour.**
+- `RELEASES_TOKEN` : jeton GitHub à grain fin limité à `cleanpeak-releases` (Contents R/W) — ne se
+  crée que dans l'interface web GitHub → à faire par CodeD-Roger.
+- WebView2 passé en `embedBootstrapper` : l'installateur hors ligne (302 Mo) rendait chaque mise
+  à jour énorme. Windows 11 intègre déjà WebView2.
+- La version déjà installée (alpha.1) n'a pas l'updater : **un dernier téléchargement manuel** est nécessaire.
+- **État (2026-12-16 ~03:00 UTC)** : tout est commité sur la branche **`mise-a-jour-distance`**
+  (poussée ; CI lancée à la main, run 49703038216 **vert** : app compilée avec l'updater, installateur
+  signé 7,4 Mo, test de fumée OK, `.sig` Windows + macOS présents, anti-secrets OK). Job `publish`
+  sauté hors `main` (normal). Rien sur `main`.
+- **Reste** : (1) ~~`RELEASES_TOKEN`~~ posé le 2026-12-16 04:09 UTC (vérifié : écriture sur
+  `cleanpeak-releases`, aucun accès au dépôt de code) ; (2) fusionner `mise-a-jour-distance` + `refonte-ui` (autre session) dans `main` en
+  un seul push = première version publiée, à installer une dernière fois à la main ; (3) vérifier
+  sur Windows : Réglages → Mises à jour, puis un 2e push pour voir la mise à jour arriver.
+- Fichiers de l'updater (ne pas écraser) : `src-tauri/src/update.rs`, `src/app/update.tsx`
+  (`UpdateProvider demo=…` doit envelopper Sidebar ET Settings), carte dans `Settings.tsx`,
+  `scripts/scan-secrets.pl`, job `publish` de `ci.yml`.
+
 ## Décisions techniques
 
 - **Tauri 2 + Rust + React/TypeScript/Vite**. Workspace Cargo : `crates/core` (moteur pur,

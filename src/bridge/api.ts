@@ -18,6 +18,8 @@ import type {
   StartupEntry,
   StorageLevel,
   StorageSummary,
+  UpdateCheck,
+  UpdateProgress,
   SystemPanel,
   SystemSnapshot,
 } from "./types";
@@ -98,4 +100,8 @@ export const api = {
   startupList: () => call<StartupEntry[]>("startup_list"),
   securityStatus: () => call<SecurityStatus>("security_status"),
   openPanel: (panel: SystemPanel) => call<void>("open_panel", { panel }),
+  updateCheck: () => call<UpdateCheck>("update_check"),
+  /** Installe la mise à jour trouvée par le dernier `updateCheck`, puis relance l'application. */
+  updateInstall: () => call<void>("update_install"),
+  onUpdateProgress: (cb: (p: UpdateProgress) => void) => listen<UpdateProgress>("update-progress", cb),
 };

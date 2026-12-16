@@ -55,7 +55,16 @@ export function Cleanup() {
 
   const sizes = useMemo(() => new Map((report?.candidates ?? []).map((c) => [c.id, c.size])), [report]);
   const selectedBytes = [...scan.selection].reduce((a, id) => a + (sizes.get(id) ?? 0), 0);
-  const canClean = info.capabilities.cleanup && !demo && !info.engine_error;
+  // Pendant une analyse, le plan affiché va être remplacé : aucun nettoyage possible.
+  const scanning = scan.status === "running";
+  const canClean = info.capabilities.cleanup && !demo && !info.engine_error && !scanning;
+  // La confirmation porte sur UNE session : elle se referme si le plan change.
+  const sessionId = report?.session_id ?? null;
+  const [confirmFor, setConfirmFor] = useState<string | null>(null);
+  if (confirm && confirmFor !== sessionId) {
+    setConfirm(false);
+    setConfirmFor(sessionId);
+  }
 
   if (outcome) {
     const skippedTotal = outcome.skipped.reduce((a, s) => a + s.count, 0);
@@ -78,7 +87,7 @@ export function Cleanup() {
           {outcome.warning && <Note kind="warn">{outcome.warning}</Note>}
           <p className="faint">{t("cleanup.doneRestoreHint")}</p>
           <div className="row" style={{ marginTop: 16 }}>
-            <button className="btn" onClick={() => go("privacy")}>
+            <button className="btn" onClick={() => go("recovery")}>
               <Archive aria-hidden="true" /> {t("nav.recovery")}
             </button>
             <button className="btn ghost" onClick={() => go("home")}>
@@ -248,7 +257,10 @@ export function Cleanup() {
                 : t("cleanup.selected", { count: formatNumber(scan.selection.size, locale), size: formatBytes(selectedBytes, locale) })}
           </div>
         </div>
-        <button className="btn primary big" disabled={!canClean || expired || scan.selection.size === 0 || busy} onClick={() => setConfirm(true)}>
+        <button className="btn primary big" disabled={!canClean || expired || scan.selection.size === 0 || busy} onClick={() => {
+            setConfirmFor(sessionId);
+            setConfirm(true);
+          }}>
           <ShieldCheck aria-hidden="true" /> {t("cleanup.action")}
         </button>
       </div>

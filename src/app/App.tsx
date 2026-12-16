@@ -1,17 +1,22 @@
-import "../cmm/cmm.css";
+import "./shell.css";
+import { FlaskConical, TriangleAlert } from "lucide-react";
 import { createContext, useContext, useEffect, useState, type ReactElement } from "react";
 import { api, isTauri } from "../bridge/api";
 import type { AppInfo } from "../bridge/types";
-import { I18nProvider, detectLocale, useI18n, type Locale } from "../i18n";
+import { I18nProvider, detectLocale, translator, useI18n, type Locale } from "../i18n";
 import { Skeleton } from "../components/ui";
 import { StoreProvider, useStore, type Route } from "./store";
-import { SmartScan } from "../cmm/SmartScan";
-import {
-  SystemJunk, Mail, Photos, Trash, Laof,
-  Malware, Privacy, Maintenance, Optimization,
-  Apps, Updater, Extensions, Files, Shredder,
-} from "../cmm/modules";
-import { MODULE_ICONS } from "../cmm/icons";
+import { SmartScanView } from "../smart-scan/SmartScanView";
+import { Cleanup } from "../modules/Cleanup";
+import { Storage } from "../modules/Storage";
+import { Monitor } from "../modules/Monitor";
+import { Apps } from "../modules/Apps";
+import { Startup } from "../modules/Startup";
+import { Security } from "../modules/Security";
+import { Recovery } from "../modules/Recovery";
+import { Settings } from "../modules/Settings";
+import { Sidebar } from "./Sidebar";
+import { UpdateProvider } from "./update";
 
 // ---- Appearance context ------------------------------------------------
 
@@ -38,6 +43,12 @@ export function App() {
   const [sysTheme, setSysTheme] = useState(systemTheme);
 
   useEffect(() => {
+    // Le pilote de démonstration est réservé au développement et aux tests : une version
+    // compilée sans pont Tauri affiche une indisponibilité explicite, jamais des données fictives.
+    if (!isTauri() && import.meta.env.PROD) {
+      setFatal(new Error(translator(detectLocale())("ss.unavailableText", { message: "Tauri" })));
+      return;
+    }
     api
       .appInfo()
       .then((i) => {
@@ -78,146 +89,55 @@ export function App() {
     <I18nProvider locale={locale}>
       <AppearanceCtx.Provider value={appearance}>
         <StoreProvider info={info} demo={!isTauri()}>
-          <Shell />
+          <UpdateProvider demo={!isTauri()}>
+            <Shell />
+          </UpdateProvider>
         </StoreProvider>
       </AppearanceCtx.Provider>
     </I18nProvider>
   );
 }
 
-// ---- Navigation — 15 modules CleanMyMac X (specs ModulesListWindowController) ---
-
-// Structure exacte de la sidebar extraite du NIB (ordre + groupes)
-const NAV: { group?: string; separator?: true; items: { route: Route; label: string }[] }[] = [
-  {
-    items: [
-      { route: "home", label: "Smart Scan" },
-    ],
-  },
-  {
-    separator: true,
-    items: [
-      { route: "system-junk",  label: "System Junk" },
-      { route: "mail",         label: "Mail Attachments" },
-      { route: "photos",       label: "Photo Junk" },
-      { route: "trash",        label: "Trash Bins" },
-      { route: "laof",         label: "Large & Old Files" },
-    ],
-  },
-  {
-    group: "Protection",
-    items: [
-      { route: "malware",  label: "Malware Removal" },
-      { route: "privacy",  label: "Privacy" },
-    ],
-  },
-  {
-    group: "Speed",
-    items: [
-      { route: "maintenance",  label: "Maintenance" },
-      { route: "optimization", label: "Optimization" },
-    ],
-  },
-  {
-    group: "Files",
-    items: [
-      { route: "apps",       label: "Applications" },
-      { route: "updater",    label: "Updater" },
-      { route: "extensions", label: "Extensions" },
-      { route: "files",      label: "File Manager" },
-      { route: "shredder",   label: "Shredder" },
-    ],
-  },
-];
-
-// ---- Shell -------------------------------------------------------------
-
-function NavIcon({ route, active }: { route: Route; active: boolean }) {
-  const src = MODULE_ICONS[route];
-  return (
-    <span className="cmm-nav-icon" aria-hidden>
-      <img
-        src={src}
-        width={22}
-        height={22}
-        alt=""
-        style={{
-          borderRadius: "22%",
-          objectFit: "contain",
-          opacity: active ? 1 : 0.75,
-          transition: "opacity 160ms",
-        }}
-      />
-    </span>
-  );
-}
+// ---- Shell (maquette CleanPeak-UI-01) -----------------------------------
 
 function Shell() {
+  const { route, demo, info } = useStore();
   const { t } = useI18n();
-  const { route, go, demo, info } = useStore();
+  const hero = route === "home";
 
   const pages: Record<Route, ReactElement> = {
-    home:         <SmartScan />,
-    "system-junk": <SystemJunk />,
-    mail:         <Mail />,
-    photos:       <Photos />,
-    trash:        <Trash />,
-    laof:         <Laof />,
-    malware:      <Malware />,
-    privacy:      <Privacy />,
-    maintenance:  <Maintenance />,
-    optimization: <Optimization />,
-    apps:         <Apps />,
-    updater:      <Updater />,
-    extensions:   <Extensions />,
-    files:        <Files />,
-    shredder:     <Shredder />,
+    home: <SmartScanView />,
+    cleanup: <Cleanup />,
+    storage: <Storage />,
+    monitor: <Monitor />,
+    apps: <Apps />,
+    startup: <Startup />,
+    security: <Security />,
+    recovery: <Recovery />,
+    settings: <Settings />,
   };
 
   return (
-    <div className="shell">
-      {/* Sidebar 185 px — specs ModulesListWindowController NIB */}
-      <nav className="sidebar cmm-sidebar" aria-label={t("app.name")}>
-        {/* En-tête : nom app uniquement, pas de barre de titre (NSWindowTitle=false) */}
-        <div className="cmm-brand">
-          <span className="cmm-brand-name">CleanMyMac</span>
-        </div>
-
-        {NAV.map((section, si) => (
-          <div key={si} className="cmm-nav-section">
-            {section.separator && <div className="cmm-nav-separator" aria-hidden />}
-            {section.group && <div className="cmm-nav-group">{section.group}</div>}
-            {section.items.map(({ route: r, label }) => (
-              <button
-                key={r}
-                className={`nav-item cmm-nav-item${route === r ? " active" : ""}`}
-                aria-current={route === r ? "page" : undefined}
-                onClick={() => go(r)}
-                title={label}
-              >
-                <NavIcon route={r} active={route === r} />
-                <span className="cmm-nav-label">{label}</span>
-              </button>
-            ))}
+    <div className="cp-shell">
+      <Sidebar />
+      <main className={`cp-main${hero ? " cp-main-hero" : " main"}`}>
+        {/* Sur l'accueil, la mention démo et l'indisponibilité du moteur sont dans la vue. */}
+        {demo && !hero && (
+          <div className="banner demo" role="status">
+            <FlaskConical aria-hidden /> {t("app.demo")}
           </div>
-        ))}
-
-        <div className="sidebar-foot">
-          v{info.version}
-          {demo && <span className="cmm-demo-badge"> Demo</span>}
-        </div>
-      </nav>
-
-      {/* Zone contenu principale */}
-      <main className="main">
-        <div
-          key={route}
-          style={{
-            minHeight: "100%",
-            opacity: 1,
-            animation: "cmm-fadein 490ms cubic-bezier(0.65,0,0.35,1)",
-          }}
-        >
+        )}
+        {info.engine_error && !hero && (
+          <div className="banner error" role="alert">
+            <TriangleAlert aria-hidden /> {t("app.engineError", { message: info.engine_error })}
+          </div>
+        )}
+        {info.prefs_warning && (
+          <div className="banner error cp-prefs" role="alert">
+            <TriangleAlert aria-hidden /> {info.prefs_warning}
+          </div>
+        )}
+        <div key={route} className="cp-view">
           {pages[route]}
         </div>
       </main>

@@ -25,6 +25,8 @@ export class ScanFeed {
   readonly rate = new RateMeter();
   /** Progression affichée (lissée), avancée une seule fois par image quel que soit le nombre de vues. */
   display = 0;
+  /** Événement → fraction 0..1 (défaut : `scanFraction`). Smart Scan impose la version stricte. */
+  fraction: (ev: ScanProgressEvent) => number = (ev) => scanFraction(ev);
   private clockMs = 0;
   private off: (() => void) | null = null;
   constructor(private clock: Ticker = ticker) {}
@@ -61,7 +63,7 @@ export class ScanFeed {
     this.last = ev;
     this.results[ev.rule_id] = { candidates: ev.candidates, bytes: ev.bytes, files: ev.files_seen };
     this.clockMs = tMs;
-    this.follower.set(scanFraction(ev));
+    this.follower.set(this.fraction(ev));
     this.rate.sample(ev.files_seen, tMs);
     if (ruleChanged) this.bump();
   }

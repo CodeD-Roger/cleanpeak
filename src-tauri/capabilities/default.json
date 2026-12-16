@@ -30,6 +30,8 @@
     "allow-apps-list",
     "allow-startup-list",
     "allow-security-status",
-    "allow-open-panel"
+    "allow-open-panel",
+    "allow-update-check",
+    "allow-update-install"
   ]
 }

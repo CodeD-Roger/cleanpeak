@@ -1,23 +1,21 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { api } from "../bridge/api";
+import { api, ApiError } from "../bridge/api";
 import type { AppInfo, CleanupOutcome, ScanProgress, ScanReport } from "../bridge/types";
 
+/** Routes RÉELLES uniquement : les modules à venir du menu ne sont pas des routes. */
 export type Route =
   | "home"
-  | "system-junk"
-  | "mail"
-  | "photos"
-  | "trash"
-  | "laof"
-  | "malware"
-  | "privacy"
-  | "maintenance"
-  | "optimization"
+  | "cleanup"
+  | "storage"
+  | "monitor"
   | "apps"
-  | "updater"
-  | "extensions"
-  | "files"
-  | "shredder";
+  | "startup"
+  | "security"
+  | "recovery"
+  | "settings";
+
+/** Issue d'une analyse : « busy » = une analyse tournait déjà, rien n'a été lancé. */
+export type ScanOutcome = "done" | "cancelled" | "error" | "busy";
 
 export type ScanStatus = "idle" | "running" | "done" | "cancelled" | "error";
 
@@ -42,7 +40,8 @@ interface Store {
   route: Route;
   go: (r: Route) => void;
   scan: ScanState;
-  startScan: () => Promise<void>;
+  /** `onProgress` reçoit les événements réels de CETTE analyse seulement (abonné avant le lancement). */
+  startScan: (onProgress?: (p: ScanProgress) => void) => Promise<ScanOutcome>;
   cancelScan: () => void;
   setSelection: (s: Set<string>) => void;
   clean: () => Promise<CleanupOutcome>;
@@ -61,33 +60,73 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     selection: new Set(),
     receivedAt: null,
   });
-  const running = useRef(false);
 
-  const startScan = useCallback(async () => {
-    if (running.current) return;
-    running.current = true;
-    setScan((s) => ({ ...s, status: "running", progress: null, error: null }));
-    const unlisten = await api.onScanProgress((p) => setScan((s) => ({ ...s, progress: p })));
-    try {
-      const report = await api.scanStart();
-      setScan({
-        status: report.cancelled ? "cancelled" : "done",
-        report: report.cancelled ? null : report,
-        progress: null,
-        error: null,
-        selection: report.cancelled ? new Set() : defaultSelection(report),
-        receivedAt: Date.now(),
-      });
-    } catch (error) {
-      setScan((s) => ({ ...s, status: "error", error }));
-    } finally {
-      unlisten();
-      running.current = false;
+  // Une seule analyse à la fois, PARTAGÉE : un appel pendant une analyse en cours s'y abonne
+  // (vue quittée puis rouverte) au lieu d'en lancer une seconde. Chaque abonné reçoit le dernier
+  // événement connu puis la suite, et est retiré à la fin : aucun événement tardif.
+  const inflight = useRef<Promise<ScanOutcome> | null>(null);
+  const listeners = useRef(new Set<(p: ScanProgress) => void>());
+  /** Dernier événement connu PAR RÈGLE (ordre d'arrivée) : rejoué à un abonné qui arrive en cours. */
+  const byRule = useRef(new Map<string, ScanProgress>());
+  const generation = useRef(0);
+  const cancelRequested = useRef(false);
+
+  const startScan = useCallback((onProgress?: (p: ScanProgress) => void): Promise<ScanOutcome> => {
+    if (onProgress) {
+      listeners.current.add(onProgress);
+      if (inflight.current) for (const p of byRule.current.values()) onProgress(p);
     }
+    if (!inflight.current) {
+      inflight.current = (async (): Promise<ScanOutcome> => {
+        const gen = ++generation.current;
+        byRule.current = new Map();
+        cancelRequested.current = false;
+        setScan((s) => ({ ...s, status: "running", progress: null, error: null }));
+        let unlisten: (() => void) | null = null;
+        try {
+          // Abonnement AVANT le lancement : aucun événement de cette analyse n'est perdu.
+          unlisten = await api.onScanProgress((p) => {
+            if (gen !== generation.current) return; // rappel tardif d'une analyse précédente
+            byRule.current.delete(p.rule_id);
+            byRule.current.set(p.rule_id, p);
+            setScan((s) => ({ ...s, progress: p }));
+            for (const l of listeners.current) l(p);
+          });
+          // « Arrêter » pendant l'abonnement : le moteur remettrait le drapeau à zéro au lancement.
+          if (cancelRequested.current) {
+            setScan((s) => ({ ...s, status: "cancelled", report: null, progress: null, selection: new Set(), receivedAt: Date.now() }));
+            return "cancelled";
+          }
+          const report = await api.scanStart();
+          setScan({
+            status: report.cancelled ? "cancelled" : "done",
+            report: report.cancelled ? null : report,
+            progress: null,
+            error: null,
+            selection: report.cancelled ? new Set() : defaultSelection(report),
+            receivedAt: Date.now(),
+          });
+          return report.cancelled ? "cancelled" : "done";
+        } catch (error) {
+          setScan((s) => ({ ...s, status: "error", error }));
+          return error instanceof ApiError && error.code === "busy" ? "busy" : "error";
+        } finally {
+          generation.current++;
+          unlisten?.();
+          byRule.current = new Map();
+          inflight.current = null;
+        }
+      })();
+    }
+    return inflight.current.finally(() => {
+      if (onProgress) listeners.current.delete(onProgress);
+    });
   }, []);
 
   const cancelScan = useCallback(() => {
-    void api.scanCancel();
+    if (!inflight.current) return;
+    cancelRequested.current = true;
+    api.scanCancel().catch((error: unknown) => setScan((s) => ({ ...s, error })));
   }, []);
 
   const setSelection = useCallback((selection: Set<string>) => setScan((s) => ({ ...s, selection })), []);
