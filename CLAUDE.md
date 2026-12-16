@@ -339,6 +339,23 @@ propagé la refonte.
   à cuivre-600 pour boutons si besoin ; (b) craie-200 à 13 px ; (c) cohérence mode clair
   (papier #F4EFE4) vs ardoise.
 
+**Sous-tâche 2.2 livrée** (commit `8ba64ef`, non branchée) : 15 SVG duotone 24 px dans
+`src/app/icons-cleanpeak/` (6,8 Ko de SVG + `index.ts` d'exports nommés). Trait 1,5 px,
+`currentColor` pour l'encre + `var(--cp-cuivre-500, #B8744A)` pour l'accent, coins taillés
+(`stroke-linejoin="miter"`), cuivre entre 15–30 % de la silhouette. Métaphores originales
+ardoise : pic + éclat (Smart Scan), ardoise rayée + onglet (Fichiers système), enveloppe de
+pierre + trombone (Pièces jointes), bouclier pentagonal taillé (Menaces), tachymètre
+(Optimisation), burin + étincelles (Maintenance), etc. **Non importé** dans Sidebar.tsx.
+- Planche HTML (hors dépôt, autonome, 15 Ko) :
+  `/home/neo/atelier/projet-nettoyeur/2026-12-16-icones-cleanpeak/planche.html` — 15 × 3
+  tailles (16/24/48 px) × 3 fonds (ardoise/papier/cuivre actif), toggle dark/light.
+- **3 icônes à arbitrer** (variantes proposées par l'agent) : Maintenance (burin peu lisible
+  à 16 px → variantes balai ou clé à molette), Extensions (3 tuiles confuses → variantes
+  puzzle à encoche ou losange fragmenté), Photos vs Doublons (deux cadres superposés trop
+  similaires à 16 px → variantes polaroïd + soleil pour Photos, trois cadres en éventail
+  pour Doublons).
+- 60/60 tests ✓, `vite build` ✓ CSS 30,53 kB inchangé (SVG non embarqués tant que non importés).
+
 **État branche `reproduction-fidelite`** (locale, non poussée, 10 commits au-dessus de
 `d9a4170`) : d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 →
 1a9106c (T7) → 9ebbc61 (CLAUDE.md) → 5226fc4 (T8 rapport) → fe783a6 (CLAUDE.md T8) →
