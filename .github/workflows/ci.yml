@@ -216,7 +216,11 @@ jobs:
 
   publish:
     name: Publier la mise à jour (cleanpeak-releases, public)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # macOS facultatif : sans machine Mac disponible chez GitHub (file d'attente saturée),
+    # la mise à jour Windows part seule ; le Mac suit au push suivant.
+    if: >-
+      always() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.checks.result == 'success' && needs.windows.result == 'success'
     needs: [checks, windows, macos]
     runs-on: ubuntu-latest
     steps:
@@ -228,6 +232,7 @@ jobs:
           name: cleanpeak-windows-x64
           path: out
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.macos.result == 'success'
         with:
           name: cleanpeak-macos-update
           path: out
@@ -239,19 +244,27 @@ jobs:
           V="$APP_VERSION"
           WIN="CleanPeak_${V}_x64-setup.exe"
           MAC="CleanPeak_${V}_aarch64.app.tar.gz"
-          for f in "$WIN" "$WIN.sig" "$MAC" "$MAC.sig"; do
+          for f in "$WIN" "$WIN.sig"; do
             [ -s "out/$f" ] || { echo "::error::fichier manquant : $f"; exit 1; }
           done
+          HAS_MAC=false
+          if [ "${{ needs.macos.result }}" = "success" ]; then
+            for f in "$MAC" "$MAC.sig"; do
+              [ -s "out/$f" ] || { echo "::error::fichier manquant : $f"; exit 1; }
+            done
+            HAS_MAC=true
+          else
+            echo "::warning::Build macOS absent : publication Windows seule."
+          fi
           BASE="https://github.com/${RELEASES_REPO}/releases/download/v${V}"
           NOTES=$(printf '%s' "$MESSAGE" | head -1 | cut -c1-200)
           jq -n --arg v "$V" --arg notes "$NOTES" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
                 --arg wurl "$BASE/$WIN" --arg wsig "$(cat "out/$WIN.sig")" \
-                --arg murl "$BASE/$MAC" --arg msig "$(cat "out/$MAC.sig")" '{
+                --arg murl "$BASE/$MAC" --arg msig "$($HAS_MAC && cat "out/$MAC.sig" || true)" \
+                --argjson mac "$HAS_MAC" '{
               version: $v, notes: $notes, pub_date: $date,
-              platforms: {
-                "windows-x86_64": {signature: $wsig, url: $wurl},
-                "darwin-aarch64": {signature: $msig, url: $murl}
-              }
+              platforms: ({"windows-x86_64": {signature: $wsig, url: $wurl}}
+                + (if $mac then {"darwin-aarch64": {signature: $msig, url: $murl}} else {} end))
             }' > out/latest.json
           cat out/latest.json
           ls -lh out
@@ -265,7 +278,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p scan/mac
-          tar -xzf out/*.app.tar.gz -C scan/mac
+          if compgen -G "out/*.app.tar.gz" >/dev/null; then tar -xzf out/*.app.tar.gz -C scan/mac; fi
           perl scripts/scan-secrets.pl out scan/mac
       - name: Publier
         if: steps.scan.outcome == 'success'
@@ -287,6 +300,7 @@ jobs:
           gh release create "$TAG" --repo "$RELEASES_REPO" --draft \
             --title "CleanPeak $APP_VERSION" \
             --notes "CleanPeak $APP_VERSION (Windows 11 x64) — installer : CleanPeak_${APP_VERSION}_x64-setup.exe. Ensuite, mises à jour depuis l'application (Réglages)."
+          shopt -s nullglob
           gh release upload "$TAG" --repo "$RELEASES_REPO" out/*.exe out/*.exe.sig out/*.app.tar.gz out/*.app.tar.gz.sig out/SHA256SUMS.txt
           gh release upload "$TAG" --repo "$RELEASES_REPO" out/latest.json
           gh release edit "$TAG" --repo "$RELEASES_REPO" --draft=false --latest

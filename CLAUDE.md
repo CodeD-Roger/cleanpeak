@@ -259,6 +259,7 @@ P2 : macOS/Linux natifs, tray, signature, animations avancées.
   comparer les horodatages précis (et la date de création sous Windows).
 - `cargo test` s'arrête au premier binaire en échec : `--no-fail-fast` en CI.
 - `concurrency: cancel-in-progress` : un push sur `main` annule le run en cours.
+- Machines macOS arm64 de GitHub parfois indisponibles (« not acquired by Runner… capacity constraints », job annulé après 15 min) : depuis le 2026-12-16 la publication ne dépend plus du Mac (Windows seul, `latest.json` sans `darwin-aarch64`).
 
 ## Commandes utiles
 
