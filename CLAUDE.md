@@ -251,6 +251,46 @@ P2 : macOS/Linux natifs, tray, signature, animations avancées.
 - Prerelease : tag `v0.1.0-alpha.1` → job `release` de la CI (dépôt privé).
 - **Prochaine session** : lire `docs/handoff.md` §7. Rien n'a été testé sur un vrai poste Windows.
 
+## Phase 6 — Reproduction fidèle CMM (lancée le 2026-12-16 ~18:00 UTC)
+
+Objectif : reproduire CleanMyMac au pixel/milliseconde près avant de créer l identité propre CleanPeak.
+Plan complet : `docs/motion-design/plan-reproduction.md`.
+Données brutes extraites du bundle CMM : `~/atelier/projet-nettoyeur/cmm-analysis/exports/`.
+
+**Tâches terminées :**
+- Tâche 1 (extraction bundle) : `exports/` — 128 frameworks, 323 plists, strings catégorisées, architecture CMM
+- Tâche 4 (audit animations) : `docs/motion-design/audit-animations.md` — fidélité ~15 % app livrée
+- Tâche 5 (corrections P0) : commit `d9a4170` — 10 fichiers, +312/−39, 58 tests verts, non poussé
+
+**Corrections P0 appliquées (commit `d9a4170`, non poussé) :**
+- `caEaseInOut` = `cubic-bezier(0.42,0,0.58,1)` dans `easing.ts` + jeton CSS (≡ mot-clé `ease-in-out`)
+- Transition 490 ms entre vues : fade + scale 0.97↔1, démontage sur `transitionend` (pas un timer)
+- Arc progression 389 ms EaseInEaseOut par événement ; `ScanFeed.finished` = 1 exact (bug corrigé)
+- Ressort entrée items Cleanup : 500 ms, damping 16, scale depuis 0 (préréglage `caItemIn`)
+- Piste en pointillés `ss-orbit` derrière l anneau SmartScan, rotation 20 s linéaire
+
+**Tâches 2 et 3 livrées (2026-12-16, session de reprise, 2 agents Opus 5.5 en parallèle) :**
+- Tâche 2 : `~/atelier/projet-nettoyeur/cmm-analysis/exports/assets/images/` (1 296 fichiers,
+  65 Mio, structure d'origine + vue par module en liens symboliques + 36 planches),
+  `exports/colors.json` (44 ensembles, 3 P3 → sRGB), `exports/assets-catalog.html` (autonome,
+  318 Kio) ; scripts dans `exports/assets/outils/` (`build_colors.py`, `build_images.py`,
+  `build_catalog.py`). Rien commité.
+- Tâche 3 : `docs/motion-design/ui-specs-complet.md` (1 441 lignes, 23 vues + 4 annexes).
+  **Finding bloquant** : CMM 5.6.1 est 100 % programmatique (SwiftUI/AppKit, aucun NIB utile ;
+  les 38 NIBs du bundle sont de Sparkle/MacPawAccount/AppAuth/etc., pas de l'app). Dimensions
+  pixel non récupérables statiquement sur Linux. **Deux CMM différents coexistent** : le bundle
+  téléchargé est CMM 5.6.1 (10 modules fusionnés, pas de groupes Protection/Speed/Files) ; le
+  `ui-specs.md` existant et les icônes `src/cmm/icons/` viennent de CMM X 4.15.15 (15 modules
+  groupés). Les 185 px de sidebar, 280×280 du cercle, groupes de la sidebar actuelle = CMM X.
+- **Décision attendue de CodeD-Roger pour les Tâches 6/7** : cible de reproduction = CMM X 4.15.15
+  (mesures dispos, continuité avec le code actuel, mais version ancienne) ou CMM 5.6.1 (actuel,
+  mais mesures à faire sur VM macOS d'abord) ?
+
+**Pièges animation :**
+- Transition CSS retardée par montage WebGL (~680 ms) → toujours démonter une vue sur `transitionend`, jamais sur un timer fixe
+- `ScanFeed` en mode interpolé : `finished` doit recevoir exactement `1`, pas `0.99986`
+- `src/cmm/` = code mort (non importé par App.tsx) — ne pas modifier, ne pas supprimer sans accord
+
 ## Pièges rencontrés
 
 - Tauri NSIS `installMode: currentUser` installe dans `%LOCALAPPDATA%\<productName>` : ne jamais y
