@@ -17,16 +17,38 @@ import { Activity, Archive, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useI18n, type T } from "../i18n";
 import { useStore, type Route } from "./store";
 import { useUpdate } from "./update";
-import { CLEANPEAK_ICONS, type CleanPeakIconKey } from "./icons-cleanpeak";
+import type { CleanPeakIconKey } from "./icons-cleanpeak";
 
-/** Markup brut des 15 icônes CleanPeak (SVG duotone craie + cuivre, grille 24 px).
- *  Clé = nom de fichier sans extension (ex. "smart-scan"). */
-const CP_ICONS = import.meta.glob<string>("./icons-cleanpeak/*.svg", {
+/** Markup brut des 15 icônes CleanPeak (SVG duotone craie + cuivre, grille 24 px). Les clés
+ *  sont des chemins relatifs résolus au build par Vite ; on expose un index par slug (nom de
+ *  fichier) directement, sans passer par CLEANPEAK_ICONS (qui donne des data URL inutilisables
+ *  pour un inline). */
+const CP_RAW = import.meta.glob<string>("./icons-cleanpeak/*.svg", {
   eager: true,
   query: "?raw",
   import: "default",
 });
-const cpIcon = (name: string): string | undefined => CP_ICONS[`./icons-cleanpeak/${name}.svg`];
+const cpIcon = (slug: string): string | undefined => CP_RAW[`./icons-cleanpeak/${slug}.svg`];
+
+/** Table clé i18n (menu.*) → slug de fichier. Même mapping que CLEANPEAK_ICONS, mais côté
+ *  Sidebar on veut le slug (pour le markup inline), pas l'URL. */
+const ICON_SLUG: Record<CleanPeakIconKey, string> = {
+  "menu.smartScan":   "smart-scan",
+  "menu.systemFiles": "fichiers-systeme",
+  "menu.attachments": "pieces-jointes",
+  "menu.photos":      "photos-inutiles",
+  "menu.trash":       "corbeilles",
+  "menu.largeFiles":  "fichiers-volumineux",
+  "menu.threats":     "detection-menaces",
+  "menu.privacy":     "confidentialite",
+  "menu.maintenance": "maintenance",
+  "menu.optimization":"optimisation",
+  "menu.uninstall":   "desinstallation",
+  "menu.updates":     "mises-a-jour",
+  "menu.extensions":  "extensions",
+  "menu.duplicates":  "doublons",
+  "menu.shredder":    "broyeur",
+};
 /** Pictogrammes vectoriels CleanPeak legacy (`src/app/icons/*.svg`) utilisés pour le pied du
  *  menu (quarantaine, surveillance, sécurité Windows) et le logo. */
 const SVG = import.meta.glob<string>("./icons/*.svg", { eager: true, query: "?url", import: "default" });
@@ -120,7 +142,7 @@ function Icon({ e }: { e: Entry }) {
   // `color: currentColor` (encre craie) et `var(--cp-cuivre-500)` (accent). Les icônes du pied
   // (quarantaine, surveillance, sécurité Windows) restent en <img> (hors scope 2.2) ; dernier
   // repli : lucide ou cadrage de la maquette CleanPeak-UI-01.
-  const inline = e.icon ? cpIcon(iconFileName(e.icon)) : undefined;
+  const inline = e.icon ? cpIcon(ICON_SLUG[e.icon]) : undefined;
   if (inline) {
     return (
       <span
@@ -136,14 +158,6 @@ function Icon({ e }: { e: Entry }) {
   if (e.y != null) return <i className="cp-icon cp-sprite" style={{ "--y": e.y, "--x": e.x ?? 34 } as CSSProperties} aria-hidden="true" />;
   const Fallback = e.svg ? FALLBACK[e.svg] : undefined;
   return Fallback ? <Fallback className="cp-icon cp-lucide" aria-hidden /> : <i className="cp-icon" aria-hidden="true" />;
-}
-
-/** menu.systemFiles → "fichiers-systeme" (clé i18n → nom de fichier SVG). */
-function iconFileName(key: CleanPeakIconKey): string {
-  const url = CLEANPEAK_ICONS[key] ?? "";
-  // L'URL finit par /<slug>.svg[?query]. On garde le slug.
-  const m = /([^/]+)\.svg/.exec(url);
-  return m ? m[1] : "";
 }
 
 function Item({ e, t, compact = false }: { e: Entry; t: T; compact?: boolean }) {

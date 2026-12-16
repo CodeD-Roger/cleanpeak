@@ -96,7 +96,7 @@
   border: 0;
   border-radius: calc(11 * var(--u));
   background: none;
-  color: #fff;
+  color: inherit;
   font: inherit;
   font-size: calc(19 * var(--u));
   letter-spacing: calc(-0.45 * var(--u));
