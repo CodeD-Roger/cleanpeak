@@ -209,6 +209,9 @@ Décisions de CodeD-Roger (2026-12-16) : dépôt **public `CodeD-Roger/cleanpeak
 - **2026-12-16 ~04:20 UTC** : la session de la refonte est morte (coupure SSH) ; son travail, vérifié
   (tsc ✓, 46 tests ✓, vite build ✓, UpdateProvider + badge branchés), a été commité sur `main` avec
   la fusion de `mise-a-jour-distance`, puis poussé = première version publiée par la CI.
+- **Publiée : v0.2.17** (2026-12-16 04:33 UTC, run 49716162577 vert) sur `cleanpeak-releases` ;
+  `latest.json` servi. Reste : installation manuelle par CodeD-Roger, puis test de mise à jour au push suivant.
+  Défaut connu : les notes de version = 1re ligne du dernier commit (ici un commit CLAUDE.md).
 - Fichiers de l'updater (ne pas écraser) : `src-tauri/src/update.rs`, `src/app/update.tsx`
   (`UpdateProvider demo=…` doit envelopper Sidebar ET Settings), carte dans `Settings.tsx`,
   `scripts/scan-secrets.pl`, job `publish` de `ci.yml`.
