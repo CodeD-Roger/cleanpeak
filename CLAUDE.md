@@ -320,12 +320,24 @@ remplacent les titres de groupe, pied en colonne, dot repositionné à droite. 6
 `/tmp/claude-1000/s/441287372957/scratchpad/fix-responsive/cap-1000.png` (72 px icônes) et
 `cap-1200.png` (185 px complète, bascule bien bornée).
 
-**Prochaine décision CodeD-Roger pour l'exercice 2 — direction visuelle CleanPeak**. Trois
-pistes coexistent dans le dépôt : (a) « ardoise qu'on essuie » (Phase 3 Smart Scan,
-v1→v4 faites, audit Codex 5,9/10) ; (b) laptop + menthe de la maquette UI-01 (Phase 4,
-intégré sur accueil + Smart Scan) ; (c) 6 scènes 3D ChatGPT (Phase 5, aperçus modules).
-L'exercice 2 doit en trancher une (ou les fusionner) pour attaquer identité (2.1),
-remplacement assets (2.2), branding (2.7).
+**Direction visuelle exercice 2 tranchée (2026-12-16, CodeD-Roger) : « ardoise qu'on essuie »**
+(fond ardoise, texte craie, accent cuivre patiné, icônes duotone). Les sorties des Phases 4
+(laptop menthe) et 5 (6 scènes 3D) restent en place dans l'app tant que l'exercice 2 n'a pas
+propagé la refonte.
+
+**Sous-tâche 2.1 livrée** (commit `cfd87bc`, +644 lignes, non branché) :
+- `docs/identite-cleanpeak.md` : manifeste + palette + typo + grille + langage visuel + §8
+  rapport à CMM (gardé/repeint/remplacé).
+- `src/styles/identity.css` : tokens `--cp-*` (ardoise 990→400, craie 50→400, cuivre 800→100,
+  papier 50→300, états terre malachite/lagon/soufre/rouille). **Non importé dans l'app** tant
+  que CodeD-Roger n'a pas validé la direction visuelle.
+- Moodboard autonome (hors dépôt) : `/home/neo/atelier/projet-nettoyeur/2026-12-16-identite-cleanpeak/moodboard.html`
+  (24 kB, toggle dark/light, swatches, échelle typo, boutons, anneau 280 px, scène ardoise
+  simulée, 3 icônes duotone, logo provisoire).
+- **Validation visuelle attendue de CodeD-Roger** avant 2.2 (dessin des 15 icônes duotone) :
+  ouvrir le moodboard, vérifier (a) lisibilité cuivre-500 sur écran bas de gamme — descendre
+  à cuivre-600 pour boutons si besoin ; (b) craie-200 à 13 px ; (c) cohérence mode clair
+  (papier #F4EFE4) vs ardoise.
 
 **État branche `reproduction-fidelite`** (locale, non poussée, 10 commits au-dessus de
 `d9a4170`) : d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 →
