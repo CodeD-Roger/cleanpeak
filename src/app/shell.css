@@ -193,11 +193,32 @@ img.cp-icon {
   padding: 0 calc(1 * var(--u));
   -webkit-user-drag: none;
 }
-/* Icônes CMM X (PNG 512×512 extraites d'Assets.car) : laissées à leur ratio, sans rembourrage. */
+/* Icônes CMM X (PNG 512×512 extraites d'Assets.car) — chemin legacy, plus utilisé depuis
+   l'exercice 2.2 (identité ardoise, Sidebar branché sur src/app/icons-cleanpeak/). */
 img.cp-icon-cmm {
   padding: 0;
   image-rendering: -webkit-optimize-contrast;
 }
+/* Icônes CleanPeak duotone inlinées (SVG 24 × 24) : taille agrandie à l'échelle de la boîte,
+   couleur d'encre héritée de l'item (craie-50 / encre-900) via currentColor, accent cuivre
+   géré par le SVG lui-même (var(--cp-cuivre-500)). Rendu stroke-width à 1.5 à 24 px, un peu
+   épais en haut de la sidebar — le SVG a `vector-effect="non-scaling-stroke"` ? Non : on
+   assume le trait net, c'est la direction visuelle. */
+.cp-icon-inline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cp-craie-50);
+}
+.cp-icon-inline > svg {
+  width: 100%;
+  height: 100%;
+}
+:root[data-theme="light"] .cp-icon-inline {
+  color: var(--cp-encre-900);
+}
+/* Dans un item actif, l'encre bascule vers l'accent du module pour cuvettes très sombres :
+   non — on garde la craie, l'accent est porté par le fond. Règle factuelle laissée vide. */
 .cp-sprite {
   background: url(../smart-scan/art/maquette.png) no-repeat;
   background-size: calc(1536 * var(--u)) calc(1024 * var(--u));
