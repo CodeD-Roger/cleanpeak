@@ -33,6 +33,7 @@ import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
 import { formatNumber } from "../../lib/format";
 import { HERO_DIAMETER, paintHero } from "../../smart-care/hero";
+import { HeroImage, type HeroState } from "../../components/HeroImage";
 import {
   createApplicationsController,
   type ApplicationsController,
@@ -46,6 +47,14 @@ const STROKE_END_MS = 389;
 
 /** Accent bleu Applications CMM 5 (sondage pixel dominant, cf. `src/modules/accents.ts`). */
 const APPLICATIONS_ACCENT = "#6cb4fc";
+
+/** Ramène les 4 états Applications à l'un des 3 états visuels du hero CMM 5. */
+function toHeroState(s: ApplicationsState): HeroState {
+  if (s === "scanning") return "scanning";
+  if (s === "results") return "results";
+  // intro / unavailable : illustration d'intro (état calme).
+  return "intro";
+}
 
 export interface ApplicationsViewProps {
   /** Pilote d'analyse réel. Absent → CTA désactivé et message d'indisponibilité. */
@@ -285,6 +294,7 @@ export function ApplicationsView(props: ApplicationsViewProps = {}) {
         <p className="ac-sr" aria-live="polite">{state === "intro" ? "" : heading}</p>
 
         <div className="ac-ring">
+          <HeroImage module="applications" state={toHeroState(state)} size={HERO_DIAMETER} />
           <canvas ref={canvas} className="ac-canvas" aria-hidden="true" />
           <div className="ac-center">
             {percent && <span className="ac-percent">{percent}</span>}

@@ -26,10 +26,19 @@ import { useI18n, type T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { createCareController, type CareController, type CareState } from "./controller";
 import { HERO_DIAMETER, paintHero } from "./hero";
+import { HeroImage, type HeroState } from "../components/HeroImage";
 import "./smart-care.css";
 
 /** Arc = `CABasicAnimation("strokeEnd")` de CMProgressIndicator, 0,389 s EaseInEaseOut. */
 const STROKE_END_MS = 389;
+
+/** Ramène les 5 états Smart Care à l'un des 3 états visuels du hero CMM 5. */
+function toHeroState(s: CareState): HeroState {
+  if (s === "scanning") return "scanning";
+  if (s === "results") return "results";
+  // intro / cancelled / error : illustration d'intro (état calme).
+  return "intro";
+}
 
 interface CareTile {
   id: string;
@@ -237,6 +246,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         </div>
         <p className="sc-sr" aria-live="polite">{state === "intro" ? "" : heading}</p>
         <div className="sc-ring">
+          <HeroImage module="smart-care" state={toHeroState(state)} size={HERO_DIAMETER} />
           <canvas ref={canvas} className="sc-canvas" aria-hidden="true" />
           <div className="sc-center">
             {percent && <span className="sc-percent">{percent}</span>}

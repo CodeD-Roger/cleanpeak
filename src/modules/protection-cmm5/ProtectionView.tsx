@@ -29,6 +29,7 @@ import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
 import { formatNumber } from "../../lib/format";
 import { HERO_DIAMETER, paintHero } from "../../smart-care/hero";
+import { HeroImage, type HeroState } from "../../components/HeroImage";
 import {
   createProtectionController,
   type ProtectionController,
@@ -42,6 +43,14 @@ const STROKE_END_MS = 389;
 
 /** Accent rose Protection CMM 5 (sondage pixel dominant, cf. `src/modules/accents.ts`). */
 const PROTECTION_ACCENT = "#fc3c84";
+
+/** Ramène les 5 états Protection à l'un des 3 états visuels du hero CMM 5. */
+function toHeroState(s: ProtectionState): HeroState {
+  if (s === "scanning") return "scanning";
+  if (s === "results") return "results";
+  // intro / cancelled / error / unavailable : illustration d'intro (état calme).
+  return "intro";
+}
 
 export interface ProtectionViewProps {
   /** Pilote d'analyse réel. Absent → CTA désactivé et message d'indisponibilité. */
@@ -269,6 +278,7 @@ export function ProtectionView(props: ProtectionViewProps = {}) {
         <p className="pc-sr" aria-live="polite">{state === "intro" ? "" : heading}</p>
 
         <div className="pc-ring">
+          <HeroImage module="protection" state={toHeroState(state)} size={HERO_DIAMETER} />
           <canvas ref={canvas} className="pc-canvas" aria-hidden="true" />
           <div className="pc-center">
             {percent && <span className="pc-percent">{percent}</span>}

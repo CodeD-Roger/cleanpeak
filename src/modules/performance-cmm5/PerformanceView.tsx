@@ -38,6 +38,7 @@ import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
 import { formatNumber } from "../../lib/format";
 import { HERO_DIAMETER, paintHero } from "../../smart-care/hero";
+import { HeroImage, type HeroState } from "../../components/HeroImage";
 import {
   createPerformanceController,
   type PerformanceController,
@@ -51,6 +52,14 @@ const STROKE_END_MS = 389;
 
 /** Accent or Performance CMM 5 (sondage pixel dominant, cf. `src/modules/accents.ts`). */
 const PERFORMANCE_ACCENT = "#fccc6c";
+
+/** Ramène les 6 états Performance à l'un des 3 états visuels du hero CMM 5. */
+function toHeroState(s: PerformanceState): HeroState {
+  if (s === "scanning") return "scanning";
+  if (s === "results") return "results";
+  // intro / cancelled / error / unavailable : illustration d'intro (état calme).
+  return "intro";
+}
 
 export interface PerformanceViewProps {
   /** Pilote d'analyse réel. Absent → CTA désactivé et message d'indisponibilité. */
@@ -303,6 +312,7 @@ export function PerformanceView(props: PerformanceViewProps = {}) {
         <p className="pf-sr" aria-live="polite">{state === "intro" ? "" : heading}</p>
 
         <div className="pf-ring">
+          <HeroImage module="performance" state={toHeroState(state)} size={HERO_DIAMETER} />
           <canvas ref={canvas} className="pf-canvas" aria-hidden="true" />
           <div className="pf-center">
             {percent && <span className="pf-percent">{percent}</span>}

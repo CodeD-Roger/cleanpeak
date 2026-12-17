@@ -52,6 +52,7 @@ import {
   type CleanupPhase,
 } from "./controller";
 import { HERO_DIAMETER, paintHero } from "../../smart-care/hero";
+import { HeroImage, type HeroState } from "../../components/HeroImage";
 import { labelFor } from "./labels";
 import "./cleanup.css";
 
@@ -87,6 +88,14 @@ function subtitleForRule(ruleId: string | undefined, locale: "fr" | "en"): strin
   if (cat === "mail") return labelFor("cc5.scan.subtitle_mail", locale);
   if (cat === "trash") return labelFor("cc5.scan.subtitle_trash", locale);
   return labelFor("cc5.scan.subtitle_system", locale);
+}
+
+/** Ramène les 7 phases Cleanup à l'un des 3 états visuels du hero CMM 5. */
+function toHeroState(p: CleanupPhase): HeroState {
+  if (p === "scanning" || p === "cleaning") return "scanning";
+  if (p === "results" || p === "done") return "results";
+  // intro / cancelled / error : illustration d'intro (état calme).
+  return "intro";
 }
 
 export function CleanupView(_props: CleanupViewProps = {}) {
@@ -332,6 +341,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           phase === "error" ||
           phase === "done") && (
           <div className="cc5-ring">
+            <HeroImage module="cleanup" state={toHeroState(phase)} size={HERO_DIAMETER} />
             <canvas ref={canvas} className="cc5-canvas" aria-hidden="true" />
             <div className="cc5-center">
               {percent && <span className="cc5-percent">{percent}</span>}
