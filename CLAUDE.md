@@ -251,6 +251,33 @@ P2 : macOS/Linux natifs, tray, signature, animations avancées.
 - Prerelease : tag `v0.1.0-alpha.1` → job `release` de la CI (dépôt privé).
 - **Prochaine session** : lire `docs/handoff.md` §7. Rien n'a été testé sur un vrai poste Windows.
 
+## ⚠️ Exercice 2 (identité ardoise) REJETÉ par CodeD-Roger — 2026-12-17
+
+**Décision CodeD-Roger (2026-12-17) : le design « ardoise qu'on essuie » est raté.** Il
+rappelle que le mandat initial est **reproduire fidèlement le DMG CleanMyMac** (bundle fourni
+par lui), pas réinventer une identité propre. L'exercice 2 était un détour inutile.
+
+**Revert** : commit `95f4729` (2026-12-17 ~10:07 UTC) annule en bloc les 18 commits de
+l'exercice 2 (`cfd87bc` → `142c1dc`) ; `main` ramené à l'état `679c5ca` (Phase 6 T6+T7+T8 +
+correctif responsive). Publié par CI run `50027779585`. Les commits ardoise restent dans
+l'historique git mais ne sont plus sur `main`.
+
+**Ne PAS relancer d'exercice 2** sans accord explicite de CodeD-Roger. Si une prochaine
+session reçoit une consigne vague « améliorer le design », demander avant : fidélité CMM,
+ou direction propre ? La réponse par défaut = **fidélité CMM** jusqu'à instruction contraire.
+
+**Ce qui reste utile du travail ardoise** (préservé dans l'historique + branche
+`reproduction-fidelite` locale) : la méthode multi-agents Opus 5.5, les captures dans
+`~/atelier/projet-nettoyeur/2026-12-16-*` et `2026-12-17-branding-2.7`. Rien à récupérer
+côté design — tout ce qui a été fait est à l'opposé du mandat.
+
+**Ce qui est préservé et utile** : tout le reverse CMM
+(`docs/motion-design/ui-specs-complet.md`, `audit-animations.md`, `timing-analysis.md`,
+`rapport-fidelite.md`), le bundle extrait (`~/atelier/projet-nettoyeur/cmm-analysis/exports/`),
+la reproduction fidèle Phase 6 T6+T7+T8 qui reste sur `main`.
+
+---
+
 ## Phase 6 — Reproduction fidèle CMM (lancée le 2026-12-16 ~18:00 UTC)
 
 Objectif : reproduire CleanMyMac au pixel/milliseconde près avant de créer l identité propre CleanPeak.
