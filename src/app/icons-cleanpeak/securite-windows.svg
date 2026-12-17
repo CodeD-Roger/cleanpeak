@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-  <!-- Bouclier pentagonal taillé (ardoise massive). -->
-  <path d="M12 2.5 L20 5 V12 C20 17 16.2 20 12 21.5 C7.8 20 4 17 4 12 V5 Z" stroke="currentColor" stroke-width="1.5"/>
-  <!-- Fenêtre Windows (4 vitres) en cuivre, intégrée dans le bouclier. -->
-  <path d="M8 9 H11.2 V12.2 H8 Z" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
-  <path d="M12.8 9 H16 V12.2 H12.8 Z" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
-  <path d="M8 13.6 H11.2 V16.8 H8 Z" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
-  <path d="M12.8 13.6 H16 V16.8 H12.8 Z" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
-</svg>

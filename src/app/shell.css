@@ -27,29 +27,19 @@
 
 /* ---- Menu ---------------------------------------------------------------- */
 
-/* Fond du menu : ardoise mate avec un halo bas de cuivre oxydé (chaud, sourd, non néon).
-   Direction visuelle « ardoise qu'on essuie » (docs/identite-cleanpeak.md §8). */
 .cp-side {
   display: flex;
   flex-direction: column;
   min-height: 0;
   padding: 0 calc(11 * var(--u));
-  color: var(--cp-craie-50);
-  font-family: "CP Inter", var(--cp-font-body);
-  border-right: 1px solid var(--cp-ardoise-600);
+  color: #fff;
+  font-family: "CP Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  border-right: 1px solid #ffffff24;
   background:
-    radial-gradient(ellipse 90% 45% at 100% 95%, rgba(184, 116, 74, 0.12), transparent 70%),
-    linear-gradient(172deg, var(--cp-ardoise-950), var(--cp-ardoise-900) 55%, var(--cp-ardoise-800));
+    radial-gradient(ellipse 110% 58% at 108% 51%, #703996, transparent),
+    linear-gradient(160deg, #392f75, #392d74 39%, #432b75 85%, #492d81);
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
-}
-:root[data-theme="light"] .cp-side {
-  color: var(--cp-encre-900);
-  border-right: 1px solid var(--cp-papier-300);
-  background:
-    radial-gradient(ellipse 90% 45% at 100% 95%, rgba(142, 86, 53, 0.10), transparent 70%),
-    linear-gradient(172deg, var(--cp-papier-100), var(--cp-papier-50) 55%, var(--cp-papier-100));
-  color-scheme: light;
 }
 
 .cp-brand {
@@ -74,21 +64,6 @@
   background-position: calc(-35 * var(--u)) calc(-20 * var(--u));
   clip-path: polygon(2% 55%, 14% 33%, 33% 48%, 77% 3%, 100% 14%, 97% 35%, 45% 99%, 28% 98%);
 }
-/* Branding 2.7 : le logo est maintenant un SVG duotone inliné (icons-cleanpeak/logo.svg).
-   Même mécanique que .cp-icon-inline — encre en currentColor, accent cuivre géré par le SVG. */
-.cp-logo-inline {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--cp-craie-50);
-}
-.cp-logo-inline > svg {
-  width: 100%;
-  height: 100%;
-}
-:root[data-theme="light"] .cp-logo-inline {
-  color: var(--cp-encre-900);
-}
 
 .cp-nav {
   flex: 1;
@@ -111,7 +86,7 @@
   border: 0;
   border-radius: calc(11 * var(--u));
   background: none;
-  color: inherit;
+  color: #fff;
   font: inherit;
   font-size: calc(19 * var(--u));
   letter-spacing: calc(-0.45 * var(--u));
@@ -127,27 +102,16 @@
   font-size: calc(20 * var(--u));
 }
 .cp-item:hover:not(.active):not(.soon) {
-  background: color-mix(in srgb, var(--cp-craie-50) 9%, transparent);
+  background: #ffffff17;
 }
-/* Fond actif : halo module (accent terre) à faible opacité, posé sur l'ardoise.
-   Plus feutré que le blanc 36 % de CMM : on « éclaire » la pierre, on ne la blanchit pas. */
+/* Fond actif : halo module CMM X (`moduleGlowColor`) quand l'item l'expose, sinon blanc opaque. */
 .cp-item.active {
-  background: color-mix(in srgb, var(--accent, var(--cp-cuivre-500)) 24%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--cp-craie-50) 12%, transparent);
+  background: color-mix(in srgb, var(--accent, #ffffff) 36%, transparent 64%);
+  box-shadow: inset 0 1px 0 #ffffff1f;
 }
 .cp-item:focus-visible {
-  outline: 2px solid var(--cp-craie-50);
+  outline: 2px solid #fff;
   outline-offset: -2px;
-}
-:root[data-theme="light"] .cp-item:hover:not(.active):not(.soon) {
-  background: color-mix(in srgb, var(--cp-encre-900) 7%, transparent);
-}
-:root[data-theme="light"] .cp-item.active {
-  background: color-mix(in srgb, var(--accent, var(--cp-cuivre-700)) 18%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-}
-:root[data-theme="light"] .cp-item:focus-visible {
-  outline-color: var(--cp-encre-900);
 }
 .cp-label {
   overflow: hidden;
@@ -159,37 +123,28 @@
   cursor: default;
 }
 .cp-item.soon .cp-label {
-  color: color-mix(in srgb, var(--cp-craie-50) 77%, transparent);
+  color: #ffffffc4;
 }
 .cp-item.soon .cp-icon {
-  opacity: 0.74;
+  opacity: 0.88;
 }
-/* Pastille « Bientôt » : ardoise profonde, texte craie, bord de cuivre très atténué. */
 .cp-soon {
   position: absolute;
   right: calc(8 * var(--u));
   padding: calc(2 * var(--u)) calc(8 * var(--u));
   border-radius: 999px;
+  background: #ffffff1f;
   font-size: calc(12 * var(--u));
   letter-spacing: 0;
-  color: color-mix(in srgb, var(--cp-craie-50) 85%, transparent);
+  color: #ffffffd9;
   opacity: 0;
   transform: translateX(calc(-4 * var(--u)));
   pointer-events: none;
-  background: var(--cp-ardoise-800);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--cp-cuivre-500) 35%, transparent),
-    -10px 0 12px var(--cp-ardoise-950);
+  background: #3d2d78;
+  box-shadow: 0 0 0 1px #ffffff26, -10px 0 12px #3b2d76;
   transition:
     opacity 160ms ease,
     transform 200ms cubic-bezier(0.2, 0, 0, 1);
-}
-:root[data-theme="light"] .cp-soon {
-  color: var(--cp-encre-900);
-  background: var(--cp-papier-50);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--cp-cuivre-700) 40%, transparent),
-    -10px 0 12px rgba(20, 24, 31, 0.08);
 }
 .cp-item.soon:hover .cp-soon,
 .cp-item.soon:focus-visible .cp-soon {
@@ -208,32 +163,11 @@ img.cp-icon {
   padding: 0 calc(1 * var(--u));
   -webkit-user-drag: none;
 }
-/* Icônes CMM X (PNG 512×512 extraites d'Assets.car) — chemin legacy, plus utilisé depuis
-   l'exercice 2.2 (identité ardoise, Sidebar branché sur src/app/icons-cleanpeak/). */
+/* Icônes CMM X (PNG 512×512 extraites d'Assets.car) : laissées à leur ratio, sans rembourrage. */
 img.cp-icon-cmm {
   padding: 0;
   image-rendering: -webkit-optimize-contrast;
 }
-/* Icônes CleanPeak duotone inlinées (SVG 24 × 24) : taille agrandie à l'échelle de la boîte,
-   couleur d'encre héritée de l'item (craie-50 / encre-900) via currentColor, accent cuivre
-   géré par le SVG lui-même (var(--cp-cuivre-500)). Rendu stroke-width à 1.5 à 24 px, un peu
-   épais en haut de la sidebar — le SVG a `vector-effect="non-scaling-stroke"` ? Non : on
-   assume le trait net, c'est la direction visuelle. */
-.cp-icon-inline {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--cp-craie-50);
-}
-.cp-icon-inline > svg {
-  width: 100%;
-  height: 100%;
-}
-:root[data-theme="light"] .cp-icon-inline {
-  color: var(--cp-encre-900);
-}
-/* Dans un item actif, l'encre bascule vers l'accent du module pour cuvettes très sombres :
-   non — on garde la craie, l'accent est porté par le fond. Règle factuelle laissée vide. */
 .cp-sprite {
   background: url(../smart-scan/art/maquette.png) no-repeat;
   background-size: calc(1536 * var(--u)) calc(1024 * var(--u));
@@ -243,14 +177,10 @@ img.cp-icon-cmm {
 }
 .cp-lucide {
   padding: calc(8 * var(--u)) calc(9 * var(--u));
-  color: var(--cp-craie-200);
+  color: #e9e4ff;
   stroke-width: 1.8;
 }
-:root[data-theme="light"] .cp-lucide {
-  color: var(--cp-encre-700);
-}
 
-/* Point d'alerte sur un item (plan de nettoyage prêt) : cuivre patiné, cerclé d'ardoise. */
 .cp-dot {
   position: absolute;
   left: calc(58 * var(--u));
@@ -258,21 +188,16 @@ img.cp-icon-cmm {
   width: calc(9 * var(--u));
   height: calc(9 * var(--u));
   border-radius: 50%;
-  background: var(--cp-cuivre-500);
-  box-shadow: 0 0 0 calc(2 * var(--u)) var(--cp-ardoise-900);
-}
-:root[data-theme="light"] .cp-dot {
-  background: var(--cp-cuivre-700);
-  box-shadow: 0 0 0 calc(2 * var(--u)) var(--cp-papier-100);
+  background: #6ff0d6;
+  box-shadow: 0 0 0 calc(2 * var(--u)) #3b2e77;
 }
 
-/* Badge « Mettre à jour » sur Réglages : cuivre plein, texte ardoise profonde (contraste 4,1 AA-UI). */
 .cp-badge {
   margin-left: calc(8 * var(--u));
   padding: calc(2 * var(--u)) calc(8 * var(--u));
   border-radius: 999px;
-  background: linear-gradient(180deg, var(--cp-cuivre-400), var(--cp-cuivre-600));
-  color: var(--cp-ardoise-990);
+  background: linear-gradient(180deg, #7df3dc, #33c7ad);
+  color: #0d3b36;
   font-size: calc(12 * var(--u));
   font-weight: 700;
   letter-spacing: 0;
@@ -283,10 +208,7 @@ img.cp-icon-cmm {
   font-size: calc(18 * var(--u));
   line-height: calc(22 * var(--u));
   letter-spacing: calc(-0.2 * var(--u));
-  color: var(--cp-craie-200);
-}
-:root[data-theme="light"] .cp-group-title {
-  color: var(--cp-encre-700);
+  color: #d9d3ef;
 }
 .cp-group:last-child .cp-group-title {
   margin-top: calc(13.75 * var(--u));
@@ -472,12 +394,9 @@ img.cp-icon-cmm {
     display: none;
   }
   .cp-group:not(.cp-group-untitled) {
-    border-top: 1px solid color-mix(in srgb, var(--cp-craie-50) 12%, transparent);
+    border-top: 1px solid #ffffff1f;
     margin-top: calc(8 * var(--u));
     padding-top: calc(8 * var(--u));
-  }
-  :root[data-theme="light"] .cp-group:not(.cp-group-untitled) {
-    border-top-color: var(--cp-papier-300);
   }
   .cp-foot {
     flex-direction: column;

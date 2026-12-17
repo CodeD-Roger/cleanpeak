@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-  <!-- Œil taillé en losange (paupières minérales). -->
-  <path d="M2.5 12 L7 6.5 H17 L21.5 12 L17 17.5 H7 Z" stroke="currentColor" stroke-width="1.5"/>
-  <!-- Iris. -->
-  <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.5"/>
-  <!-- Pupille cuivre. -->
-  <circle cx="12" cy="12" r="1.3" fill="var(--cp-cuivre-500,#B8744A)"/>
-</svg>

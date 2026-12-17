@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-  <!-- Idéogramme CleanPeak : tuile d'ardoise vue de 3/4 (losange allongé qui suggère un pic). -->
-  <path d="M4 7 L12 3 L20 7 L12 21 Z" stroke="currentColor" stroke-width="1.5"/>
-  <!-- Arête centrale (relief du pic). -->
-  <path d="M12 3 L12 21" stroke="currentColor" stroke-width="1.5"/>
-  <!-- Facette éclairée par en-dessous : cuivre patiné, ≈ 25 % de la silhouette. -->
-  <path d="M4 7 L12 21 L12 3 Z" fill="var(--cp-cuivre-500,#B8744A)" fill-opacity="0.28"/>
-  <path d="M4 7 L12 21" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
-</svg>

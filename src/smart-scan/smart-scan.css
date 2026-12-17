@@ -1,268 +1,291 @@
-/* Scène « cleanpeak-slate-scan » v5 — direction ardoise (exercice 2.3).
-   Tout vient de identity.css : aucune couleur en dur. Les anciennes teintes menthe / mauve /
-   turquoise sont retirées. La narration (quatre phases) est portée côté React, le CSS n'anime
-   que les apparitions, l'anneau, le spinner de fond et le bouton. */
+/* Accueil + Smart Scan — maquette CleanPeak-UI-01.
+   Repère : zone principale 1222 × 1024 (fenêtre 1536 × 1024, menu de 314).
+   L'unité est l'em de .ss-stage : 1em = 1 px maquette, calculé sur la taille RÉELLE de la zone
+   (unités de conteneur), sans toucher à la taille de police du reste du produit. */
+
+/* Police « CP Inter » déclarée dans src/app/shell.css (licence OFL : src/assets/fonts/OFL.txt). */
 
 .ss {
+  --art: url(./art/maquette.png);
+  --mint: #59e1ca;
   position: relative;
-  min-height: 0;
   height: 100%;
+  min-height: 0;
   overflow: hidden;
   isolation: isolate;
-  background:
-    radial-gradient(130% 110% at 50% 20%, color-mix(in oklab, var(--cp-ardoise-800) 92%, black 8%), var(--cp-ardoise-990) 70%),
-    var(--cp-ardoise-990);
-  color: var(--cp-text, var(--cp-craie-50));
-  font-family: var(--cp-font-body);
+  container-type: size;
   display: grid;
   place-items: center;
-  padding: var(--cp-space-7);
+  background: #663695;
+  color: #fff;
+  font-family: "CP Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
 }
 
-/* Bandeau démo : conservé, repeint ardoise. */
-.ss-demo-badge {
-  position: absolute;
-  top: var(--cp-space-4);
-  right: var(--cp-space-4);
-  max-width: 60%;
-  padding: 6px 12px;
-  border-radius: var(--cp-radius-pill);
-  background: var(--cp-brume-dark);
-  border: 1px solid var(--cp-line);
-  color: var(--cp-text-muted);
-  font-size: var(--cp-fs-micro);
-  line-height: 1.35;
-  backdrop-filter: blur(10px);
-  z-index: 3;
-}
-
-.ss-stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--cp-space-7);
-  width: min(720px, 92%);
-  text-align: center;
-}
-
-/* --- Scène : ardoise (canvas) + anneau + spinner ----------------------- */
-.ss-slate-box {
-  position: relative;
-  width: min(560px, 70vmin);
-  aspect-ratio: 16 / 9;
-}
-.ss-slate,
-.ss-slate-fallback {
+.ss-bg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  border-radius: var(--cp-radius-round);
+  z-index: -1;
 }
-.ss-slate {
+
+.ss-demo {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  max-width: min(46ch, 60%);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #1b0f3d66;
+  border: 1px solid #ffffff2e;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #fffffff0;
+  backdrop-filter: blur(8px);
+  z-index: 3;
+}
+
+/* Scène 1222 × 1024 em, centrée ; le centre optique (x = 580) est 31 em à gauche du centre. */
+.ss-stage {
+  position: relative;
+  width: 1222em;
+  height: 1024em;
+  font-size: min(100cqh / 1024, 100cqw / 1222);
+  text-align: center;
+}
+
+.ss-art {
+  position: absolute;
+  background-image: var(--art);
+  background-repeat: no-repeat;
+  background-size: 1536em 1024em;
+}
+
+.ss-pc {
+  position: absolute;
+  left: 349em;
+  top: 127em;
+  width: 462em;
+  height: 342em;
+  filter: drop-shadow(0 11em 9em #210d45a6) drop-shadow(0 3em 2em #12082388);
+}
+.ss-lid {
+  left: 30em;
+  top: 0;
+  width: 402em;
+  height: 252em;
+  border-radius: 12em;
+  background-position: -693em -127em;
+}
+.ss-deck {
+  left: 0;
+  bottom: 0;
+  width: 462em;
+  height: 92em;
+  background-position: -663em -377em;
+  clip-path: polygon(8% 0, 92% 0, 100% 89%, 99% 99%, 1% 99%, 0 89%);
+}
+.ss-display {
+  position: absolute;
+  left: 39em;
+  top: 11em;
+  width: 384em;
+  height: 230em;
+  border-radius: 7em;
+  overflow: hidden;
+}
+.ss-screen {
   display: block;
+  width: 100%;
+  height: 100%;
   opacity: 0;
-  transition: opacity 240ms var(--cp-ease-std);
+  transition: opacity 320ms cubic-bezier(0.2, 0, 0, 1);
 }
-/* Canvas visible dans les phases actives (scanning, done, cleaning, cleaned). */
-.ss-scanning .ss-slate,
-.ss-done .ss-slate,
-.ss-cleaning .ss-slate,
-.ss-cleaned .ss-slate {
+.ss-scanning .ss-screen.ready,
+.ss-done .ss-screen.ready {
   opacity: 1;
 }
-.ss-nocanvas .ss-slate { display: none; }
 
-/* Ardoise statique (idle, cancelled, error, repli sans canvas 2D). */
-.ss-slate-fallback {
-  background:
-    radial-gradient(120% 90% at 50% 15%, color-mix(in oklab, var(--cp-ardoise-700) 70%, var(--cp-ardoise-900)), var(--cp-ardoise-990) 75%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklab, var(--cp-craie-300) 10%, transparent),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.4),
-    0 18px 34px rgba(0, 0, 0, 0.42);
-  opacity: 1;
-  transition: opacity 240ms var(--cp-ease-std);
-}
-/* Fondu de la fallback quand le canvas prend le relais. */
-.ss-scanning:not(.ss-nocanvas) .ss-slate-fallback,
-.ss-done:not(.ss-nocanvas) .ss-slate-fallback,
-.ss-cleaning:not(.ss-nocanvas) .ss-slate-fallback,
-.ss-cleaned:not(.ss-nocanvas) .ss-slate-fallback {
-  opacity: 0;
-}
-
-/* Anneau de progression : arc cuivre (connu) ou arc tournant (indéterminé). */
-.ss-ring {
+/* Repli sans WebGL 2 : faisceau CSS sur la dalle fixe, piloté par la même progression. */
+.ss-beam {
+  display: none;
   position: absolute;
-  inset: -4%;
-  width: 108%;
-  height: 108%;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 240ms var(--cp-ease-std);
+  top: 0;
+  bottom: 0;
+  left: calc(var(--p) * 100%);
+  width: 2em;
+  background: #ddffff;
+  box-shadow: 0 0 12em 4em #48ffd8;
+  opacity: 0.85;
 }
-.ss-scanning .ss-ring,
-.ss-done .ss-ring,
-.ss-cleaning .ss-ring,
-.ss-cleaned .ss-ring {
-  opacity: 1;
-}
-.ss-ring-track {
-  fill: none;
-  stroke: color-mix(in oklab, var(--cp-craie-400) 40%, transparent);
-  stroke-width: 2;
-}
-.ss-ring-arc {
-  fill: none;
-  stroke: var(--cp-accent);
-  stroke-width: 3;
-  stroke-linecap: round;
-  transform: rotate(-90deg);
-  transform-origin: center;
-  transition: stroke-dashoffset 389ms var(--cp-ease-std);
-  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--cp-cuivre-500) 55%, transparent));
-}
-.ss-scanning:not(.ss-known) .ss-ring-arc {
-  stroke-dasharray: 60 520 !important;
-  animation: ss-spin 1.4s linear infinite;
-  transform-origin: center;
-}
-@keyframes ss-spin { to { transform: rotate(1turn); } }
-
-/* Piste en pointillés sous l'anneau — spinner 20 s linéaire (CMProgressIndicator CMM). */
-.ss-orbit {
-  position: absolute;
-  inset: -6%;
-  border-radius: 50%;
-  pointer-events: none;
-  background: repeating-conic-gradient(color-mix(in oklab, var(--cp-craie-400) 40%, transparent) 0 1.6deg, transparent 1.6deg 6deg);
-  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
-  mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
-  opacity: 0;
-  transition: opacity 240ms var(--cp-ease-std);
-}
-.ss-scanning .ss-orbit,
-.ss-cleaning .ss-orbit {
-  opacity: 0.35;
-  animation: ss-spin 20s linear infinite;
+.ss-nogl.ss-scanning.ss-known .ss-beam {
+  display: block;
 }
 
-/* --- Légende : titre, sous-titre, chiffre, pourcentage ------------------ */
 .ss-caption {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--cp-space-2);
-  animation: ss-rise 420ms var(--cp-ease-out) both;
+  position: absolute;
+  left: 0;
+  width: 1160em; /* centré sur x = 580 */
+  top: 521em;
 }
 .ss-caption h1 {
   margin: 0;
-  font-family: var(--cp-font-display);
-  font-size: var(--cp-fs-hero);
-  font-weight: var(--cp-fw-semibold);
-  letter-spacing: var(--cp-tracking-display);
-  line-height: var(--cp-lh-tight);
+  font-size: 61em;
+  font-weight: 700;
+  letter-spacing: -0.018em;
+  line-height: 1.2;
   text-wrap: balance;
-  color: var(--cp-text);
 }
-.ss-sub {
-  margin: 0;
-  max-width: 44ch;
-  color: var(--cp-text-muted);
-  font-size: var(--cp-fs-body);
-  line-height: var(--cp-lh-body);
+.ss-caption p {
+  margin: 0.39em auto 0;
+  max-width: 24em;
+  color: #ffffffda;
+  font-size: 31em;
+  letter-spacing: -0.012em;
+  line-height: 1.32;
   white-space: pre-line;
+  font-variant-numeric: tabular-nums;
   text-wrap: balance;
 }
-.ss-pct {
-  display: inline-block;
-  margin-top: var(--cp-space-2);
-  font-family: var(--cp-font-mono);
-  font-size: var(--cp-fs-h2);
-  color: var(--cp-accent-text);
-  font-variant-numeric: tabular-nums;
-}
-.ss-bytes {
-  display: inline-block;
-  margin-top: var(--cp-space-2);
-  font-family: var(--cp-font-display);
-  font-size: calc(var(--cp-fs-hero) * 0.85);
-  font-weight: var(--cp-fw-semibold);
-  letter-spacing: var(--cp-tracking-display);
-  color: var(--cp-accent-text);
-  font-variant-numeric: tabular-nums;
-  /* Entrée ressort (CASpringAnimation 500 ms, damping 16). */
-  animation: ss-spring 500ms var(--spring-in, cubic-bezier(0.42, 0, 0.58, 1)) both;
-}
-@keyframes ss-rise {
-  from { opacity: 0; transform: translateY(6px); }
-}
-@keyframes ss-spring {
-  from { opacity: 0; transform: scale(0.72); }
+
+.ss-ring {
+  position: absolute;
+  left: 464em;
+  top: 720em;
+  width: 232em;
+  height: 232em;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 2em #ffffff85,
+    0 20em 30em #30165a45;
+  display: grid;
+  place-items: center;
 }
 
-/* --- Boutons cuivre ---------------------------------------------------- */
-.ss-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--cp-space-3);
-}
-.ss-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cp-space-2);
-  padding: 10px 20px;
-  border: 1px solid transparent;
-  border-radius: var(--cp-radius-pill);
-  font: inherit;
-  font-size: var(--cp-fs-button);
-  font-weight: var(--cp-fw-medium);
-  letter-spacing: var(--cp-tracking-button);
-  line-height: 1;
+.ss-action {
+  position: relative;
+  width: 210em;
+  height: 210em;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
   cursor: pointer;
+  color: #fff;
+  font: inherit;
+  background:
+    radial-gradient(ellipse at 38% 0%, #d1fff5, transparent 37%),
+    radial-gradient(ellipse at 50% 70%, #1aab98 3%, #23bea6 33%, #59e1ca 63%, #bdfff2 91%);
+  box-shadow:
+    inset 0 -5.4em 15em #42ffe5,
+    inset 0 3.7em 6.8em #fff7,
+    0 7em 15em #27245c60;
   transition:
-    background-color var(--cp-dur-micro) var(--cp-ease-std),
-    border-color var(--cp-dur-micro) var(--cp-ease-std),
-    color var(--cp-dur-micro) var(--cp-ease-std),
-    transform var(--cp-dur-tap) var(--cp-ease-std);
+    transform 190ms cubic-bezier(0.2, 0, 0, 1),
+    filter 190ms ease;
 }
-.ss-btn:focus-visible {
-  outline: none;
-  box-shadow: var(--cp-focus-ring);
+.ss-action span {
+  display: block;
+  font-size: 34em;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  /* Lisibilité du blanc sur la menthe : halo sombre discret (contraste à valider, voir passation). */
+  text-shadow:
+    0 1px 2px #03564fb3,
+    0 0 14px #0a6a6066;
+  font-variant-numeric: tabular-nums;
 }
-.ss-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.ss-action:hover:enabled {
+  transform: scale(1.035);
+  filter: brightness(1.05);
 }
-.ss-btn-primary {
-  background: var(--cp-accent);
-  color: var(--cp-accent-ink);
-  box-shadow: var(--cp-elev-1);
+.ss-action:active:enabled {
+  transform: scale(0.97);
 }
-.ss-btn-primary:hover:enabled {
-  background: var(--cp-accent-hover);
+.ss-action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 6em;
 }
-.ss-btn-primary:active:enabled {
-  transform: translateY(1px);
+.ss-action:disabled {
+  cursor: default;
 }
-.ss-btn-ghost {
-  background: transparent;
-  color: var(--cp-accent-text);
-  border-color: color-mix(in oklab, var(--cp-accent) 50%, transparent);
-}
-.ss-btn-ghost:hover:enabled {
-  background: var(--cp-accent-soft);
-}
-.ss-wait {
-  font-size: var(--cp-fs-small);
-  color: var(--cp-text-muted);
+.ss-scanning .ss-action:disabled {
+  cursor: progress;
 }
 
-/* Progression accessible (lecteurs d'écran) : masquée visuellement. */
-.ss-progress-a11y {
+/* Anneau de progression : arc réel (connu) ou arc tournant (indéterminé, sans pourcentage). */
+.ss-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms ease;
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4.5em), #000 calc(100% - 4em));
+  mask: radial-gradient(closest-side, transparent calc(100% - 4.5em), #000 calc(100% - 4em));
+}
+.ss-scanning .ss-ring::before,
+.ss-done .ss-ring::before {
+  opacity: 1;
+}
+.ss-scanning.ss-known .ss-ring::before,
+.ss-done .ss-ring::before {
+  background: conic-gradient(#abfff1 calc(var(--p) * 360deg), transparent 0);
+  filter: drop-shadow(0 0 4em #8dfde6);
+}
+.ss-scanning:not(.ss-known) .ss-ring::before {
+  background: conic-gradient(transparent 0 72%, #abfff1aa 92%, #abfff1 100%);
+  animation: ss-spin 1.4s linear infinite;
+}
+@keyframes ss-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Couche de fond de l'anneau : piste en pointillés sous l'arc, un tour en 20 s linéaire, sans fin
+   (`rotationAnimation` de CMProgressIndicator, binaire CMM : 0 → 2π, 20 s, repeatCount ∞).
+   z-index -1 : peinte dans le contexte de .ss, au-dessus du fond, sous l'anneau blanc et l'arc. */
+.ss-orbit {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(#fff 0 1.6deg, transparent 1.6deg 6deg);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4.5em), #000 calc(100% - 4em));
+  mask: radial-gradient(closest-side, transparent calc(100% - 4.5em), #000 calc(100% - 4em));
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.ss-scanning .ss-orbit {
+  opacity: 0.18;
+  animation: ss-spin 20s linear infinite;
+}
+
+/* Indéterminé : trois points dans le bouton, aucun pourcentage inventé. */
+.ss-scanning:not(.ss-known) .ss-action span::after {
+  content: "• • •";
+  letter-spacing: 0.08em;
+  animation: ss-breathe 1.2s ease-in-out infinite;
+}
+@keyframes ss-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.ss-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ss-progress {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -270,11 +293,54 @@
   clip-path: inset(50%);
 }
 
-/* --- Mouvement réduit ------------------------------------------------- */
-.ss-reduced .ss-ring-arc,
-.ss-reduced .ss-orbit,
-.ss-reduced .ss-caption,
-.ss-reduced .ss-bytes {
+.ss-stop {
+  position: absolute;
+  left: 0;
+  width: 58em; /* 1160 / 20 : centré sur x = 580 */
+  top: 48.2em; /* y = 964 */
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: #ffffffcc;
+  font: inherit;
+  font-size: 20em;
+  animation: ss-fade-in 320ms 400ms both;
+}
+.ss-stop span {
+  padding: 0.2em 0.6em;
+}
+.ss-stop:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.ss-stop:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+@keyframes ss-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Entrées d'état : le titre et la légende se relaient sans saut. */
+.ss-caption h1,
+.ss-caption p {
+  animation: ss-rise 420ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes ss-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.25em);
+  }
+}
+
+.ss-reduced *,
+.ss-reduced *::before,
+.ss-reduced *::after {
   animation: none !important;
   transition: none !important;
 }

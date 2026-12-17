@@ -1,44 +1,10 @@
-/* Modules en volume. Le cadre (fond, légende, anneau, bouton, lien bas) hérite des classes
-   `ss-*` de l'accueil Smart Scan (src/smart-scan/smart-scan.css, repère 1222 × 1024 em) ; les
-   règles ci-dessous le repeignent sur l'identité ardoise (exercice 2.4, Phase 6) : fond ardoise
-   + accent terre par module, bouton et anneau cuivre, textes craie. Les scènes WebGL ne sont
-   pas touchées (shaders ChatGPT, Phase 5).
+/* Modules en volume. Le cadre (fond, légende, anneau, bouton menthe, lien bas) est celui de
+   l'accueil Smart Scan (src/smart-scan/smart-scan.css, mêmes classes `ss-*`, même repère
+   1222 × 1024 em). Ici : la scène seulement.
 
    Scène : le carré 456 × 456 em des pages fournies (x = 352..808, y = 56..512) est élargi à
    684 em (ASPECT 1,5 dans display.ts) pour que l'ombre portée ne soit plus coupée par ses bords.
    Centre optique x = 580, comme la légende et l'anneau. */
-
-/* Chaque module reçoit son accent terre via --m3d-tint : lu par le bouton, l'anneau, la
-   vignette coin et le lien bas. Hérite de --cp-cuivre-500 par défaut (si une variante arrive
-   sans entrée dans la table, on reste sur l'accent principal). */
-.m3d {
-  --m3d-tint: var(--cp-cuivre-500);
-  --m3d-ink: var(--cp-craie-50);
-  --m3d-ink-muted: var(--cp-craie-200);
-  color-scheme: dark;
-  color: var(--m3d-ink);
-  /* Replie le fond mauve par défaut de .ss (#663695) tant que le canevas .ss-bg n'a pas peint
-     ou si WebGL est désactivé : on reste sur l'ardoise, jamais sur du mauve. */
-  background: var(--cp-ardoise-900);
-}
-.m3d-attachments  { --m3d-tint: var(--cp-lagon-500); }
-.m3d-trash        { --m3d-tint: var(--cp-rouille-500); }
-.m3d-threats      { --m3d-tint: var(--cp-rouille-500); }
-.m3d-privacy      { --m3d-tint: var(--cp-lagon-500); }
-.m3d-maintenance  { --m3d-tint: var(--cp-malachite-500); }
-.m3d-optimization { --m3d-tint: var(--cp-malachite-500); }
-
-/* Mode clair : même matière, autre lumière. Le canevas .ss-bg reste en ardoise (peint par
-   Canvas 2D au montage, pas théma-dépendant) — on laisse l'ardoise ici aussi : les scènes
-   WebGL d'origine ont été rendues sur dark, les lumières et ombres (shadow purple semi-
-   transparent) ne lisent correctement que sur fond sombre. Mode clair = ardoise claircie. */
-:root[data-theme="light"] .m3d {
-  background: var(--cp-ardoise-800);
-  --m3d-ink: var(--cp-craie-50);
-  --m3d-ink-muted: var(--cp-craie-100);
-}
-
-/* --------------------------------------------------------------------- scène ------------- */
 
 .m3d-scene {
   position: absolute;
@@ -99,8 +65,8 @@
   transition: none;
 }
 
-/* Sans WebGL 2 (ou contexte perdu) : faisceau cuivre qui balaie l'objet de haut en bas pendant
-   l'analyse, découpé par la silhouette de l'image de repos. La teinte suit l'accent du module. */
+/* Sans WebGL 2 (ou contexte perdu) : faisceau menthe qui balaie l'objet de haut en bas pendant
+   l'analyse, découpé par la silhouette de l'image de repos. */
 .m3d-sweep {
   display: none;
   -webkit-mask: var(--rest) center / contain no-repeat;
@@ -108,8 +74,8 @@
   background: linear-gradient(
     to bottom,
     transparent calc(var(--scan) * 100% - 16em),
-    color-mix(in srgb, var(--m3d-tint) 28%, transparent) calc(var(--scan) * 100% - 5em),
-    color-mix(in srgb, var(--m3d-tint) 80%, var(--cp-craie-50)) calc(var(--scan) * 100%),
+    #48ffd833 calc(var(--scan) * 100% - 5em),
+    #ddfff6 calc(var(--scan) * 100%),
     transparent calc(var(--scan) * 100% + 1.6em)
   );
 }
@@ -117,119 +83,21 @@
   display: block;
 }
 
-/* --------------------------------------------------------------------- bouton Aperçu ------ */
-/* Palette terre : bouton cuivre (ou tint du module, lagon/malachite/rouille) sur ardoise.
-   On surcharge intégralement les dégradés menthe de smart-scan.css pour ne rien laisser passer
-   des couleurs CMM héritées. */
-.m3d .ss-action {
-  background:
-    radial-gradient(ellipse at 38% 0%, color-mix(in srgb, var(--m3d-tint) 55%, #fff) 0%, transparent 42%),
-    radial-gradient(
-      ellipse at 50% 70%,
-      color-mix(in srgb, var(--m3d-tint) 65%, var(--cp-ardoise-990)) 3%,
-      color-mix(in srgb, var(--m3d-tint) 88%, var(--cp-cuivre-800)) 33%,
-      var(--m3d-tint) 63%,
-      color-mix(in srgb, var(--m3d-tint) 60%, var(--cp-craie-50)) 91%
-    );
-  box-shadow:
-    inset 0 -5.4em 15em color-mix(in srgb, var(--m3d-tint) 70%, var(--cp-cuivre-200)),
-    inset 0 3.7em 6.8em color-mix(in srgb, var(--cp-craie-50) 42%, transparent),
-    0 7em 15em rgba(10, 13, 18, 0.55);
-  color: var(--cp-craie-50);
-}
-.m3d .ss-action span {
-  /* Lisibilité du blanc sur cuivre/lagon/… : halo sombre discret pour toute teinte terre. */
-  text-shadow:
-    0 1px 2px color-mix(in srgb, var(--m3d-tint) 55%, #000),
-    0 0 14px color-mix(in srgb, var(--m3d-tint) 40%, #000);
-}
-.m3d .ss-action:hover:enabled {
-  filter: brightness(1.08);
-}
-.m3d .ss-action:focus-visible {
-  outline-color: var(--cp-craie-50);
-}
-
-/* Anneau blanc de piste (bord du bouton) : craie plutôt que #ffffff pur. */
-.m3d .ss-ring {
-  box-shadow:
-    inset 0 0 0 2em color-mix(in srgb, var(--cp-craie-50) 48%, transparent),
-    0 20em 30em rgba(10, 13, 18, 0.5);
-}
-
-/* Arc de progression : teinte du module (cuivre par défaut), halo doux de la même couleur. */
-.m3d.ss-scanning.ss-known .ss-ring::before,
-.m3d.ss-done .ss-ring::before {
-  background: conic-gradient(var(--m3d-tint) calc(var(--p) * 360deg), transparent 0);
-  filter: drop-shadow(0 0 4em color-mix(in srgb, var(--m3d-tint) 60%, transparent));
-}
-.m3d.ss-scanning:not(.ss-known) .ss-ring::before {
-  background: conic-gradient(
-    transparent 0 72%,
-    color-mix(in srgb, var(--m3d-tint) 66%, transparent) 92%,
-    var(--m3d-tint) 100%
-  );
-}
-
-/* Piste en pointillés derrière l'anneau : craie-50 discrète, pas de neige brute. */
-.m3d .ss-orbit {
-  background: repeating-conic-gradient(var(--cp-craie-50) 0 1.6deg, transparent 1.6deg 6deg);
-}
-.m3d.ss-scanning .ss-orbit {
-  opacity: 0.14;
-}
-
-/* --------------------------------------------------------------------- textes -------------- */
-.m3d .ss-caption h1 {
-  color: var(--cp-craie-50);
-}
-.m3d .ss-caption p {
-  color: var(--m3d-ink-muted);
-}
-
-/* Pastille « Aperçu · aucun fichier n'est… » : fond ardoise avec liseré craie, lisible sans
-   confusion avec un bouton d'action (surtout pas cuivre franc). */
-.m3d .ss-demo.m3d-badge {
-  background: color-mix(in srgb, var(--cp-ardoise-990) 72%, transparent);
-  border: 1px solid color-mix(in srgb, var(--cp-craie-50) 18%, transparent);
-  color: var(--cp-craie-100);
-  backdrop-filter: blur(10px);
-}
-
 /* Pastille « Aperçu » : toujours visible, le module n'a pas encore de moteur. */
 .m3d-badge {
   white-space: nowrap;
 }
 
-/* Ton « Arrêter l'aperçu » (secondaire, craie) : jamais cuivre, ce n'est pas une action primaire. */
-.m3d .ss-stop:not(.m3d-link) {
-  color: var(--cp-craie-200);
-}
-.m3d .ss-stop:not(.m3d-link):hover {
-  color: var(--cp-craie-50);
-}
-
-/* Lien vers la fonction réelle (même place que « Arrêter » de l'accueil, mais c'est bien une
-   invitation à continuer) : cuivre lisible sur dark (cuivre-300 = DBA383). */
-.m3d .m3d-link {
-  color: var(--cp-cuivre-300);
-}
-.m3d .m3d-link:hover:enabled {
-  color: color-mix(in srgb, var(--cp-cuivre-300) 60%, var(--cp-craie-50));
-}
+/* Lien vers la fonction réelle (même place et même ton que « Arrêter » de l'accueil). */
 .m3d-link:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
 .m3d-link:disabled:hover {
   text-decoration: none;
-  color: var(--cp-craie-200);
-}
-.m3d .m3d-link:focus-visible {
-  outline-color: var(--cp-cuivre-300);
+  color: #ffffffcc;
 }
 
-/* Message d'erreur du lien (route/panneau indisponible) : rouille atténuée sur dark. */
 .m3d-error {
   position: absolute;
   left: 0;
@@ -238,8 +106,8 @@
   margin: 0;
   font-size: 16em;
   line-height: 1.3;
-  color: color-mix(in srgb, var(--cp-rouille-500) 20%, var(--cp-craie-50));
-  text-shadow: 0 1px 2px rgba(10, 13, 18, 0.75);
+  color: #ffe3ea;
+  text-shadow: 0 1px 2px #3a0f3a99;
 }
 
 .m3d-arrow {

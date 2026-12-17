@@ -1,169 +1,108 @@
-// Menu latéral — Exercice 2 Phase 6 (identité « ardoise »).
-// Structure et dimensions héritées de la reproduction CMM X (185 px, 15 modules, groupes
-// Protection/Vitesse/Fichiers — docs/motion-design/ui-specs-complet.md). Icônes remplacées :
-// les 15 pictogrammes duotone CleanPeak (src/app/icons-cleanpeak/, exercice 2.2) prennent la
-// place des PNG 512×512 extraits de CleanMyMac. Les PNG CMM restent sur disque (src/cmm/icons/
-// = code mort, règle CLAUDE.md « pas de suppression sans accord ») mais ne sont plus
-// référencés. Logo et icônes de pied (quarantaine, surveillance, sécurité Windows, réglages,
-// démarrage) ont rejoint icons-cleanpeak/ au branding 2.7 (6 SVG duotone ardoise+cuivre) ;
-// src/app/icons/*.svg (rose/mauve/bleu de la Phase 4) devient code mort et n'est plus référencé.
-//
-// Les SVG CleanPeak utilisent currentColor pour l'encre (craie/encre) et var(--cp-cuivre-500)
-// pour l'accent. On les inline (?raw + dangerouslySetInnerHTML) pour que ces variables
-// héritent du style de l'item ; une balise <img> les isolerait et rendrait toutes les icônes
-// grises.
+// Menu latéral — Phase 6 (reproduction fidèle CleanMyMac X 4.15.15).
+// Structure et icônes extraites du bundle CMM X (accord MacPaw/EnixLab 2026-12-15) : largeur
+// 185 px, 15 modules, groupes Protection / Vitesse / Fichiers. Une entrée est active si elle
+// mène à un module réel ou à l'aperçu en volume d'un module (`src/modules-3d/`, étiqueté,
+// sans effet sur le système) ; les modules « à venir » sont visibles, focalisables, et annoncés
+// comme « Bientôt disponible » (aria-disabled, aucune action). Icônes PNG 512×512 extraites
+// de Assets.car (src/cmm/icons/), repli SVG CleanPeak en mode secours.
 
 import type { CSSProperties } from "react";
 import { Activity, Archive, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useI18n, type T } from "../i18n";
 import { useStore, type Route } from "./store";
 import { useUpdate } from "./update";
-import type { CleanPeakIconKey } from "./icons-cleanpeak";
 
-/** Markup brut des 15 icônes CleanPeak (SVG duotone craie + cuivre, grille 24 px). Les clés
- *  sont des chemins relatifs résolus au build par Vite ; on expose un index par slug (nom de
- *  fichier) directement, sans passer par CLEANPEAK_ICONS (qui donne des data URL inutilisables
- *  pour un inline). */
-const CP_RAW = import.meta.glob<string>("./icons-cleanpeak/*.svg", {
-  eager: true,
-  query: "?raw",
-  import: "default",
-});
-const cpIcon = (slug: string): string | undefined => CP_RAW[`./icons-cleanpeak/${slug}.svg`];
-
-/** Table clé i18n (menu.*) → slug de fichier. Même mapping que CLEANPEAK_ICONS, mais côté
- *  Sidebar on veut le slug (pour le markup inline), pas l'URL. */
-const ICON_SLUG: Record<CleanPeakIconKey, string> = {
-  "menu.smartScan":   "smart-scan",
-  "menu.systemFiles": "fichiers-systeme",
-  "menu.attachments": "pieces-jointes",
-  "menu.photos":      "photos-inutiles",
-  "menu.trash":       "corbeilles",
-  "menu.largeFiles":  "fichiers-volumineux",
-  "menu.threats":     "detection-menaces",
-  "menu.privacy":     "confidentialite",
-  "menu.maintenance": "maintenance",
-  "menu.optimization":"optimisation",
-  "menu.uninstall":   "desinstallation",
-  "menu.updates":     "mises-a-jour",
-  "menu.extensions":  "extensions",
-  "menu.duplicates":  "doublons",
-  "menu.shredder":    "broyeur",
-};
-/** Pictogrammes identité du pied de menu et de la marque — depuis icons-cleanpeak/ (branding 2.7).
- *  Même style duotone 24 px : on les inline en ?raw pour hériter des variables de couleur du
- *  thème (currentColor + var(--cp-cuivre-500)). Les anciens SVG colorés `src/app/icons/*.svg`
- *  (Phase 4) ne sont plus référencés ici. */
-const FOOT_SLUGS = ["logo", "quarantaine", "surveillance", "securite-windows", "reglages", "demarrage"] as const;
-type FootSlug = typeof FOOT_SLUGS[number];
-const footIcon = (slug: FootSlug): string | undefined => CP_RAW[`./icons-cleanpeak/${slug}.svg`];
+/** Icônes CMM X 4.15.15 (PNG 512×512 extraites de Assets.car — source fidèle Phase 6). */
+const CMM = import.meta.glob<string>("../cmm/icons/*.png", { eager: true, query: "?url", import: "default" });
+const cmmIcon = (name: string): string | undefined => CMM[`../cmm/icons/${name}.png`];
+/** Pictogrammes vectoriels CleanPeak (`src/app/icons/*.svg`) ; repli : cadrage de la maquette. */
+const SVG = import.meta.glob<string>("./icons/*.svg", { eager: true, query: "?url", import: "default" });
+const svg = (name: string): string | undefined => SVG[`./icons/${name}.svg`];
 
 interface Entry {
   key: string;
-  /** Clé dans CLEANPEAK_ICONS (exercice 2.2) : identifie une des 15 icônes duotone. */
-  icon?: CleanPeakIconKey;
-  /** Slug d'une icône identité du pied (branding 2.7), dans icons-cleanpeak/. */
-  foot?: FootSlug;
+  /** Nom d'icône CMM X (sans extension) : `SmartScanModuleIcon`, `SystemJunkModuleIcon`… */
+  cmm?: string;
+  /** Repli SVG CleanPeak si l'icône CMM manque. */
+  svg?: string;
+  /** Centre vertical du pictogramme dans design.png (repli matriciel). */
+  y?: number;
+  /** Bord gauche du cadrage (défaut 34). */
+  x?: number;
   route?: Route;
   /** Autres routes qui gardent l'entrée allumée (vue atteinte depuis ce module). */
   also?: Route[];
-  /** Couleur d'accent du module (halo de sélection ; palette terre, src/modules/accents.ts). */
+  /** Couleur d'accent CMM X (halo de sélection, `moduleGlowColor`). */
   accent?: string;
 }
 
-// Accent terre, piste (b) du manifeste § 8 : palette ardoise cohérente plutôt que iOS. Chaque
-// clé reprend un token de identity.css §2.5 (cuivre | lagon | malachite | soufre | rouille).
-// Détail dans src/modules/accents.ts ; dupliqué ici en littéral pour éviter un import cyclique
-// (Sidebar lit l'entrée, pas la route).
-const C = {
-  cuivre: "var(--cp-cuivre-500)",   // principal : SmartScan, nettoyage
-  lagon: "var(--cp-lagon-500)",     // info, extensions, liaisons
-  malachite: "var(--cp-malachite-500)", // nature, maintenance, mises à jour
-  soufre: "var(--cp-soufre-500)",   // avertissement, démarrage, désinstallation
-  rouille: "var(--cp-rouille-500)", // alerte, menaces, corbeille
-} as const;
-
 const TOP: Entry = {
   key: "menu.smartScan",
-  icon: "menu.smartScan",
+  cmm: "SmartScanModuleIcon",
+  svg: "smart-scan",
+  y: 122,
   route: "home",
-  accent: C.cuivre,
 };
-/** 15 modules — hérité de la reproduction CMM X : 1 Smart Scan, 5 Cleanup (sans titre),
- *  2 Protection, 2 Vitesse, 5 Fichiers. Un item sans `route` est annoncé « Bientôt disponible ». */
+/** 15 modules CMM X 4.15.15 : 1 Smart Scan (en haut, hors groupe), 5 Cleanup (sans titre),
+ *  2 Protection, 2 Speed (Vitesse), 5 Files (Fichiers). Ordre et correspondance NIB ↔ route réelles
+ *  CleanPeak. Un item sans `route` est annoncé « Bientôt disponible ». */
 const GROUPS: { key?: string; items: Entry[] }[] = [
   {
+    // Premier groupe sans titre en CMM X (séparateur sans en-tête).
     items: [
-      { key: "menu.systemFiles",  icon: "menu.systemFiles",  route: "cleanup",     accent: C.cuivre },
-      { key: "menu.attachments",  icon: "menu.attachments",  route: "attachments", accent: C.lagon },
-      { key: "menu.photos",       icon: "menu.photos",       accent: C.soufre },
-      { key: "menu.trash",        icon: "menu.trash",        route: "trash",       accent: C.rouille },
-      { key: "menu.largeFiles",   icon: "menu.largeFiles",   route: "storage",     accent: C.soufre },
+      { key: "menu.systemFiles", cmm: "SystemJunkModuleIcon", svg: "fichiers-systeme", y: 215, route: "cleanup", accent: "#4B9EF5" },
+      { key: "menu.attachments", cmm: "MailAttachmentsModuleIcon", svg: "pieces-jointes", y: 258, route: "attachments", accent: "#5AC8FA" },
+      { key: "menu.photos", cmm: "PhotoJunkModuleIcon", svg: "photos-inutiles", y: 302, accent: "#FF9500" },
+      { key: "menu.trash", cmm: "TrashBinsModuleIcon", svg: "corbeilles", y: 343, route: "trash", accent: "#FF3B30" },
+      { key: "menu.largeFiles", cmm: "LAOFModuleIcon", svg: "fichiers-volumineux", y: 860, route: "storage", accent: "#FF6B35" },
     ],
   },
   {
     key: "menu.groupProtection",
     items: [
-      { key: "menu.threats",  icon: "menu.threats",  route: "threats", accent: C.rouille },
-      { key: "menu.privacy",  icon: "menu.privacy",  route: "privacy", accent: C.lagon },
+      { key: "menu.threats", cmm: "MalwaresModuleIcon", svg: "detection-menaces", y: 432, route: "threats", accent: "#FF3B30" },
+      { key: "menu.privacy", cmm: "PrivacyModuleIcon", svg: "confidentialite", y: 474, route: "privacy", accent: "#5856D6" },
     ],
   },
   {
     key: "menu.groupSpeed",
     items: [
-      { key: "menu.maintenance",  icon: "menu.maintenance",  route: "maintenance",  accent: C.malachite },
-      // Aperçu en volume ; il mène aux programmes au démarrage (l'optimisation réelle d'aujourd'hui).
-      { key: "menu.optimization", icon: "menu.optimization", route: "optimization", also: ["startup"], accent: C.malachite },
+      { key: "menu.maintenance", cmm: "MaintenanceModuleIcon", svg: "maintenance", y: 561, route: "maintenance", accent: "#34C759" },
+      // Aperçu en volume ; il mène aux programmes au démarrage (l'optimisation réelle d'aujourd'hui),
+      // qui gardent cette entrée allumée.
+      { key: "menu.optimization", cmm: "OptimizationModuleIcon", svg: "optimisation", y: 603, route: "optimization", also: ["startup"], accent: "#30B0C7" },
     ],
   },
   {
     key: "menu.groupFiles",
     items: [
-      { key: "menu.uninstall",  icon: "menu.uninstall",  route: "apps", accent: C.soufre },
-      { key: "menu.updates",    icon: "menu.updates",    accent: C.malachite },
-      { key: "menu.extensions", icon: "menu.extensions", accent: C.lagon },
-      { key: "menu.duplicates", icon: "menu.duplicates", accent: C.cuivre },
-      { key: "menu.shredder",   icon: "menu.shredder",   accent: C.rouille },
+      { key: "menu.uninstall", cmm: "UninstallerModuleIcon", svg: "desinstallation", y: 691, route: "apps", accent: "#FF9500" },
+      { key: "menu.updates", cmm: "UpdaterModuleIcon", svg: "mises-a-jour", y: 734, accent: "#34C759" },
+      { key: "menu.extensions", cmm: "ExtensionsModuleIcon", svg: "extensions", y: 776, accent: "#5AC8FA" },
+      { key: "menu.duplicates", cmm: "FileManagerModuleIcon", svg: "doublons", y: 902, accent: "#4B9EF5" },
+      { key: "menu.shredder", cmm: "ShredderModuleIcon", accent: "#8E8E93" },
     ],
   },
 ];
-const SETTINGS: Entry = { key: "menu.settings", foot: "reglages", route: "settings" };
+const SETTINGS: Entry = { key: "menu.settings", svg: "reglages", y: 971, x: 31, route: "settings" };
 /** Modules réels absents de CMM X : rangés à côté des Réglages, sans peser sur le menu principal. */
 const TOOLS: Entry[] = [
-  { key: "menu.quarantine", foot: "quarantaine", route: "recovery" },
-  { key: "menu.monitor", foot: "surveillance", route: "monitor" },
-  { key: "menu.security", foot: "securite-windows", route: "security" },
+  { key: "menu.quarantine", svg: "quarantaine", route: "recovery" },
+  { key: "menu.monitor", svg: "surveillance", route: "monitor" },
+  { key: "menu.security", svg: "securite-windows", route: "security" },
 ];
 
-/** Repli lucide si l'inline SVG n'est pas résolu (ne devrait pas arriver, les 6 SVG sont au build). */
-const FALLBACK: Record<FootSlug, LucideIcon | undefined> = {
-  "logo": undefined,
-  "quarantaine": Archive,
-  "surveillance": Activity,
-  "securite-windows": ShieldCheck,
-  "reglages": undefined,
-  "demarrage": undefined,
-};
+const FALLBACK: Record<string, LucideIcon> = { quarantaine: Archive, surveillance: Activity, "securite-windows": ShieldCheck };
 
 function Icon({ e }: { e: Entry }) {
-  // Identité ardoise : toutes les icônes (15 modules + pied + logo) sont des SVG duotone
-  // CleanPeak inlines pour hériter de `color: currentColor` (encre craie) et
-  // `var(--cp-cuivre-500)` (accent). Seul repli : une icône lucide pour les pieds, si jamais
-  // l'inline échouait (ne devrait pas arriver, le glob ?raw est résolu au build).
-  const inline =
-    (e.icon ? cpIcon(ICON_SLUG[e.icon]) : undefined) ??
-    (e.foot ? footIcon(e.foot) : undefined);
-  if (inline) {
-    return (
-      <span
-        className="cp-icon cp-icon-inline"
-        aria-hidden="true"
-        // L'HTML du SVG vient d'une constante au build, pas d'une entrée utilisateur.
-        dangerouslySetInnerHTML={{ __html: inline }}
-      />
-    );
-  }
-  const Fallback = e.foot ? FALLBACK[e.foot] : undefined;
+  // Phase 6 : l'icône CMM X (PNG 512×512) prime quand elle existe ; sinon on retombe sur la SVG
+  // CleanPeak violette, puis sur le cadrage de la maquette, puis sur une icône lucide.
+  const png = e.cmm ? cmmIcon(e.cmm) : undefined;
+  if (png) return <img className="cp-icon cp-icon-cmm" src={png} alt="" aria-hidden="true" draggable={false} />;
+  const url = e.svg ? svg(e.svg) : undefined;
+  if (url) return <img className="cp-icon" src={url} alt="" aria-hidden="true" draggable={false} />;
+  if (e.y != null) return <i className="cp-icon cp-sprite" style={{ "--y": e.y, "--x": e.x ?? 34 } as CSSProperties} aria-hidden="true" />;
+  const Fallback = e.svg ? FALLBACK[e.svg] : undefined;
   return Fallback ? <Fallback className="cp-icon cp-lucide" aria-hidden /> : <i className="cp-icon" aria-hidden="true" />;
 }
 
@@ -211,16 +150,11 @@ function UpdateBadge({ t }: { t: T }) {
 
 export function Sidebar() {
   const { t } = useI18n();
-  const logoSvg = footIcon("logo");
   return (
     <aside className="cp-side">
       <div className="cp-brand">
-        {logoSvg ? (
-          <span
-            className="cp-logo cp-logo-inline"
-            aria-hidden="true"
-            dangerouslySetInnerHTML={{ __html: logoSvg }}
-          />
+        {svg("logo") ? (
+          <img className="cp-logo" src={svg("logo")} alt="" aria-hidden="true" draggable={false} />
         ) : (
           <i className="cp-logo cp-logo-sprite" aria-hidden="true" />
         )}

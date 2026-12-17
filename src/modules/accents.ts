@@ -1,72 +1,51 @@
-// Jetons d'accent par module — Exercice 2 Phase 6 (identité « ardoise »).
-//
-// Chaque route réelle de l'app reçoit une teinte de la palette terre du manifeste
-// (docs/identite-cleanpeak.md §2.5 — cuivre, lagon, malachite, soufre, rouille). On abandonne
-// les couleurs iOS héritées de la reproduction CMM X (bleu #4B9EF5, orange #FF9500…) :
-// elles juraient avec ardoise + cuivre, et le manifeste n'autorise pas de palette parallèle.
-//
-// Logique du mapping (piste b du prompt, « états terre ») :
-//   - cuivre    = action principale (nettoyage, smart scan)
-//   - lagon     = information, dépendances (surveillance, extensions)
-//   - malachite = vivant, OS en bonne santé (maintenance)
-//   - soufre   = attention, choix utilisateur (démarrage, désinstallation, gros fichiers)
-//   - rouille  = alerte, destruction (menaces, corbeille, récupération)
-//
-// Les PageHead portaient jusqu'ici une URL de PNG CMM X (ROUTE_ICONS). Elles reçoivent
-// maintenant le markup SVG brut (import ?raw) pour que currentColor et var(--cp-cuivre-500)
-// soient résolus par le navigateur ; rendu via dangerouslySetInnerHTML dans PageHead.
+// Jetons d'accent par module — Phase 6, Tâche 7 (reproduction fidèle CleanMyMac X 4.15.15).
+// Chaque route réelle de l'app est appariée à l'un des 15 modules de CMM X : la couleur
+// `moduleGlowColor` (halo du menu, utilisée pour les boutons/accents dans la page) et l'icône
+// PNG 512×512 extraite d'Assets.car (src/cmm/icons/). Les routes sans équivalent CMM X
+// (surveillance de Windows, par exemple) tombent sur l'accent menthe par défaut de CleanPeak.
+// Source : ui-specs.md §2.2 et §11, cmm/modules.tsx.
 
+import { MODULE_ICONS } from "../cmm/icons";
 import type { Route } from "../app/store";
 import type { ModuleId } from "../modules-3d/modules";
 
-/** Markup brut des 15 icônes CleanPeak duotone (symétrique à Sidebar.tsx). */
-const RAW = import.meta.glob<string>("../app/icons-cleanpeak/*.svg", {
-  eager: true,
-  query: "?raw",
-  import: "default",
-});
-const raw = (slug: string): string | undefined => RAW[`../app/icons-cleanpeak/${slug}.svg`];
-
-// Palette terre, alignée sur `C` dans Sidebar.tsx. Les valeurs référencent les tokens --cp-*
-// pour que l'ajustement de palette passe par identity.css, pas par ce fichier.
-const CUIVRE    = "var(--cp-cuivre-500)";
-const LAGON     = "var(--cp-lagon-500)";
-const MALACHITE = "var(--cp-malachite-500)";
-const SOUFRE    = "var(--cp-soufre-500)";
-const ROUILLE   = "var(--cp-rouille-500)";
-
-/** Accent exposé à la vue en variable CSS (`--accent`). Un `undefined` = l'accent principal du
- *  design-system (cuivre) reste en place. */
+/** Accent CMM X (`moduleGlowColor`) par route réelle de CleanPeak. Un `null` = pas de teinte
+ *  propre, l'accent menthe du design-system CleanPeak reste en place. */
 export const ACCENTS: Partial<Record<Route, string>> = {
-  cleanup:  CUIVRE,     // nettoyage général
-  storage:  SOUFRE,     // fichiers volumineux : choix à faire
-  apps:     SOUFRE,     // désinstallation : choix à faire
-  startup:  SOUFRE,     // démarrage : options à activer/désactiver
-  security: ROUILLE,    // menaces
-  recovery: ROUILLE,    // corbeille, destruction
-  monitor:  LAGON,      // info en continu
-  settings: undefined,  // chromé neutre
+  // Cleanup ↔ System Junk (icône SystemJunkModuleIcon, bleu 4B9EF5).
+  cleanup: "#4B9EF5",
+  // Storage ↔ Large & Old Files (LAOFModuleIcon, orange foncé FF6B35).
+  storage: "#FF6B35",
+  // Apps ↔ Uninstaller (UninstallerModuleIcon, orange FF9500).
+  apps: "#FF9500",
+  // Startup ↔ Optimization (OptimizationModuleIcon, cyan foncé 30B0C7).
+  startup: "#30B0C7",
+  // Security ↔ Malware Removal (MalwaresModuleIcon, rouge FF3B30).
+  security: "#FF3B30",
+  // Recovery ↔ Trash Bins / Shredder (TrashBinsModuleIcon, rouge FF3B30 ; on prend la teinte Trash).
+  recovery: "#FF3B30",
+  // Surveillance : pas d'équivalent CMM X, accent par défaut.
+  monitor: undefined,
+  // Settings : pas de teinte propre, laisse l'accent par défaut.
+  settings: undefined,
 };
 
-/** Markup SVG CleanPeak (duotone, 24×24) par route réelle. Rendu à 48 px dans PageHead via
- *  dangerouslySetInnerHTML — même chemin d'inlining que Sidebar.tsx, les tokens --cp-cuivre-500
- *  et currentColor sont alors résolus par le navigateur. `undefined` = pas d'icône, le
- *  PageHead n'affiche rien. */
+/** Icône PNG CMM X (ou undefined si la route n'a pas d'équivalent). */
 export const ROUTE_ICONS: Partial<Record<Route, string>> = {
-  cleanup:  raw("fichiers-systeme"),
-  storage:  raw("fichiers-volumineux"),
-  apps:     raw("desinstallation"),
-  startup:  raw("optimisation"),
-  security: raw("detection-menaces"),
-  recovery: raw("corbeilles"),
+  cleanup: MODULE_ICONS["system-junk"],
+  storage: MODULE_ICONS.laof,
+  apps: MODULE_ICONS.apps,
+  startup: MODULE_ICONS.optimization,
+  security: MODULE_ICONS.malware,
+  recovery: MODULE_ICONS.trash,
 };
 
-/** Accent par module 3D (vues en volume de la Phase 5). Même palette terre que le menu. */
+/** Accent CMM X par module 3D (aligné sur `src/app/Sidebar.tsx`). */
 export const M3D_ACCENTS: Record<ModuleId, string> = {
-  attachments:  LAGON,
-  trash:        ROUILLE,
-  threats:      ROUILLE,
-  privacy:      LAGON,
-  maintenance:  MALACHITE,
-  optimization: MALACHITE,
+  attachments: "#5AC8FA",
+  trash: "#FF3B30",
+  threats: "#FF3B30",
+  privacy: "#5856D6",
+  maintenance: "#34C759",
+  optimization: "#30B0C7",
 };

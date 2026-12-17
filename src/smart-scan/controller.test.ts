@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ScanFeed, Ticker, strictScanFraction } from "../motion-engine";
-import { createScanController, type CleanResult, type DriverOutcome, type HeroState } from "./controller";
+import { createScanController, type DriverOutcome, type HeroState } from "./controller";
 import { gradientAt } from "./gradient";
-import { chalkMask } from "./slate-render";
+import { scanPhase, PHASE_REST, PHASE_WAVE_END } from "./SmartScanView";
 
 const ev = (rule_index: number, files_seen = 0, rule_count = 4) => ({
   rule_id: `r${rule_index}`,
@@ -13,7 +13,7 @@ const ev = (rule_index: number, files_seen = 0, rule_count = 4) => ({
   bytes: 10,
 });
 
-function setup(cleaner?: () => Promise<CleanResult>) {
+function setup() {
   const feed = new ScanFeed(new Ticker(() => 0, () => {}, null));
   const states: HeroState[] = [];
   let emit: (e: ReturnType<typeof ev>) => void = () => {};
@@ -21,7 +21,6 @@ function setup(cleaner?: () => Promise<CleanResult>) {
   let starts = 0;
   const c = createScanController({
     feed,
-    cleaner,
     onState: (s) => states.push(s),
     driver: (onEvent) => {
       starts++;
@@ -33,7 +32,7 @@ function setup(cleaner?: () => Promise<CleanResult>) {
   return { c, feed, states, emit: (e: ReturnType<typeof ev>) => emit(e), finish: (o: DriverOutcome) => finish(o), starts: () => starts };
 }
 
-describe("contrôleur Smart Scan v5", () => {
+describe("contrôleur Smart Scan", () => {
   it("une seule analyse malgré les doubles clics, 100 % seulement à la fin réelle", async () => {
     const s = setup();
     const run = s.c.run();
@@ -93,53 +92,10 @@ describe("contrôleur Smart Scan v5", () => {
     expect(strictScanFraction(ev(0, 5, 0))).toBeNull();
   });
 
-  it("wipe : done → cleaning → cleaned, report réel renvoyé par le pilote", async () => {
-    const result: CleanResult = { bytes: 123456, moved: 7 };
-    const s = setup(async () => result);
-    const run = s.c.run();
-    s.emit(ev(0));
-    s.finish("done");
-    await run;
-    expect(s.c.state).toBe("done");
-    // wipe ne doit pas être lancé depuis un autre état.
-    await s.c.wipe();
-    expect(s.c.state).toBe("cleaned");
-    expect(s.c.cleanResult).toEqual(result);
-    expect(s.states).toEqual(["scanning", "done", "cleaning", "cleaned"]);
-  });
-
-  it("wipe : refusé hors « done » et quand il n'y a pas de cleaner", async () => {
-    const s = setup(); // pas de cleaner
-    const run = s.c.run();
-    s.finish("done");
-    await run;
-    await s.c.wipe();
-    expect(s.c.state).toBe("done"); // pas de cleaner ⇒ rien ne change
-  });
-
-  it("wipe : erreur du pilote ⇒ état error, puis reset possible", async () => {
-    const s = setup(async () => {
-      throw new Error("io");
-    });
-    const run = s.c.run();
-    s.finish("done");
-    await run;
-    await s.c.wipe();
-    expect(s.c.state).toBe("error");
-    s.c.reset();
-    expect(s.c.state).toBe("idle");
-  });
-
-  it("chalkMask : reveal ⇒ craie à gauche du front, wipe ⇒ craie à droite", () => {
-    // Loin du front, pas d'ambiguïté : l'ondulation (0.03 * sin) ne fait pas basculer.
-    expect(chalkMask(0.1, 0.5, 0.5, "reveal")).toBeCloseTo(1, 1);
-    expect(chalkMask(0.9, 0.5, 0.5, "reveal")).toBeCloseTo(0, 1);
-    expect(chalkMask(0.1, 0.5, 0.5, "wipe")).toBeCloseTo(0, 1);
-    expect(chalkMask(0.9, 0.5, 0.5, "wipe")).toBeCloseTo(1, 1);
-    expect(chalkMask(0.5, 0.5, 0.0, "full")).toBe(1);
-  });
-
-  it("gradient (compat ModuleHeroView) : les valeurs d'extrémité sont stables", () => {
+  it("phase de la dalle bornée, fond conforme aux relevés de la maquette", () => {
+    expect(scanPhase(0)).toBe(PHASE_REST);
+    expect(scanPhase(1)).toBe(PHASE_WAVE_END);
+    expect(scanPhase(7)).toBe(PHASE_WAVE_END);
     expect(gradientAt(0, 0)).toEqual([0x2f, 0x2a, 0x82]);
     expect(gradientAt(1222, 1024)).toEqual([0x6b, 0x36, 0x9d]);
   });
