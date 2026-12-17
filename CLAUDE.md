@@ -566,3 +566,67 @@ CMM X d'avant.
 puis un agent de branchement remplacera `home: <SmartScanView />` dans `App.tsx`
 par `<SmartCareView />` ; (2) Assistant toujours absent, à confirmer sur capture
 macOS réelle qu'il est bien dans la toolbar et pas dans un coin de la sidebar.
+
+## Vague 3 fidélité CMM 5 — Modules métier (branche `fidelite-cmm5`, 2026-12-17)
+
+Mission : porter les modules CMM 5 sur leurs routes réelles, sur le modèle de
+Smart Care (Vague 2). Deux agents en parallèle par vague, zones cloisonnées.
+
+**Vague 3a — Cleanup + Protection** (sessions précédentes, déjà sur la branche) :
+- `src/modules/cleanup-cmm5/` (route `cleanup`, accent vert `#6CFC6C`) : controller
+  3 phases + vue `cleaning/done` + libellés i18n locaux, groupes CMM 5.
+- `src/modules/protection-cmm5/` (route `security`, accent rose `#FC3C84`) :
+  controller 4 états (intro/scanning/results/unavailable), vue Malware + Privacy
+  + Permissions (hero + 3 cartes), anneau 280 px.
+
+**Vague 3b — Performances + Applications** (2026-12-17, deux agents Opus 5.5 en
+parallèle, 5 commits locaux `b840f53` → `28da911`, non poussés) :
+- `src/modules/performance-cmm5/` (route `startup`, accent or `#FCCC6C`) :
+  controller 6 états (intro/scanning/results/cancelled/error/unavailable), 3
+  catégories CMM 5 (tâches d'entretien, éléments d'ouverture, éléments d'arrière-plan,
+  toggle sans suppression pour les deux dernières), strings §4.4-4.6 reprises mot
+  pour mot. Action réelle de repli : « Gérer les éléments d'ouverture dans Windows »
+  → `api.openPanel("startup_apps")`. CTA « Voir toutes les tâches » désactivé en
+  alpha (pas de Data Manager côté bridge). Ancien `Startup.tsx` laissé sur disque,
+  plus importé.
+- `src/modules/applications-cmm5/` (route `apps`, accent bleu `#6CB4FC`) :
+  controller 3 passes Uninstaller/Updater/Leftovers + états intro/scanning/results/
+  unavailable, vue avec zéro-state §5.6 et son ton humoristique, 32 clés i18n
+  `ac.*` fr+en. CTA « Gérer mes applications » affiché mais désactivé (règle
+  « bouton actif = fonction réelle »), aucune tuile simulée. Ancien `Apps.tsx`
+  laissé sur disque, plus importé.
+
+**Décisions non évidentes** :
+- Même motif qu'`protection-cmm5` pour Performances : fallback i18n inline via
+  helper `text(key, fallback)`, pas de clés `pf.*` ajoutées. Applications a
+  préféré 32 clés `ac.*` franches dans `fr.ts`/`en.ts` — divergence assumée des
+  deux agents, cohérent dans chaque module.
+- Sans `driver` prop injecté par App.tsx, `run()` bascule immédiatement en
+  `unavailable` dans les deux modules (mention « Aperçu · aucune … n'est modifiée »
+  sous le CTA intro).
+- Le wiring `apps: <ApplicationsView />` a été anticipé par le commit Performances
+  `89a0d7b` (les deux agents travaillaient sur `src/app/App.tsx` en parallèle,
+  l'un a fait les deux routes d'un coup), d'où 2 commits Applications au lieu
+  de 3.
+
+**Vérifications** : `npm run typecheck` ✓, `npm test` 98/98 ✓ (dont 7 nouveaux
+tests Performances + 6 nouveaux tests Applications), `npx vite build` ✓.
+
+**Reliquats** :
+- HEIF `Performance_Intro.heif` / `_ScanProgress.heif` / `Applications_Intro.heif`
+  non intégrés (hors scope Vague 3 — halo + anneau comme SmartCare/Protection).
+- Pilotes `ScanDriver` réels Performance et Applications non câblés en alpha
+  (backend Rust pas encore prêt) — les intros restent en preview.
+- Tuiles Applications `tile_uninstall_button` / `tile_update_button` /
+  `tile_remove_button` / `tile_system_update` / popover MàJ système (§5.6-5.7)
+  non implémentées — attendent `api.scanApplications`.
+- À valider sur Windows par CodeD-Roger : accents or/bleu sur fond CMM 5,
+  lisibilité libellés FR longs (« Désinstallateur d'applications »,
+  « Tâches d'entretien ») dans WebView2.
+- 3 modules CMM 5 « Bientôt disponible » (Télescope, Nettoyage cloud, Mes outils)
+  restent sans vue. Mes fichiers inutiles (route `storage`) encore sur l'ancien
+  `Storage.tsx` — pas encore porté CMM 5.
+
+**État branche `fidelite-cmm5`** (locale, non poussée, 5 commits au-dessus de
+`a91e379`) : b840f53 → ef23f2c → 89a0d7b (Performances) → b0cd2e4 → 28da911
+(Applications). 98/98 tests ✓, `vite build` ✓.
