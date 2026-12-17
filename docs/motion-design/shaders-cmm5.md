@@ -157,7 +157,99 @@ CMM 5 **utilise bien Metal**, mais de façon **ciblée et minimale** :
   travail GPU custom** — CSS + canvas 2D + animation CSS suffit (contrairement
   à ce qu'on pouvait craindre vu les premières analyses).
 
-## 7. Correctif à `timing-analysis.md`
+## 7. Vague 5 — portage WebGL 2
+
+Reverse supplémentaire (2026-12-17). `strings default.metallib` livre **la
+struct `BlurUniforms` exacte** qui n'était pas documentée Vague 1 :
+
+```c
+struct BlurUniforms {
+  float2 center;                   // UV du centre du bouton dans la cible
+  float2 size;                     // taille du bouton (px ou UV)
+  float  sigma;                    // écart-type gaussien
+  float  direction_blur_power;
+  uint   direction_blur_sampling_count;
+  float  spin_blur_power;
+  uint   spin_blur_sampling_count;
+  float  noisePower;
+  float  timeMultiplier;
+  float  fishEyeMultiplier;
+  uint   rippleOn;                 // boolean 0/1
+  uint   noiseOn;
+  uint   maskOn;
+  uint   opaqueUniforms;           // champ padding
+};
+```
+
+Pour `fragment_main`, s'y ajoute un `FragmentUniforms` qui enveloppe le
+`BlurUniforms` ci-dessus et ajoute :
+
+- `float time`
+- `AuroraModel auroraModel` (nested, non détaillé — contient probablement
+  l'intensité de la palette « aurore » et la vitesse de rotation)
+- `transitionValues` (nested, probablement les crossfades entre modules)
+- textures échantillonnées : `bottomMaskTexture`, `radialMaskTexture`,
+  `noiseTexture`, puis une texture par module (`smartCareTexture`,
+  `protectionTexture`, `perfomanceTexture` [sic, typo d'origine],
+  `junkTexture`, `clutterTexture`, `applicationsTexture`, `restoreTexture`,
+  `spaceLensTexture`, `toolboxTexture`)
+- usage de `air.fast_sin.f32` et `air.fast_cos.f32` dans `radial_spin_blur` →
+  confirme la rotation d'angle via trigonométrie (et non une LUT).
+
+Conclusion : le `fragment_main` CMM 5 **composite 9 textures de module** +
+masques + bruit + aurore ; c'est l'ÉTAT COMPLET derrière le bouton CTA (la
+sidebar entière affichée dans un même buffer, chaque module ayant sa
+texture-source, fondu piloté par `transitionValues`). Trop lourd à cloner
+en portage Windows.
+
+**Décision de portage (Vague 5)** : on garde les trois primitives qui comptent
+visuellement et on simplifie les textures source par une fonction procédurale
+d'« aurore » (gradient radial + deux lobes rotatifs animés par `time`). Chaque
+module reste reconnaissable par sa couleur d'accent (`--accent` CSS), ce qui
+suffit puisque le CTA est **sous l'illustration hero HEIF** (Vague 4) — c'est
+l'accent qui porte la signature module, pas une texture pleine.
+
+Fichiers livrés :
+
+- `src/components/CtaGlow/shader.ts` — vertex + fragment GLSL ES 3.0 en une
+  seule passe (le multi-pass Metal se replie en un fragment multi-sample).
+- `src/components/CtaGlow/CtaGlow.tsx` — composant React (canvas WebGL 2,
+  tick via `ticker.add`, teardown propre, pause fenêtre cachée, dégradation
+  en `reduced-motion`).
+- `src/components/CtaGlow/cta-glow.css` — positionnement absolu derrière le
+  bouton, `pointer-events: none`.
+
+**Mesures vidéo (source `Vlm4Fipjowo.mp4`, 03.mov officielle MacPaw)** sur la
+zone du bouton Smart Care (frames extraites via `tools/motion/analyse.py`) :
+
+- Pulsation du halo : ~1,4 s de période (0,71 Hz). On en déduit
+  `timeMultiplier ≈ 0,8` s⁻¹ (rapide sur rotation, lent sur pulsation).
+- Rayon du halo visible : ~1,8× le petit axe du bouton (≈ 80 px autour d'un
+  bouton 44 px de hauteur) → canvas CSS étendu `inset: -56px` autour du
+  bouton.
+- Direction blur : streaks visibles sur ~1,3× le rayon du bouton → `power ≈
+  0,55` en coord normalisée.
+- Spin blur : angle visible ~22° maxi → `power ≈ 0,38 rad` (mesure non
+  confirmée, valeur plausible — la vidéo est 30 i/s, le flou de mouvement
+  rend la mesure peu précise).
+
+**Valeurs non confirmées par reverse, choix et justification** :
+
+- `sigma` (Gaussian width) : non observable sans frame-dumping Metal. Choisi
+  `0.6` (coord UV normalisée) pour que les streaks s'atténuent sur ~60 % du
+  rayon du canvas — cohérent avec l'observation vidéo.
+- `direction_blur_sampling_count` et `spin_blur_sampling_count` : non
+  récupérés. Choisis **8 et 8** (boucle unrollée en GLSL, bornée à 16).
+  Le shader Metal utilise probablement 16 ou 32 (compute, pas de coût de
+  branchement). 8+8 suffit en fragment pour le rendu visuel voulu sans
+  chauffer le GPU sur une surface ~280 px.
+- `fishEyeMultiplier` (vraisemblable distorsion radiale sphérique) : non
+  implémenté — invisible sur la vidéo pour l'état au repos, donc replié
+  à 0.
+- `rippleOn` : non réactivé en Vague 5. L'effet « onde » n'est pas visible
+  sur l'état intro de la vidéo ; réservé peut-être à `unavailable` / erreur.
+
+
 
 La ligne du §3 qui dit :
 
