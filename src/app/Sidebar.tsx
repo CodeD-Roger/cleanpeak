@@ -1,10 +1,13 @@
-// Menu latéral — Phase 6 (reproduction fidèle CleanMyMac X 4.15.15).
-// Structure et icônes extraites du bundle CMM X (accord MacPaw/EnixLab 2026-12-15) : largeur
-// 185 px, 15 modules, groupes Protection / Vitesse / Fichiers. Une entrée est active si elle
-// mène à un module réel ou à l'aperçu en volume d'un module (`src/modules-3d/`, étiqueté,
-// sans effet sur le système) ; les modules « à venir » sont visibles, focalisables, et annoncés
-// comme « Bientôt disponible » (aria-disabled, aucune action). Icônes PNG 512×512 extraites
-// de Assets.car (src/cmm/icons/), repli SVG CleanPeak en mode secours.
+// Menu latéral — Vague 2 fidélité CMM 5.6.1 (reproduction fidèle).
+// Structure et icônes extraites du bundle CleanMyMac 5.6.1 (accord MacPaw/EnixLab 2026-12-15).
+// 9 entrées visibles dans la sidebar : Smart Care en tête, puis les 8 modules « scan »
+// à plat sans titre de groupe (CMM 5 n'affiche plus de groupes Protection/Speed/Files,
+// cf. docs/motion-design/ui-specs-cmm5-complet.md §0). Le 10e module officiel CMM 5,
+// « Assistant », n'a pas d'icône sidebar dans le bundle (vue ouverte depuis la toolbar
+// compagnon, §10.2) : il n'est pas ajouté ici. Les routes CleanMyMac Windows sans
+// équivalent CMM 5 (Surveillance, Récupération, Sécurité Windows, Réglages) restent
+// dans le pied, inchangées. Une entrée sans route réelle = « Bientôt disponible »
+// (aria-disabled, aucune action).
 
 import type { CSSProperties } from "react";
 import { Activity, Archive, ShieldCheck, type LucideIcon } from "lucide-react";
@@ -12,80 +15,46 @@ import { useI18n, type T } from "../i18n";
 import { useStore, type Route } from "./store";
 import { useUpdate } from "./update";
 
-/** Icônes CMM X 4.15.15 (PNG 512×512 extraites de Assets.car — source fidèle Phase 6). */
-const CMM = import.meta.glob<string>("../cmm/icons/*.png", { eager: true, query: "?url", import: "default" });
-const cmmIcon = (name: string): string | undefined => CMM[`../cmm/icons/${name}.png`];
-/** Pictogrammes vectoriels CleanPeak (`src/app/icons/*.svg`) ; repli : cadrage de la maquette. */
+/** Icônes CMM 5.6.1 (PNG @2x extraites de `icons-cmm5/<slug>/sidebar_active/`). */
+const CMM5 = import.meta.glob<string>("../cmm/icons-cmm5/*.png", { eager: true, query: "?url", import: "default" });
+const cmm5Icon = (slug: string): string | undefined => CMM5[`../cmm/icons-cmm5/${slug}.png`];
+/** Pictogrammes vectoriels CleanPeak (`src/app/icons/*.svg`) ; repli pour le pied. */
 const SVG = import.meta.glob<string>("./icons/*.svg", { eager: true, query: "?url", import: "default" });
 const svg = (name: string): string | undefined => SVG[`./icons/${name}.svg`];
 
 interface Entry {
   key: string;
-  /** Nom d'icône CMM X (sans extension) : `SmartScanModuleIcon`, `SystemJunkModuleIcon`… */
-  cmm?: string;
-  /** Repli SVG CleanPeak si l'icône CMM manque. */
+  /** Slug CMM 5 (sans extension) : `smart_care`, `junk_cleanup`… */
+  cmm5?: string;
+  /** Repli SVG CleanPeak si l'icône CMM 5 manque (footer). */
   svg?: string;
-  /** Centre vertical du pictogramme dans design.png (repli matriciel). */
-  y?: number;
-  /** Bord gauche du cadrage (défaut 34). */
-  x?: number;
   route?: Route;
-  /** Autres routes qui gardent l'entrée allumée (vue atteinte depuis ce module). */
+  /** Autres routes qui gardent l'entrée allumée. */
   also?: Route[];
-  /** Couleur d'accent CMM X (halo de sélection, `moduleGlowColor`). */
+  /** Couleur d'accent CMM 5 (dominante extraite du PNG sidebar_active). */
   accent?: string;
 }
 
-const TOP: Entry = {
-  key: "menu.smartScan",
-  cmm: "SmartScanModuleIcon",
-  svg: "smart-scan",
-  y: 122,
-  route: "home",
-};
-/** 15 modules CMM X 4.15.15 : 1 Smart Scan (en haut, hors groupe), 5 Cleanup (sans titre),
- *  2 Protection, 2 Speed (Vitesse), 5 Files (Fichiers). Ordre et correspondance NIB ↔ route réelles
- *  CleanPeak. Un item sans `route` est annoncé « Bientôt disponible ». */
-const GROUPS: { key?: string; items: Entry[] }[] = [
-  {
-    // Premier groupe sans titre en CMM X (séparateur sans en-tête).
-    items: [
-      { key: "menu.systemFiles", cmm: "SystemJunkModuleIcon", svg: "fichiers-systeme", y: 215, route: "cleanup", accent: "#4B9EF5" },
-      { key: "menu.attachments", cmm: "MailAttachmentsModuleIcon", svg: "pieces-jointes", y: 258, route: "attachments", accent: "#5AC8FA" },
-      { key: "menu.photos", cmm: "PhotoJunkModuleIcon", svg: "photos-inutiles", y: 302, accent: "#FF9500" },
-      { key: "menu.trash", cmm: "TrashBinsModuleIcon", svg: "corbeilles", y: 343, route: "trash", accent: "#FF3B30" },
-      { key: "menu.largeFiles", cmm: "LAOFModuleIcon", svg: "fichiers-volumineux", y: 860, route: "storage", accent: "#FF6B35" },
-    ],
-  },
-  {
-    key: "menu.groupProtection",
-    items: [
-      { key: "menu.threats", cmm: "MalwaresModuleIcon", svg: "detection-menaces", y: 432, route: "threats", accent: "#FF3B30" },
-      { key: "menu.privacy", cmm: "PrivacyModuleIcon", svg: "confidentialite", y: 474, route: "privacy", accent: "#5856D6" },
-    ],
-  },
-  {
-    key: "menu.groupSpeed",
-    items: [
-      { key: "menu.maintenance", cmm: "MaintenanceModuleIcon", svg: "maintenance", y: 561, route: "maintenance", accent: "#34C759" },
-      // Aperçu en volume ; il mène aux programmes au démarrage (l'optimisation réelle d'aujourd'hui),
-      // qui gardent cette entrée allumée.
-      { key: "menu.optimization", cmm: "OptimizationModuleIcon", svg: "optimisation", y: 603, route: "optimization", also: ["startup"], accent: "#30B0C7" },
-    ],
-  },
-  {
-    key: "menu.groupFiles",
-    items: [
-      { key: "menu.uninstall", cmm: "UninstallerModuleIcon", svg: "desinstallation", y: 691, route: "apps", accent: "#FF9500" },
-      { key: "menu.updates", cmm: "UpdaterModuleIcon", svg: "mises-a-jour", y: 734, accent: "#34C759" },
-      { key: "menu.extensions", cmm: "ExtensionsModuleIcon", svg: "extensions", y: 776, accent: "#5AC8FA" },
-      { key: "menu.duplicates", cmm: "FileManagerModuleIcon", svg: "doublons", y: 902, accent: "#4B9EF5" },
-      { key: "menu.shredder", cmm: "ShredderModuleIcon", accent: "#8E8E93" },
-    ],
-  },
+// Les 9 entrées sidebar CMM 5 (10 modules officiels moins Assistant).
+// Accents extraits par sondage pixel des PNG (dominante hors noir/blanc/gris).
+// Mapping route = meilleur équivalent CleanMyMac Windows :
+//   smart_care → home (Smart Scan actuel ; agent D livre src/smart-care/SmartCareView)
+//   junk_cleanup → cleanup           performance → startup (login/background items)
+//   protection → security            applications → apps
+//   organize → storage (LAOF)        space_lens / cloud_storage / toolbox : sans route réelle
+const TOP: Entry = { key: "menu.cmm5.smartCare", cmm5: "smart_care", route: "home", accent: "#FC6CE4" };
+const MODULES: Entry[] = [
+  { key: "menu.cmm5.junkCleanup", cmm5: "junk_cleanup", route: "cleanup", accent: "#6CFC6C" },
+  { key: "menu.cmm5.protection",  cmm5: "protection",  route: "security", accent: "#FC3C84" },
+  { key: "menu.cmm5.performance", cmm5: "performance", route: "startup",  also: ["monitor"], accent: "#FCCC6C" },
+  { key: "menu.cmm5.applications",cmm5: "applications",route: "apps",     accent: "#6CB4FC" },
+  { key: "menu.cmm5.organize",    cmm5: "organize",    route: "storage",  accent: "#6CE4FC" },
+  { key: "menu.cmm5.spaceLens",   cmm5: "space_lens",  accent: "#8454FC" },
+  { key: "menu.cmm5.cloudStorage",cmm5: "cloud_storage", accent: "#3CB4FC" },
+  { key: "menu.cmm5.toolbox",     cmm5: "toolbox",     accent: "#B454FC" },
 ];
-const SETTINGS: Entry = { key: "menu.settings", svg: "reglages", y: 971, x: 31, route: "settings" };
-/** Modules réels absents de CMM X : rangés à côté des Réglages, sans peser sur le menu principal. */
+const SETTINGS: Entry = { key: "menu.settings", svg: "reglages", route: "settings" };
+/** Modules Windows absents de CMM 5 : rangés à côté des Réglages. */
 const TOOLS: Entry[] = [
   { key: "menu.quarantine", svg: "quarantaine", route: "recovery" },
   { key: "menu.monitor", svg: "surveillance", route: "monitor" },
@@ -95,13 +64,11 @@ const TOOLS: Entry[] = [
 const FALLBACK: Record<string, LucideIcon> = { quarantaine: Archive, surveillance: Activity, "securite-windows": ShieldCheck };
 
 function Icon({ e }: { e: Entry }) {
-  // Phase 6 : l'icône CMM X (PNG 512×512) prime quand elle existe ; sinon on retombe sur la SVG
-  // CleanPeak violette, puis sur le cadrage de la maquette, puis sur une icône lucide.
-  const png = e.cmm ? cmmIcon(e.cmm) : undefined;
+  // Priorité : PNG CMM 5 (modules), sinon SVG CleanPeak (pied), sinon icône lucide.
+  const png = e.cmm5 ? cmm5Icon(e.cmm5) : undefined;
   if (png) return <img className="cp-icon cp-icon-cmm" src={png} alt="" aria-hidden="true" draggable={false} />;
   const url = e.svg ? svg(e.svg) : undefined;
   if (url) return <img className="cp-icon" src={url} alt="" aria-hidden="true" draggable={false} />;
-  if (e.y != null) return <i className="cp-icon cp-sprite" style={{ "--y": e.y, "--x": e.x ?? 34 } as CSSProperties} aria-hidden="true" />;
   const Fallback = e.svg ? FALLBACK[e.svg] : undefined;
   return Fallback ? <Fallback className="cp-icon cp-lucide" aria-hidden /> : <i className="cp-icon" aria-hidden="true" />;
 }
@@ -120,8 +87,6 @@ function Item({ e, t, compact = false }: { e: Entry; t: T; compact?: boolean }) 
     );
   }
   const dot = e.route === "cleanup" && !!scan.report && scan.report.candidates.length > 0;
-  // Halo CMM X `moduleGlowColor` : couleur d'accent exposée en variable CSS, utilisée pour le
-  // fond actif et le survol (l'application à la boîte est pilotée par shell.css).
   const style = e.accent ? ({ "--accent": e.accent } as CSSProperties) : undefined;
   return (
     <button
@@ -162,24 +127,11 @@ export function Sidebar() {
       </div>
       <nav className="cp-nav" aria-label={t("app.name")}>
         <Item e={TOP} t={t} />
-        {GROUPS.map((g, gi) => (
-          // Le premier groupe de CMM X est sans titre (un simple séparateur sous Smart Scan).
-          <div
-            className={`cp-group${g.key ? "" : " cp-group-untitled"}`}
-            key={g.key ?? `g${gi}`}
-            role="group"
-            aria-labelledby={g.key ? `cp-${g.key}` : undefined}
-          >
-            {g.key && (
-              <div className="cp-group-title" id={`cp-${g.key}`}>
-                {t(g.key)}
-              </div>
-            )}
-            {g.items.map((e) => (
-              <Item key={e.key} e={e} t={t} />
-            ))}
-          </div>
-        ))}
+        <div className="cp-group cp-group-untitled" role="group">
+          {MODULES.map((e) => (
+            <Item key={e.key} e={e} t={t} />
+          ))}
+        </div>
       </nav>
       <div className="cp-foot">
         <div className="cp-settings">

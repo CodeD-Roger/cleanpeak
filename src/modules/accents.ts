@@ -1,46 +1,58 @@
-// Jetons d'accent par module — Phase 6, Tâche 7 (reproduction fidèle CleanMyMac X 4.15.15).
-// Chaque route réelle de l'app est appariée à l'un des 15 modules de CMM X : la couleur
-// `moduleGlowColor` (halo du menu, utilisée pour les boutons/accents dans la page) et l'icône
-// PNG 512×512 extraite d'Assets.car (src/cmm/icons/). Les routes sans équivalent CMM X
-// (surveillance de Windows, par exemple) tombent sur l'accent menthe par défaut de CleanPeak.
-// Source : ui-specs.md §2.2 et §11, cmm/modules.tsx.
+// Jetons d'accent par module — Vague 2 fidélité CMM 5.6.1.
+// Chaque route réelle de l'app est appariée à l'un des 9 modules CMM 5 visibles dans la
+// sidebar (Assistant exclu, cf. ui-specs-cmm5-complet.md §10.2). La couleur d'accent est la
+// dominante extraite par sondage pixel du PNG `sidebar_active@2x.png` du bundle CMM 5.6.1
+// (hors noir/blanc/gris) ; elle est exposée à la vue en variable CSS `--accent` pour teinter
+// boutons, barres et pastilles. Les routes sans équivalent CMM 5 (Surveillance, Réglages)
+// tombent sur l'accent par défaut.
 
-import { MODULE_ICONS } from "../cmm/icons";
 import type { Route } from "../app/store";
 import type { ModuleId } from "../modules-3d/modules";
 
-/** Accent CMM X (`moduleGlowColor`) par route réelle de CleanPeak. Un `null` = pas de teinte
- *  propre, l'accent menthe du design-system CleanPeak reste en place. */
+/**
+ * Accent CMM 5 par route réelle de CleanMyMac Windows.
+ * Sources (sondage dominant hors gris, `src/cmm/icons-cmm5/*.png`) :
+ *   junk_cleanup #6CFC6C vert     — route `cleanup`
+ *   protection   #FC3C84 rose vif — route `security`
+ *   performance  #FCCC6C or       — route `startup` (login/background items)
+ *   applications #6CB4FC bleu     — route `apps`
+ *   organize     #6CE4FC cyan     — route `storage` (LAOF / doublons)
+ *   smart_care   #FC6CE4 magenta  — route `home` (Smart Care, agent D)
+ */
 export const ACCENTS: Partial<Record<Route, string>> = {
-  // Cleanup ↔ System Junk (icône SystemJunkModuleIcon, bleu 4B9EF5).
-  cleanup: "#4B9EF5",
-  // Storage ↔ Large & Old Files (LAOFModuleIcon, orange foncé FF6B35).
-  storage: "#FF6B35",
-  // Apps ↔ Uninstaller (UninstallerModuleIcon, orange FF9500).
-  apps: "#FF9500",
-  // Startup ↔ Optimization (OptimizationModuleIcon, cyan foncé 30B0C7).
-  startup: "#30B0C7",
-  // Security ↔ Malware Removal (MalwaresModuleIcon, rouge FF3B30).
-  security: "#FF3B30",
-  // Recovery ↔ Trash Bins / Shredder (TrashBinsModuleIcon, rouge FF3B30 ; on prend la teinte Trash).
-  recovery: "#FF3B30",
-  // Surveillance : pas d'équivalent CMM X, accent par défaut.
+  cleanup: "#6CFC6C",
+  security: "#FC3C84",
+  startup: "#FCCC6C",
+  apps: "#6CB4FC",
+  storage: "#6CE4FC",
+  // Monitor : pas d'équivalent CMM 5, laisse l'accent par défaut.
   monitor: undefined,
-  // Settings : pas de teinte propre, laisse l'accent par défaut.
+  // Recovery (quarantaine) : pas d'équivalent CMM 5 direct ; accent par défaut.
+  recovery: undefined,
+  // Settings : pas d'accent propre.
   settings: undefined,
 };
 
-/** Icône PNG CMM X (ou undefined si la route n'a pas d'équivalent). */
+/** Icône PNG CMM 5 par route réelle (utilisée par `PageHead` des modules Windows). */
+// Les PNG sont importés statiquement pour que Vite résolve les URL en build.
+import iconCleanup from "../cmm/icons-cmm5/junk_cleanup.png";
+import iconStorage from "../cmm/icons-cmm5/organize.png";
+import iconApps from "../cmm/icons-cmm5/applications.png";
+import iconStartup from "../cmm/icons-cmm5/performance.png";
+import iconSecurity from "../cmm/icons-cmm5/protection.png";
+import iconSmartCare from "../cmm/icons-cmm5/smart_care.png";
 export const ROUTE_ICONS: Partial<Record<Route, string>> = {
-  cleanup: MODULE_ICONS["system-junk"],
-  storage: MODULE_ICONS.laof,
-  apps: MODULE_ICONS.apps,
-  startup: MODULE_ICONS.optimization,
-  security: MODULE_ICONS.malware,
-  recovery: MODULE_ICONS.trash,
+  cleanup: iconCleanup,
+  storage: iconStorage,
+  apps: iconApps,
+  startup: iconStartup,
+  security: iconSecurity,
+  // Recovery (quarantaine) : pas d'équivalent CMM 5, pris en charge par My Tools / toolbox
+  //   côté CMM 5 ; en attendant, on réutilise l'icône Smart Care comme placeholder neutre.
+  recovery: iconSmartCare,
 };
 
-/** Accent CMM X par module 3D (aligné sur `src/app/Sidebar.tsx`). */
+/** Accent par module 3D (aperçus en volume — conservé Phase 5, inchangé par la Vague 2). */
 export const M3D_ACCENTS: Record<ModuleId, string> = {
   attachments: "#5AC8FA",
   trash: "#FF3B30",
