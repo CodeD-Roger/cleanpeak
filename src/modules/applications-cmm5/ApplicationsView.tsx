@@ -34,6 +34,7 @@ import { useI18n } from "../../i18n";
 import { formatNumber } from "../../lib/format";
 import { HERO_DIAMETER, paintHero } from "../../smart-care/hero";
 import { HeroImage, type HeroState } from "../../components/HeroImage";
+import { CtaGlow } from "../../components/CtaGlow";
 import {
   createApplicationsController,
   type ApplicationsController,
@@ -313,24 +314,26 @@ export function ApplicationsView(props: ApplicationsViewProps = {}) {
             </button>
           ) : (
             cta && (
-              <button
-                type="button"
-                className="ac-cta"
-                onClick={onPrimary}
-                disabled={ctaDisabled}
-                aria-busy={false}
-                title={
-                  ctaDisabled
-                    ? state === "intro"
-                      ? unavailableMsg
-                      : state === "results"
-                        ? resultsHint
-                        : undefined
-                    : undefined
-                }
-              >
-                {cta}
-              </button>
+              <CtaGlow active={state === "intro"}>
+                <button
+                  type="button"
+                  className="ac-cta"
+                  onClick={onPrimary}
+                  disabled={ctaDisabled}
+                  aria-busy={false}
+                  title={
+                    ctaDisabled
+                      ? state === "intro"
+                        ? unavailableMsg
+                        : state === "results"
+                          ? resultsHint
+                          : undefined
+                      : undefined
+                  }
+                >
+                  {cta}
+                </button>
+              </CtaGlow>
             )
           )}
         </div>

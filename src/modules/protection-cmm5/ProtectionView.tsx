@@ -30,6 +30,7 @@ import { useI18n } from "../../i18n";
 import { formatNumber } from "../../lib/format";
 import { HERO_DIAMETER, paintHero } from "../../smart-care/hero";
 import { HeroImage, type HeroState } from "../../components/HeroImage";
+import { CtaGlow } from "../../components/CtaGlow";
 import {
   createProtectionController,
   type ProtectionController,
@@ -297,16 +298,18 @@ export function ProtectionView(props: ProtectionViewProps = {}) {
             </button>
           ) : (
             cta && (
-              <button
-                type="button"
-                className="pc-cta"
-                onClick={onPrimary}
-                disabled={ctaDisabled}
-                aria-busy={false}
-                title={ctaDisabled && !engineDown ? unavailableMsg : undefined}
-              >
-                {cta}
-              </button>
+              <CtaGlow active={state === "intro"}>
+                <button
+                  type="button"
+                  className="pc-cta"
+                  onClick={onPrimary}
+                  disabled={ctaDisabled}
+                  aria-busy={false}
+                  title={ctaDisabled && !engineDown ? unavailableMsg : undefined}
+                >
+                  {cta}
+                </button>
+              </CtaGlow>
             )
           )}
         </div>

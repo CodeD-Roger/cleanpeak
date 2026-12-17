@@ -27,6 +27,7 @@ import { formatBytes, formatNumber } from "../lib/format";
 import { createCareController, type CareController, type CareState } from "./controller";
 import { HERO_DIAMETER, paintHero } from "./hero";
 import { HeroImage, type HeroState } from "../components/HeroImage";
+import { CtaGlow } from "../components/CtaGlow";
 import "./smart-care.css";
 
 /** Arc = `CABasicAnimation("strokeEnd")` de CMProgressIndicator, 0,389 s EaseInEaseOut. */
@@ -260,15 +261,17 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             </button>
           ) : (
             cta && (
-              <button
-                type="button"
-                className="sc-cta"
-                onClick={onPrimary}
-                disabled={!!engineDown}
-                aria-busy={false}
-              >
-                {cta}
-              </button>
+              <CtaGlow active={state === "intro"}>
+                <button
+                  type="button"
+                  className="sc-cta"
+                  onClick={onPrimary}
+                  disabled={!!engineDown}
+                  aria-busy={false}
+                >
+                  {cta}
+                </button>
+              </CtaGlow>
             )
           )}
           {state === "results" && (

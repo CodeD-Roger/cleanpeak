@@ -53,6 +53,7 @@ import {
 } from "./controller";
 import { HERO_DIAMETER, paintHero } from "../../smart-care/hero";
 import { HeroImage, type HeroState } from "../../components/HeroImage";
+import { CtaGlow } from "../../components/CtaGlow";
 import { labelFor } from "./labels";
 import "./cleanup.css";
 
@@ -361,14 +362,16 @@ export function CleanupView(_props: CleanupViewProps = {}) {
             </button>
           ) : phase === "cleaning" ? null : (
             cta && (
-              <button
-                type="button"
-                className="cc5-cta"
-                onClick={onPrimary}
-                disabled={primaryDisabled}
-              >
-                {cta}
-              </button>
+              <CtaGlow active={phase === "intro"}>
+                <button
+                  type="button"
+                  className="cc5-cta"
+                  onClick={onPrimary}
+                  disabled={primaryDisabled}
+                >
+                  {cta}
+                </button>
+              </CtaGlow>
             )
           )}
           {phase === "done" && (
