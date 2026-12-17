@@ -630,3 +630,60 @@ tests Performances + 6 nouveaux tests Applications), `npx vite build` ✓.
 **État branche `fidelite-cmm5`** (locale, non poussée, 5 commits au-dessus de
 `a91e379`) : b840f53 → ef23f2c → 89a0d7b (Performances) → b0cd2e4 → 28da911
 (Applications). 98/98 tests ✓, `vite build` ✓.
+
+## Vague 4 fidélité CMM 5 — HEIF hero (branche `fidelite-cmm5`, 2026-12-17)
+
+Mission : franchir le gros palier de fidélité visuelle en intégrant les
+**illustrations hero HEIF CMM 5** (≈ 70 % de la présence visuelle d'un écran
+CMM 5) sous l'anneau de progression des 5 modules déjà portés. Un agent Opus 5.5.
+
+**Commits** (`fidelite-cmm5` poussée, 2 au-dessus de `95a4a34`) :
+- `cca00c4` HEIF hero : conversion CMM 5 en WebP+AVIF + composant `<HeroImage/>`
+- `627a977` HEIF hero : branchement dans les 5 vues CMM 5
+
+**Pipeline conversion** : script `~/atelier/projet-nettoyeur/2026-12-17-heif-hero/outils/convert.py`
+(venv `~/.local/share/ardoise-mesure`, `pillow-heif` installé). **Option obligatoire** :
+`pillow_heif.options.DISABLE_SECURITY_LIMITS = True` — les HEIF CMM 5 dépassent la
+limite par défaut de 100 boîtes `ipco` sinon refus. Qualité 90, Lanczos, max 1120 px
+côté long (×2 retina pour hero visuel 560 px). HEIF natifs : 400×400 pour la plupart,
+800×800 pour Smart Care. Sortie : `src/assets/heroes/<module>/intro.{webp,avif}` +
+`scanning.{webp,avif}`.
+
+**Composant `<HeroImage/>`** (`src/components/HeroImage.tsx` + tests) :
+- `<picture>` AVIF/WebP, aspect-ratio carré, dimensions explicites (anti-CLS).
+- Crossfade opacity 490 ms `cubic-bezier(0.42,0,0.58,1)` (jeton `caEaseInOut`) entre
+  `state: 'intro' | 'scanning' | 'results'`. `results` retombe sur le calque `intro`
+  (HEIF CMM 5 n'a pas d'image dédiée pour l'état final ; la vidéo 03 confirme).
+- `prefers-reduced-motion` ou `caps.motion = 'off'` → `transition: none`.
+- **Pas de z-index** : l'ordre DOM place `<HeroImage/>` AVANT le `<canvas>` de l'anneau
+  donc sous. Un `z-index:0` créerait un stacking context qui passerait par-dessus.
+- Aucun `hue-rotate` ni `color-mix` : les HEIF CMM 5 portent déjà la palette module,
+  l'accent `--accent` reste sur l'anneau et les CTA.
+
+**Cas particuliers** :
+- `SmartCare_ScanProgress.heif` absent du bundle CMM 5 → `scanning.*` Smart Care =
+  copie de `intro.*` (la progression se joue sur l'anneau, cohérent avec la vidéo).
+- Variante `SmartCare_Intro_Winter.heif` ignorée pour l'instant (ScheduledContent CMM 5
+  la jouera plus tard, hors scope).
+
+**Poids ajouté au bundle** : 10 WebP = 187 KiO + 10 AVIF = 314 KiO = **500 KiO cumulés**,
+émis sous `dist/assets/intro-*.{webp,avif}`, `scanning-*.{webp,avif}`. Vite pick le format
+le plus léger pris en charge via `<picture>`.
+
+**Vérifications** : `npm run typecheck` ✓, `npm test` **111/111** ✓ (dont 13 nouveaux
+dans `HeroImage.test.tsx`), `npx vite build` ✓.
+
+**Captures 18 PNG** (5 modules × intro + scanning × clair/sombre, 1536×1024) :
+`~/atelier/projet-nettoyeur/2026-12-17-heif-hero/captures/`. Manque Protection
+scanning (CTA « Analyser » désactivé en alpha, pilote absent côté bridge, règle
+« bouton actif = fonction réelle ») ; Performances et Applications idem, scanning
+capturé en forçant la classe de section, documenté dans `capture.py`.
+
+**Reliquats** :
+- Pilotes `ScanDriver` réels non câblés (déjà noté Vague 3) → scanning capturé artificiellement pour Protection/Performances/Applications.
+- Variante hiver Smart Care (`SmartCare_Intro_Winter.heif`) non branchée.
+- À valider sur Windows par CodeD-Roger : rendu AVIF/WebP dans WebView2, netteté HEIF natif 400×400 affiché à 280 px, 125 % et 150 % DPI, mode sombre.
+
+**Saut de fidélité attendu** : ~30 % → ~45-50 % côté design visuel. Reste pour
+franchir le palier suivant : shader Metal du gros bouton CTA (`CMM5UbiquitousButton`,
+flou radial), pilotes d'analyse réels, 3 modules « Bientôt disponible » + Storage.

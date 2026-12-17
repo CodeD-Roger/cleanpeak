@@ -168,7 +168,9 @@ function HeroImageInner({ module, state, size = 280, className }: HeroImageProps
         width: size,
         height: size,
         pointerEvents: "none",
-        zIndex: 0,
+        // Pas de z-index : l'ordre DOM place déjà <HeroImage/> AVANT le <canvas>, donc
+        // sous l'anneau. Un `z-index:0` créerait un stacking context qui passerait au-dessus
+        // du canvas (z-index:auto).
       }}
     >
       <Layer asset={introBundle} visible={!showScanning} transition={transition} width={size} height={size} />
