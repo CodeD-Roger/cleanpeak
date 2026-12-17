@@ -501,3 +501,68 @@ par la barre d'outils) ; (4) `src/cmm/icons/` du repo contient 15 icônes CMM X
 que l'agent B remplacera par les 10 CMM 5 produits ici.
 
 **Rien modifié dans `src/`, `src-tauri/`, `crates/` conformément au mandat.**
+
+## Vague 2 fidélité CMM 5 — Sidebar refondue (branche `fidelite-cmm5`, 2026-12-17)
+
+Mission : passer la sidebar de 15 modules CMM X à **9 modules CMM 5** (10 officiels
+moins Assistant, absent de la sidebar — ouvert depuis la toolbar compagnon,
+`ui-specs-cmm5-complet.md` §10.2). Deux agents parallèles : (C, moi) sidebar +
+i18n + accents + routes, (D) `src/smart-care/` NOUVEAU dossier (hero Smart Care,
+indépendant). C ne touche pas `src/smart-care/`.
+
+**Commits** (branche `fidelite-cmm5`, non poussés, 3 au-dessus de Vague 1) :
+- `dd5978e` — icônes sidebar CMM 5 copiées (9 PNG @2x dans `src/cmm/icons-cmm5/`)
+- `0097084` — agent D : `src/smart-care/controller.ts` + `index.ts` (machine d'états)
+- `2d11c81` — sidebar 9 modules CMM 5 + i18n fr/en alignés + accents + tests refaits
+
+**Structure sidebar livrée** (plate, pas de titres de groupe — CMM 5 n'a plus les
+groupes Protection/Speed/Files de CMM X, §0) :
+1. Smart Care (route `home`, accent `#FC6CE4`)
+2. Nettoyage (route `cleanup`, accent `#6CFC6C`)
+3. Protection (route `security`, accent `#FC3C84`)
+4. Performances (route `startup` + `also` monitor, accent `#FCCC6C`)
+5. Applications (route `apps`, accent `#6CB4FC`)
+6. Mes fichiers inutiles (route `storage`, accent `#6CE4FC`)
+7. Télescope (sans route → « Bientôt disponible », accent `#8454FC`)
+8. Nettoyage cloud (sans route → « Bientôt disponible », accent `#3CB4FC`)
+9. Mes outils (sans route → « Bientôt disponible », accent `#B454FC`)
+
+Pied inchangé : Réglages + raccourcis Quarantaine / Surveillance / Sécurité Windows.
+
+**Décisions non évidentes** :
+- **Smart Care route `home`** : pointe vers `SmartScanView` actuel tant que l'agent D
+  n'a pas livré `SmartCareView` (seuls controller + index livrés dans son commit).
+  Mapping à retoucher quand la vue sera prête — à faire par l'agent qui branchera D.
+- **Accents extraits par sondage pixel** des PNG `sidebar_active@2x.png` (dominante
+  hors noir/blanc/gris) : aucune `named color` propre dans `exports/colors.json`
+  pour les couleurs module CMM 5 (la sidebar CMM 5 utilise la couleur accent système
+  macOS par défaut ; les PNG eux-mêmes portent des couleurs vives utilisées comme
+  signalétique — c'est ce qu'on reproduit ici).
+- **Largeur sidebar conservée à 185 px** (jeton `--sidebar-w`, hérité CMM X). CMM 5
+  en SwiftUI = dimensions pixel non mesurables statiquement (§13). À valider sur
+  macOS natif par CodeD-Roger, probable ajustement +20/40 px.
+- **`src/cmm/icons/` CMM X conservées** (code mort, règle projet) ; `src/cmm/modules.tsx`
+  non touché (déjà code mort depuis la refonte UI-01).
+- **`ROUTE_ICONS` remappé sur les PNG CMM 5** (imports statiques pour Vite), les
+  5 composants modules (`Cleanup`, `Storage`, `Apps`, `Startup`, `Security`,
+  `Recovery`) affichent désormais l'icône CMM 5 de leur module dans `PageHead`.
+  `Recovery` tombe sur l'icône Smart Care en placeholder (pas d'équivalent direct).
+
+**Vérifications** : `npm run typecheck` ✓, `npm test` 60/60 ✓ (tests sidebar réécrits
+pour 9 modules), `npx vite build` ✓.
+
+**Captures** (2026-12-17) :
+`/home/neo/atelier/projet-nettoyeur/2026-12-17-sidebar-cmm5/captures/home-{1536_1024,1280_800,1024_720}-{dark,light}.png`.
+Vite lancé sur 5192 (`--bypass-lock`), tué par PID en fin de capture.
+
+**À valider sur Windows par CodeD-Roger** : (1) labels fr longs
+(« Mes fichiers inutiles », « Entretien intelligent ») à 185 px dans WebView2 ;
+(2) rendu PNG @2x natif 128×128 ≈ à ~30 px cible ; (3) accents sur fond indigo
+sidebar — contraste suffisant ? La plupart sont pastels (vert, cyan, or) — à
+observer en vrai, les PNG CMM 5 n'ayant pas la même teinte que les accents sombres
+CMM X d'avant.
+
+**Reliquats** : (1) l'agent D doit encore livrer `src/smart-care/SmartCareView`,
+puis un agent de branchement remplacera `home: <SmartScanView />` dans `App.tsx`
+par `<SmartCareView />` ; (2) Assistant toujours absent, à confirmer sur capture
+macOS réelle qu'il est bien dans la toolbar et pas dans un coin de la sidebar.
