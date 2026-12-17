@@ -10,3 +10,7 @@ src-tauri/target/
 coverage/
 .claude/
 __pycache__/
+
+# Fichiers privés à la racine (ne jamais commiter)
+/Autorisation_*.docx
+/*.dmg

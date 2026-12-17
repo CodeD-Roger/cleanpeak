@@ -7,7 +7,7 @@ import { I18nProvider, detectLocale, translator, useI18n, type Locale } from "..
 import { Skeleton } from "../components/ui";
 import { useReducedMotion } from "../motion-engine";
 import { StoreProvider, useStore, type Route } from "./store";
-import { SmartScanView } from "../smart-scan/SmartScanView";
+import { SmartCareView } from "../smart-care";
 import { paintGradient } from "../smart-scan/gradient";
 import { ModuleHeroView } from "../modules-3d/ModuleHeroView";
 import { isModuleRoute, type ModuleId } from "../modules-3d/modules";
@@ -142,7 +142,7 @@ function Shell() {
   }, []);
 
   const pages: Record<Route, ReactElement> = {
-    home: <SmartScanView />,
+    home: <SmartCareView />,
     attachments: <ModuleHeroView id="attachments" />,
     trash: <ModuleHeroView id="trash" />,
     threats: <ModuleHeroView id="threats" />,

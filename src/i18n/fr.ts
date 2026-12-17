@@ -358,6 +358,14 @@ export const fr = {
   "m3d.optimization.analysis": "Analyse du démarrage",
   "m3d.optimization.action": "Optimisation en cours",
   "m3d.optimization.actionNote": "Démonstration · aucun réglage n’est modifié.",
+  "sc.resultsTitle": "Vos tâches sont prêtes. Voici ce que nous avons trouvé :",
+  "sc.resultsText": "Choisissez une catégorie à examiner.",
+  "sc.startOver": "Recommencer",
+  "sc.openCleanup": "Examiner tous les fichiers inutiles",
+  "sc.nothingFound": "Votre Mac est impeccable !",
+  "sc.review": "Examiner",
+  "sc.card.cleanup.title": "Nettoyage",
+  "sc.card.cleanup.verdict": "{count} éléments · {size} à libérer",
 };
 export type Dict = typeof fr;
 export type Key = keyof Dict;

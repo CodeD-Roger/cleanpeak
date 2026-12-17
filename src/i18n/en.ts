@@ -360,4 +360,12 @@ export const en: Dict = {
   "m3d.optimization.analysis": "Checking startup",
   "m3d.optimization.action": "Optimizing",
   "m3d.optimization.actionNote": "Demonstration · no settings are changed.",
+  "sc.resultsTitle": "Your tasks are ready. Here's what we found:",
+  "sc.resultsText": "Pick a category to review.",
+  "sc.startOver": "Start Over",
+  "sc.openCleanup": "Review All Junk Files",
+  "sc.nothingFound": "Your Mac is spotless!",
+  "sc.review": "Review",
+  "sc.card.cleanup.title": "Cleanup",
+  "sc.card.cleanup.verdict": "{count} items · {size} to free",
 };
