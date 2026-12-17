@@ -12,12 +12,12 @@ import { paintGradient } from "../smart-scan/gradient";
 import { ModuleHeroView } from "../modules-3d/ModuleHeroView";
 import { isModuleRoute, type ModuleId } from "../modules-3d/modules";
 import { ACCENTS, M3D_ACCENTS } from "../modules/accents";
-import { Cleanup } from "../modules/Cleanup";
+import { CleanupView } from "../modules/cleanup-cmm5";
 import { Storage } from "../modules/Storage";
 import { Monitor } from "../modules/Monitor";
 import { Apps } from "../modules/Apps";
 import { Startup } from "../modules/Startup";
-import { Security } from "../modules/Security";
+import { ProtectionView } from "../modules/protection-cmm5";
 import { Recovery } from "../modules/Recovery";
 import { Settings } from "../modules/Settings";
 import { Sidebar } from "./Sidebar";
@@ -149,12 +149,12 @@ function Shell() {
     privacy: <ModuleHeroView id="privacy" />,
     maintenance: <ModuleHeroView id="maintenance" />,
     optimization: <ModuleHeroView id="optimization" />,
-    cleanup: <Cleanup />,
+    cleanup: <CleanupView />,
     storage: <Storage />,
     monitor: <Monitor />,
     apps: <Apps />,
     startup: <Startup />,
-    security: <Security />,
+    security: <ProtectionView />,
     recovery: <Recovery />,
     settings: <Settings />,
   };
