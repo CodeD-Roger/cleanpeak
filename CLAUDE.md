@@ -401,10 +401,45 @@ typecheck ✓, vite build ✓ ; pas de rapport circonstancié ni toutes les capt
   toute publication.
 - Branche `reproduction-fidelite`, 22 commits au-dessus de `d9a4170`, HEAD `aecc87c`. Non poussée.
 
-**État branche `reproduction-fidelite`** (locale, non poussée, 10 commits au-dessus de
+**Sous-tâche 2.7 livrée (2026-12-17, 3 commits sur `reproduction-fidelite`, non poussés)** :
+branding CleanPeak — logo et icônes de pied en duotone ardoise + cuivre, icônes Tauri
+régénérées. 70/70 tests ✓, `npm run typecheck` ✓, `npx vite build` ✓, `cargo check
+--target x86_64-pc-windows-msvc` ✓.
+- Commit `4578354` (branding : 6 nouveaux SVG duotone + index.ts) — `src/app/icons-cleanpeak/`
+  logo.svg (tuile d'ardoise 3/4 + facette cuivre, §7.2 de identite-cleanpeak.md),
+  quarantaine.svg (coffre + serrure cuivre), surveillance.svg (œil taillé en losange),
+  securite-windows.svg (bouclier pentagonal + 4 vitres cuivre), reglages.svg (roue dentée
+  hexagonale), demarrage.svg (soleil levant, rayons cuivre). Trait 1,5 px, `currentColor` +
+  `var(--cp-cuivre-500)`, `stroke-linejoin="miter"`.
+- Commit `02b9794` (sidebar branchée) — `src/app/Sidebar.tsx` + `src/app/shell.css` : les 6
+  nouveaux SVG sont inlinés (`?raw` + `dangerouslySetInnerHTML`) pour hériter de l'encre
+  craie/encre et de l'accent cuivre, exactement comme les 15 modules. `src/app/icons/*.svg`
+  (rose/mauve/bleu de la Phase 4) n'est plus référencé (code mort, non supprimé). Nouveau
+  `.cp-logo-inline` dans shell.css.
+- Commit `242839f` (icônes Tauri + favicon) — `src-tauri/icons/{32x32,64x64,128x128,128x128@2x,
+  icon}.png` rastérisées par cairosvg depuis une variante résolue du logo (fond ardoise
+  arrondi 96 px, encre craie, cuivre à 32 %) ; `icon.ico` 6 tailles via Pillow ; `icon.icns`
+  7 tailles via png2icns (paquet `icnsutils` installé, `Mac OS X icon` validé par `file(1)`).
+  `public/favicon.svg` + `<link rel="icon">` dans `index.html`.
+- Captures : `~/atelier/projet-nettoyeur/2026-12-17-branding-2.7/captures/` —
+  `logo-big-300.png` (300×300 sur ardoise + papier), `planche-all.png` (6 icônes × 3 tailles ×
+  3 fonds), `sidebar-home-dark.png` + `sidebar-home-light.png` (1536×1024, sidebar complète
+  avec les nouvelles icônes dans les 15 modules + logo haut + pied réglages/surveillance/
+  sécurité Windows), `tauri-rendu.png` (icon.ico aux 6 tailles + favicon dans onglet fictif).
+  Outils : `temp/gen_rasters.py` (cairosvg + pillow + png2icns) et `temp/cdp.py` (capture
+  CDP), venv `~/.local/share/ardoise-mesure/venv`.
+- **À valider sur Windows/Mac par CodeD-Roger** : rendu du `.ico` dans l'explorateur Windows
+  (bureau, barre des tâches, raccourcis) à 16 / 24 / 48 / 256 px ; rendu de l'`.icns` sur
+  macOS (Finder Grid + Column + Dock); lisibilité du logo au favicon (onglet navigateur
+  16 px). Reliquat connu : les étiquettes des items « Bientôt disponible » (menu.photos,
+  updates, extensions, duplicates, shredder) sont peu lisibles en mode clair — défaut CSS
+  préexistant (`.cp-soon` trop pâle sur papier), hors scope 2.7.
+
+**État branche `reproduction-fidelite`** (locale, non poussée, 13 commits au-dessus de
 `d9a4170`) : d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 →
 1a9106c (T7) → 9ebbc61 (CLAUDE.md) → 5226fc4 (T8 rapport) → fe783a6 (CLAUDE.md T8) →
-679c5ca (responsive). 60/60 tests ✓, `vite build` ✓.
+679c5ca (responsive) → … → aecc87c (2.3/2.4) → 4578354 → 02b9794 → 242839f (2.7).
+70/70 tests ✓, `vite build` ✓, cargo Windows ✓.
 
 **Pièges animation :**
 - Transition CSS retardée par montage WebGL (~680 ms) → toujours démonter une vue sur `transitionend`, jamais sur un timer fixe
