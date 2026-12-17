@@ -596,7 +596,7 @@ pub fn run() {
         .setup(|app| {
             // Garde-fou : la fenêtre ne charge que le contenu local embarqué.
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.set_title("CleanPeak");
+                let _ = w.set_title("CleanMyMac");
             }
             Ok(())
         })

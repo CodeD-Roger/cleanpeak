@@ -3,7 +3,7 @@ name = "cleanpeak"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "CleanPeak — nettoyage, diagnostic et entretien d'ordinateur, open source."
+description = "CleanMyMac — nettoyage, diagnostic et entretien d'ordinateur, open source."
 
 [lib]
 name = "cleanpeak_lib"

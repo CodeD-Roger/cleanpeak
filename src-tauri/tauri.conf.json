@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CleanPeak",
+  "productName": "CleanMyMac",
   "version": "0.1.0",
   "identifier": "org.cleanpeak.desktop",
   "build": {
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "CleanPeak",
+        "title": "CleanMyMac",
         "width": 1240,
         "height": 800,
         "minWidth": 980,
@@ -33,8 +33,8 @@
       "nsis",
       "app"
     ],
-    "publisher": "CleanPeak contributors",
-    "copyright": "© 2026 CleanPeak contributors — Apache-2.0",
+    "publisher": "CleanMyMac contributors",
+    "copyright": "© 2026 CleanMyMac contributors — Apache-2.0",
     "category": "Utility",
     "shortDescription": "Nettoyage et entretien d'ordinateur, open source",
     "icon": [
