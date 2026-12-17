@@ -1,11 +1,18 @@
-# CleanPeak — dépôt `projet-nettoyeur` (nom du dossier local inchangé)
+# CleanMyMac Windows — dépôt `projet-nettoyeur` (nom du dossier local inchangé)
 
-> **Nom choisi par CodeD-Roger le 2026-12-15 : « CleanPeak »** (ex-« Ardoise »). Renommé partout
-> dans le code (crates `cleanpeak-core` / `cleanpeak-platform`, `cleanpeak_lib`, identifiant
-> `org.cleanpeak.desktop`, données `%LOCALAPPDATA%\CleanPeakData`, fichier verrou `cleanpeak.lock`).
-> Le dépôt GitHub est renommé par CodeD-Roger lui-même. Restent volontairement « ardoise » : le
-> matériau (scènes du Lab), `~/.local/share/ardoise-mesure` (venv) et `~/git/ardoise-motion-references`
-> (autre dépôt). Aucune vérification juridique du nom n'a été faite.
+> **Nom user-facing : « CleanMyMac »** (décidé par CodeD-Roger le 2026-12-17, après accord
+> MacPaw/EnixLab signé le 2026-12-15 qui autorise le portage Windows sous ce nom). Avant :
+> « CleanPeak » (2026-12-15, ex-« Ardoise »). L'interface, la barre de titre, les strings
+> fr/en, `tauri.conf.json` (productName + window title), `index.html`, la description Cargo
+> et les icônes Tauri (depuis `AppIcon.icns` du bundle CleanMyMac 5) portent « CleanMyMac ».
+>
+> **Identifiants techniques inchangés** (les toucher casserait l'updater pour les installs
+> existantes) : identifier Tauri `org.cleanpeak.desktop`, crates Rust `cleanpeak-core` /
+> `cleanpeak-platform` / `cleanpeak_lib`, package npm `cleanpeak`, dossier données
+> `%LOCALAPPDATA%\CleanPeakData`, fichier verrou `cleanpeak.lock`, dépôt des releases
+> `cleanpeak-releases`. Le dépôt GitHub du code est renommé par CodeD-Roger lui-même s'il
+> le veut. Restent volontairement « ardoise » : le matériau (scènes du Lab),
+> `~/.local/share/ardoise-mesure` (venv) et `~/git/ardoise-motion-references` (autre dépôt).
 
 ## Le projet
 
@@ -349,6 +356,35 @@ d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 
 - Transition CSS retardée par montage WebGL (~680 ms) → toujours démonter une vue sur `transitionend`, jamais sur un timer fixe
 - `ScanFeed` en mode interpolé : `finished` doit recevoir exactement `1`, pas `0.99986`
 - `src/cmm/` = code mort (non importé par App.tsx) — ne pas modifier, ne pas supprimer sans accord
+
+### Renommage CleanMyMac (2026-12-17, 3 commits sur `fidelite-cmm5`, non poussés)
+
+Accord MacPaw/EnixLab signé le 2026-12-15 (noté Phase 2) autorise aussi le portage Windows
+sous le nom officiel « CleanMyMac ». Décision user-facing seulement, pas les identifiants :
+- **`e312dd9`** — `tauri.conf.json` (productName + window title + publisher + copyright),
+  `index.html` (`<title>`), `src-tauri/src/lib.rs` (`w.set_title`), `Cargo.toml` (description).
+- **`5a8c901`** — `src/i18n/fr.ts` + `en.ts` : app.name, cleanup.confirmBody,
+  monitor.noPlacebo, security/recovery.subtitle, update.upToDate/installing,
+  settings.exclusionsHint/aboutText, ss.welcome (14 occurrences au total).
+  Lab (dev-only) : titre de coque + `group: "CleanMyMac (original)"` des 3 scènes originales.
+- **`54768ae`** — icônes Tauri (`src-tauri/icons/*`) régénérées depuis
+  `~/atelier/projet-nettoyeur/cmm-analysis/CleanMyMac_5.app/Contents/Resources/AppIcon.icns`
+  (ic13 256 px → PNG 32/64/128/256/512 Lanczos ; ICO multi-taille 16→256 ;
+  `icon.icns` = copie directe de AppIcon.icns).
+
+**Identifiants techniques inchangés** (compromis documenté dans le commit `e312dd9`) :
+`org.cleanpeak.desktop`, crates `cleanpeak-*`, `cleanpeak` npm, `%LOCALAPPDATA%\CleanPeakData`,
+`cleanpeak.lock`, `cleanpeak-releases` — les changer casserait l'updater pour les installs
+existantes (alpha, mais déjà installée au moins une fois).
+
+Vérifications : `npm run typecheck` ✓, `npm test` 60/60 ✓, `npx vite build` ✓,
+`cargo check --target x86_64-pc-windows-msvc -p cleanpeak-core -p cleanpeak-platform` ✓.
+Capture titre : `/home/neo/atelier/projet-nettoyeur/2026-12-17-renommage-cmm/captures/home-home-1280.png`
+(CDP `document.title => CleanMyMac` confirmé).
+
+Reste CleanPeak dans src/ : commentaires, logs console, variable `cleanPeakScenes`,
+`expect("échec du démarrage de CleanPeak")` du binaire, `capabilities/default.json`
+description — tout technique ou interne.
 
 ## Pièges rencontrés
 
