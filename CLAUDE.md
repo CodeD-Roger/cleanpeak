@@ -376,6 +376,31 @@ lagon info/dépendances, malachite OS sain, soufre choix utilisateur, rouille al
   avec l'accent de la route) ou uniforme cuivre ? (2) actif mode clair = cuivre 18 % sur papier
   — un peu pâle, acceptable mais remontable à 25 %.
 
+**Sous-tâches 2.3 et 2.4 livrées (2026-12-17, 2 agents Opus 5.5 en parallèle, tous deux coupés
+par rate limit avant leur rapport final — travail commité avant la coupure, 70/70 tests ✓,
+typecheck ✓, vite build ✓ ; pas de rapport circonstancié ni toutes les captures prévues)** :
+- Sous-tâche 2.4 (commits `4926013` + `97e18aa`, `src/modules-3d/` seul) : `backdrop.ts` nouveau
+  (+131 lignes), fond ardoise teinté par l'accent de chaque module (plus de dégradé rose/mauve),
+  `modules-3d.css` +154 lignes, bouton/anneau/textes sur cuivre/craie, i18n `fr.ts`/`en.ts`
+  mis à jour (+18 chacun), 57 nouveaux tests dans `modules-3d.test.ts`. Scènes WebGL ChatGPT
+  **intactes** comme demandé.
+- Sous-tâche 2.3 (commit `aecc87c`, `src/smart-scan/`) : **décision structurelle non triviale**
+  — bascule de WebGL 2 (dalle V4 Phase 4, rendu-3d.md tranché WebGL2 brut) vers **canvas 2D**
+  (nouveau `slate-render.ts` +250 lignes, suppressions `display.ts`, `gl/matiere.frag`,
+  `gl/relief.vert`, `gl/geometry.json`, `art/maquette.png` −1,6 Mo). `SmartScanView.tsx`
+  réécrit (475 lignes, +diff massif), `controller.ts` +53 lignes, `controller.test.ts` +60
+  lignes, `smart-scan.css` réécrite. **À arbitrer par CodeD-Roger** : garder canvas 2D
+  (plus simple, pas de SwiftShader, meilleur fallback, tourne bien dans WebView2 Windows) ou
+  réverter vers WebGL2. Les captures prévues n'ont pas été prises (agent coupé juste au
+  moment du vite captures).
+- Processus vite 5178/5179/5180 lancés par les agents **tués par la session parent** après
+  leur rate limit (règle machine : on tue ce qu'on a lancé). Tous les ports libérés.
+- **SECURITY WARNING** rapportée par la plateforme : les deux agents ont failed avant le
+  safety check final de leur sortie. Code lu : rien de suspect (SVG, CSS, TS normal), rien
+  d'importé depuis l'extérieur, tests verts, mais une revue humaine reste prudente avant
+  toute publication.
+- Branche `reproduction-fidelite`, 22 commits au-dessus de `d9a4170`, HEAD `aecc87c`. Non poussée.
+
 **État branche `reproduction-fidelite`** (locale, non poussée, 10 commits au-dessus de
 `d9a4170`) : d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 →
 1a9106c (T7) → 9ebbc61 (CLAUDE.md) → 5226fc4 (T8 rapport) → fe783a6 (CLAUDE.md T8) →
