@@ -15,8 +15,14 @@ import { ACCENTS, M3D_ACCENTS } from "../modules/accents";
 import { CleanupView } from "../modules/cleanup-cmm5";
 import { Storage } from "../modules/Storage";
 import { Monitor } from "../modules/Monitor";
-import { Apps } from "../modules/Apps";
-import { Startup } from "../modules/Startup";
+// Apps.tsx conservé en place mais plus monté : la route `apps` affiche désormais
+// la vue Applications CMM 5 §5 (Vague 3). Apps.tsx reste pour d'éventuels composants
+// réutilisables (règle projet : ne pas supprimer sans accord).
+import { ApplicationsView } from "../modules/applications-cmm5";
+// Startup.tsx conservé en place (fonction `openPanel("startup_apps")` toujours exposée
+// par le repli de PerformanceView) mais plus monté : la route `startup` affiche désormais
+// la vue Performances CMM 5 §4 (Vague 3).
+import { PerformanceView } from "../modules/performance-cmm5";
 import { ProtectionView } from "../modules/protection-cmm5";
 import { Recovery } from "../modules/Recovery";
 import { Settings } from "../modules/Settings";
@@ -152,8 +158,8 @@ function Shell() {
     cleanup: <CleanupView />,
     storage: <Storage />,
     monitor: <Monitor />,
-    apps: <Apps />,
-    startup: <Startup />,
+    apps: <ApplicationsView />,
+    startup: <PerformanceView />,
     security: <ProtectionView />,
     recovery: <Recovery />,
     settings: <Settings />,
