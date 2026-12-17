@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+  <!-- Coffre bas (couvercle + corps). -->
+  <path d="M4 10 H20 V20 H4 Z" stroke="currentColor" stroke-width="1.5"/>
+  <path d="M4 10 L4 7 L8 4 H16 L20 7 L20 10" stroke="currentColor" stroke-width="1.5"/>
+  <!-- Ligne de fermeture. -->
+  <path d="M4 10 H20" stroke="currentColor" stroke-width="1.5"/>
+  <!-- Serrure cuivre. -->
+  <rect x="11" y="13" width="2" height="4" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
+  <circle cx="12" cy="12" r="1.1" fill="var(--cp-cuivre-500,#B8744A)"/>
+</svg>

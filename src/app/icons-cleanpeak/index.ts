@@ -22,6 +22,13 @@ import misesAJour from "./mises-a-jour.svg?url";
 import extensions from "./extensions.svg?url";
 import doublons from "./doublons.svg?url";
 import broyeur from "./broyeur.svg?url";
+// Marque et pied de menu — exercice 2.7 (branding). Même langage duotone 24 px.
+import logo from "./logo.svg?url";
+import quarantaine from "./quarantaine.svg?url";
+import surveillance from "./surveillance.svg?url";
+import securiteWindows from "./securite-windows.svg?url";
+import reglages from "./reglages.svg?url";
+import demarrage from "./demarrage.svg?url";
 
 /** Clé = `key` i18n (menu.*) du Sidebar ; valeur = URL de l'asset SVG. */
 export const CLEANPEAK_ICONS = {
@@ -60,4 +67,10 @@ export {
   extensions,
   doublons,
   broyeur,
+  logo,
+  quarantaine,
+  surveillance,
+  securiteWindows,
+  reglages,
+  demarrage,
 };

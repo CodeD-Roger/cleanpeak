@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+  <!-- Horizon d'ardoise. -->
+  <path d="M2 18 H22" stroke="currentColor" stroke-width="1.5"/>
+  <!-- Soleil levant (demi-disque). -->
+  <path d="M5 18 A 7 7 0 0 1 19 18" stroke="currentColor" stroke-width="1.5"/>
+  <!-- Rayons cuivre (zénith et flancs). -->
+  <path d="M12 3 V5" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
+  <path d="M3 11 H5" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
+  <path d="M19 11 H21" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
+  <path d="M5.3 5.3 L6.8 6.8" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
+  <path d="M18.7 5.3 L17.2 6.8" stroke="var(--cp-cuivre-500,#B8744A)" stroke-width="1.5"/>
+</svg>
