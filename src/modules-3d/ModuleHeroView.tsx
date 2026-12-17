@@ -17,7 +17,7 @@ import { governor, useFrame, useReducedMotion } from "../motion-engine";
 import { api } from "../bridge/api";
 import { useStore } from "../app/store";
 import { useI18n } from "../i18n";
-import { paintGradient } from "../smart-scan/gradient";
+import { MODULE_TINT, paintSlate } from "./backdrop";
 import { createDisplay, type Display } from "./display";
 import { MODULES, type ModuleId } from "./modules";
 import { sample, type Stage } from "./timeline";
@@ -55,8 +55,8 @@ export function ModuleHeroView({ id }: { id: ModuleId }) {
   const rewindTimer = useRef(0);
 
   useEffect(() => {
-    if (bg.current) paintGradient(bg.current);
-  }, []);
+    if (bg.current) paintSlate(bg.current, MODULE_TINT[id] ?? null);
+  }, [id]);
 
   // Maillages préchargés quand le navigateur est libre : l'aperçu démarre sans attente.
   useEffect(() => {
