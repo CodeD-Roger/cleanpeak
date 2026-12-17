@@ -56,7 +56,7 @@ function ScanRing({ params, feed, caps }: SceneProps) {
 
 export const scanRing: SceneDef = {
   id: "cleanpeak-scan-ring",
-  group: "CleanPeak (original)",
+  group: "CleanMyMac (original)",
   title: "Anneau d'analyse",
   note: "Arc = progression réelle lissée (ressort critique, jamais en avance ni en arrière) ; points = règles terminées ; halo = débit réel de fichiers lus.",
   schema: {
