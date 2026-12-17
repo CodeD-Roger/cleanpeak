@@ -4,8 +4,9 @@
 // les 15 pictogrammes duotone CleanPeak (src/app/icons-cleanpeak/, exercice 2.2) prennent la
 // place des PNG 512×512 extraits de CleanMyMac. Les PNG CMM restent sur disque (src/cmm/icons/
 // = code mort, règle CLAUDE.md « pas de suppression sans accord ») mais ne sont plus
-// référencés. Icônes de pied (quarantaine, surveillance, sécurité) : src/app/icons/*.svg,
-// hors scope 2.2.
+// référencés. Logo et icônes de pied (quarantaine, surveillance, sécurité Windows, réglages,
+// démarrage) ont rejoint icons-cleanpeak/ au branding 2.7 (6 SVG duotone ardoise+cuivre) ;
+// src/app/icons/*.svg (rose/mauve/bleu de la Phase 4) devient code mort et n'est plus référencé.
 //
 // Les SVG CleanPeak utilisent currentColor pour l'encre (craie/encre) et var(--cp-cuivre-500)
 // pour l'accent. On les inline (?raw + dangerouslySetInnerHTML) pour que ces variables
@@ -49,21 +50,20 @@ const ICON_SLUG: Record<CleanPeakIconKey, string> = {
   "menu.duplicates":  "doublons",
   "menu.shredder":    "broyeur",
 };
-/** Pictogrammes vectoriels CleanPeak legacy (`src/app/icons/*.svg`) utilisés pour le pied du
- *  menu (quarantaine, surveillance, sécurité Windows) et le logo. */
-const SVG = import.meta.glob<string>("./icons/*.svg", { eager: true, query: "?url", import: "default" });
-const svg = (name: string): string | undefined => SVG[`./icons/${name}.svg`];
+/** Pictogrammes identité du pied de menu et de la marque — depuis icons-cleanpeak/ (branding 2.7).
+ *  Même style duotone 24 px : on les inline en ?raw pour hériter des variables de couleur du
+ *  thème (currentColor + var(--cp-cuivre-500)). Les anciens SVG colorés `src/app/icons/*.svg`
+ *  (Phase 4) ne sont plus référencés ici. */
+const FOOT_SLUGS = ["logo", "quarantaine", "surveillance", "securite-windows", "reglages", "demarrage"] as const;
+type FootSlug = typeof FOOT_SLUGS[number];
+const footIcon = (slug: FootSlug): string | undefined => CP_RAW[`./icons-cleanpeak/${slug}.svg`];
 
 interface Entry {
   key: string;
   /** Clé dans CLEANPEAK_ICONS (exercice 2.2) : identifie une des 15 icônes duotone. */
   icon?: CleanPeakIconKey;
-  /** Repli SVG CleanPeak legacy (src/app/icons/) si pas d'icône identité. */
-  svg?: string;
-  /** Centre vertical du pictogramme dans design.png (dernier repli matriciel). */
-  y?: number;
-  /** Bord gauche du cadrage (défaut 34). */
-  x?: number;
+  /** Slug d'une icône identité du pied (branding 2.7), dans icons-cleanpeak/. */
+  foot?: FootSlug;
   route?: Route;
   /** Autres routes qui gardent l'entrée allumée (vue atteinte depuis ce module). */
   also?: Route[];
@@ -127,22 +127,32 @@ const GROUPS: { key?: string; items: Entry[] }[] = [
     ],
   },
 ];
-const SETTINGS: Entry = { key: "menu.settings", svg: "reglages", y: 971, x: 31, route: "settings" };
+const SETTINGS: Entry = { key: "menu.settings", foot: "reglages", route: "settings" };
 /** Modules réels absents de CMM X : rangés à côté des Réglages, sans peser sur le menu principal. */
 const TOOLS: Entry[] = [
-  { key: "menu.quarantine", svg: "quarantaine", route: "recovery" },
-  { key: "menu.monitor", svg: "surveillance", route: "monitor" },
-  { key: "menu.security", svg: "securite-windows", route: "security" },
+  { key: "menu.quarantine", foot: "quarantaine", route: "recovery" },
+  { key: "menu.monitor", foot: "surveillance", route: "monitor" },
+  { key: "menu.security", foot: "securite-windows", route: "security" },
 ];
 
-const FALLBACK: Record<string, LucideIcon> = { quarantaine: Archive, surveillance: Activity, "securite-windows": ShieldCheck };
+/** Repli lucide si l'inline SVG n'est pas résolu (ne devrait pas arriver, les 6 SVG sont au build). */
+const FALLBACK: Record<FootSlug, LucideIcon | undefined> = {
+  "logo": undefined,
+  "quarantaine": Archive,
+  "surveillance": Activity,
+  "securite-windows": ShieldCheck,
+  "reglages": undefined,
+  "demarrage": undefined,
+};
 
 function Icon({ e }: { e: Entry }) {
-  // Identité ardoise : les 15 icônes duotone CleanPeak sont inlines pour hériter de
-  // `color: currentColor` (encre craie) et `var(--cp-cuivre-500)` (accent). Les icônes du pied
-  // (quarantaine, surveillance, sécurité Windows) restent en <img> (hors scope 2.2) ; dernier
-  // repli : lucide ou cadrage de la maquette CleanPeak-UI-01.
-  const inline = e.icon ? cpIcon(ICON_SLUG[e.icon]) : undefined;
+  // Identité ardoise : toutes les icônes (15 modules + pied + logo) sont des SVG duotone
+  // CleanPeak inlines pour hériter de `color: currentColor` (encre craie) et
+  // `var(--cp-cuivre-500)` (accent). Seul repli : une icône lucide pour les pieds, si jamais
+  // l'inline échouait (ne devrait pas arriver, le glob ?raw est résolu au build).
+  const inline =
+    (e.icon ? cpIcon(ICON_SLUG[e.icon]) : undefined) ??
+    (e.foot ? footIcon(e.foot) : undefined);
   if (inline) {
     return (
       <span
@@ -153,10 +163,7 @@ function Icon({ e }: { e: Entry }) {
       />
     );
   }
-  const url = e.svg ? svg(e.svg) : undefined;
-  if (url) return <img className="cp-icon" src={url} alt="" aria-hidden="true" draggable={false} />;
-  if (e.y != null) return <i className="cp-icon cp-sprite" style={{ "--y": e.y, "--x": e.x ?? 34 } as CSSProperties} aria-hidden="true" />;
-  const Fallback = e.svg ? FALLBACK[e.svg] : undefined;
+  const Fallback = e.foot ? FALLBACK[e.foot] : undefined;
   return Fallback ? <Fallback className="cp-icon cp-lucide" aria-hidden /> : <i className="cp-icon" aria-hidden="true" />;
 }
 
@@ -204,11 +211,16 @@ function UpdateBadge({ t }: { t: T }) {
 
 export function Sidebar() {
   const { t } = useI18n();
+  const logoSvg = footIcon("logo");
   return (
     <aside className="cp-side">
       <div className="cp-brand">
-        {svg("logo") ? (
-          <img className="cp-logo" src={svg("logo")} alt="" aria-hidden="true" draggable={false} />
+        {logoSvg ? (
+          <span
+            className="cp-logo cp-logo-inline"
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: logoSvg }}
+          />
         ) : (
           <i className="cp-logo cp-logo-sprite" aria-hidden="true" />
         )}
