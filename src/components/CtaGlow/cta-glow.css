@@ -1,0 +1,44 @@
+/* Vague 5 — flou radial animé derrière le bouton CTA, portage du shader Metal CMM 5
+   `CMM5UbiquitousButton`. Le composant `<CtaGlow>` est un wrapping span qui enveloppe le
+   bouton primaire : canvas en calque de fond (pointer-events:none) + bouton par-dessus. */
+
+.cta-glow-root {
+  position: relative;
+  display: inline-flex;
+  /* Donne la place au halo de déborder sans tout pousser dans la mise en page : le padding
+     négatif-like est fait par le canvas (position:absolute) qui sort du flux. */
+  isolation: isolate;
+}
+
+.cta-glow-canvas {
+  position: absolute;
+  /* Déborde ~56 px autour du bouton (mesure vidéo, ≈ 1,8× le petit axe). Ce chiffre est
+     dérivé de `--cta-glow-spread`, surchargeable par module au besoin. */
+  inset: calc(-1 * var(--cta-glow-spread, 56px));
+  width: auto;
+  height: auto;
+  pointer-events: none;
+  z-index: 0;
+  /* Le canvas peut dépasser le conteneur hero — on le laisse flotter au-dessus de la carte
+     (mix-blend-mode screen accentue sans masquer les détails du hero HEIF). */
+  mix-blend-mode: screen;
+}
+
+/* Fallback statique (contexte WebGL 2 indisponible / `prefers-reduced-motion`) : halo CSS
+   discret, aucune boucle d'animation. */
+.cta-glow-canvas[data-fallback="1"] {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--accent) 45%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 12%, transparent) 55%,
+    transparent 100%
+  );
+  border-radius: 50%;
+  mix-blend-mode: screen;
+}
+
+.cta-glow-root > button,
+.cta-glow-root > .cta-glow-button {
+  position: relative;
+  z-index: 1;
+}
