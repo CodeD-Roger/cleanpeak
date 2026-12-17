@@ -116,8 +116,10 @@ void main() {
 
   // Masque analytique : halo circulaire qui s'éteint au bord du canvas. Le bouton (HTML) est
   // dessiné par-dessus par le navigateur ; on n'a pas à retrancher sa silhouette.
-  float falloff = smoothstep(1.0, 0.2, dirLen);             // 1 au centre, 0 au bord
-  float alpha = clamp(falloff, 0.0, 1.0);
+  // Intensité globale calée faible (mesure vidéo : le halo CMM 5 est discret, il souligne
+  // le bouton, il ne l'éclaire pas comme un phare). Pic d'alpha ≈ 0,35 au centre.
+  float falloff = smoothstep(1.0, 0.1, dirLen);             // 1 au centre, 0 au bord
+  float alpha = clamp(falloff, 0.0, 1.0) * 0.35;
 
   // Composition prémultipliée (compatible avec le canvas premultipliedAlpha:true).
   outColor = vec4(color * alpha, alpha);

@@ -19,22 +19,23 @@
   height: auto;
   pointer-events: none;
   z-index: 0;
-  /* Le canvas peut dépasser le conteneur hero — on le laisse flotter au-dessus de la carte
-     (mix-blend-mode screen accentue sans masquer les détails du hero HEIF). */
-  mix-blend-mode: screen;
+  /* Rendu propre : le canvas WebGL émet déjà en prémultiplié, aucun mix-blend forcé
+     (le screen fait virer le halo en blanc opaque sur fond sombre). Laisser le compositor
+     standard appliquer la transparence du PNG généré. */
+  opacity: 0.85;
 }
 
 /* Fallback statique (contexte WebGL 2 indisponible / `prefers-reduced-motion`) : halo CSS
-   discret, aucune boucle d'animation. */
+   discret, un gradient radial subtil, aucune boucle d'animation. Volontairement très doux
+   pour ne pas masquer le hero HEIF derrière. */
 .cta-glow-canvas[data-fallback="1"] {
   background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--accent) 45%, transparent) 0%,
-    color-mix(in srgb, var(--accent) 12%, transparent) 55%,
+    ellipse closest-side at center,
+    color-mix(in srgb, var(--accent) 22%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 6%, transparent) 55%,
     transparent 100%
   );
-  border-radius: 50%;
-  mix-blend-mode: screen;
+  opacity: 0.55;
 }
 
 .cta-glow-root > button,
