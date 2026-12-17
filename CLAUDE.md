@@ -452,3 +452,52 @@ Copies sans base64 pour lecture : scratchpad de session (temporaire).
   ZIP, DOC) qui sortent tour à tour de l'enveloppe : absents des maillages fournis, non faits.
   À valider sur Windows : perf réelle GPU, 125 %, `open_panel recycle_bin`.
 - **Publiée : v0.2.19** (2026-12-16 15:45 UTC, run 49835096767 vert, Windows + macOS) = modules 3D. À tester visuellement par CodeD-Roger.
+
+## Vague 1 fidélité CMM 5 (branche `fidelite-cmm5`, 2026-12-17)
+
+Mission : reverse exhaustif de CMM 5.6.1 (bundle téléchargé à la racine +
+`~/atelier/projet-nettoyeur/cmm-analysis/`), en vue d'une version Windows
+indistinguable. Deux agents en parallèle : (A, moi) docs + extractions, (B)
+renommage user-facing CleanPeak → CleanMyMac. **A ne touche pas** `src/`,
+`src-tauri/`, `crates/`. Livrables :
+
+- **`docs/motion-design/ui-specs-cmm5-complet.md`** (815 lignes) : charpente
+  CMM 5 **réelle** = 10 modules (Smart Care, Cleanup, Protection, Performance,
+  Applications, My Clutter, Space Lens, Cloud Cleanup, My Tools, Assistant) et
+  non 15 comme CMM X. Pour chaque module : nom fr+en, icône source, classes
+  Swift principales, vue intro / scan / résultats, flux spécifique et
+  dépendances système. Section finale §11 : tableau de correspondance CMM X
+  15 modules → CMM 5 10 modules.
+- **`docs/motion-design/shaders-cmm5.md`** : **correction importante** à
+  `timing-analysis.md` qui disait « aucun shader Metal ». Il y en a : un seul
+  `.metallib` embarqué (`CMM5UbiquitousButton.bundle/default.metallib`, 25 897 o,
+  5 fonctions : `vertex_main`, `fragment_main`, `compute_mask`,
+  `radial_direction_blur`, `radial_spin_blur`) pour le flou radial animé
+  derrière le gros bouton CTA. `RiveRuntime.framework` (72 refs Metal) +
+  `main.riv` de `TipsServiceUI` (seul `.riv` embarqué) pour les tooltips
+  vectoriels. Plan de portage Windows : GLSL/WebGL 2 pour reproduire les trois
+  primitives shader, Rive runtime WebAssembly pour `.riv`.
+- **`docs/motion-design/timings-dynamiques-cmm5.md`** : mesures vidéo via
+  `tools/motion/analyse.py` sur `videos/Vlm4Fipjowo.mp4` (source 03 officielle
+  MacPaw). Deux intervalles mesurés : Smart Care (24–38 s, 9 segments, ressort
+  k=150 identifié à l'entrée carte principale, 667 ms) et Cleanup (38–54 s,
+  7 segments, transition de vue à 375 ms ±83 ms — cohérente avec 490 ms
+  statique). Sorties complètes dans
+  `~/atelier/projet-nettoyeur/vague1-cmm5/videos-analyse/`.
+- **Icônes et héros CMM 5** agrégés dans
+  `~/atelier/projet-nettoyeur/cmm-analysis/exports/assets/icons-cmm5/<module>/`
+  (copies vraies, pas de liens) + `exports/icons-cmm5-manifest.json` avec
+  SHA-256 et dimensions pour chaque PNG/HEIF des 10 modules. Scripts dans
+  `~/atelier/projet-nettoyeur/vague1-cmm5/scripts/`
+  (`extract_module_data.py`, `build_icons_cmm5.py`). Intermédiaire
+  `vague1-cmm5/modules.json` (strings fr/en + classes + hashes).
+
+**Reliquats** : (1) dimensions pixel exactes CMM 5 non récupérables en analyse
+statique (SwiftUI/AppKit programmatique, aucun NIB utile) — mesurables seulement
+sur capture macOS native 60 i/s ; (2) 3 vidéos (`FzrNLCMqCaY`, `z2jrDaV1bWA`,
+`kOb211VkBIA`) non mesurées ici, intervals à définir d'abord ; (3) Assistant
+n'a pas d'icône sidebar extraite — à confirmer sur capture (peut-être ouvert
+par la barre d'outils) ; (4) `src/cmm/icons/` du repo contient 15 icônes CMM X
+que l'agent B remplacera par les 10 CMM 5 produits ici.
+
+**Rien modifié dans `src/`, `src-tauri/`, `crates/` conformément au mandat.**
