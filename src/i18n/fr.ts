@@ -366,6 +366,38 @@ export const fr = {
   "sc.review": "Examiner",
   "sc.card.cleanup.title": "Nettoyage",
   "sc.card.cleanup.verdict": "{count} éléments · {size} à libérer",
+
+  // Applications (module CMM 5 §5) — Vague 3 fidélité CMM 5.
+  // Strings dérivées des clés `.strings` CMM 5 citées en spec §5.4-5.7.
+  "ac.welcome": "Applications",
+  "ac.intro": "Prenez le contrôle de vos applications : désinstallez-les, mettez-les à jour et supprimez les résidus d'applications précédemment désinstallées.",
+  "ac.analyse": "Analyser",
+  "ac.previewNote": "Aperçu · aucune application n'est modifiée ni désinstallée.",
+  "ac.cat.uninstaller": "Désinstallateur d'applications",
+  "ac.cat.uninstaller.sub": "Désinstalle proprement une application et ses fichiers.",
+  "ac.cat.updater": "Mise à jour des applications",
+  "ac.cat.updater.sub": "Détecte les mises à jour disponibles (App Store, Setapp, site éditeur).",
+  "ac.cat.leftovers": "Résidus de fichiers",
+  "ac.cat.leftovers.sub": "Résidus laissés par des applications déjà désinstallées.",
+  "ac.scanning": "Inventaire des applications…",
+  "ac.starting": "Préparation de l'analyse…",
+  "ac.live": "{seen} éléments inspectés, {found} à examiner.",
+  "ac.stop": "Arrêter",
+  "ac.zeroTitle": "Aucune application détectée sur ce Mac.",
+  "ac.zeroText": "Il peut être judicieux d'installer des logiciels.",
+  "ac.manage": "Gérer mes applications",
+  "ac.manageUnavailable": "Le gestionnaire d'applications n'est pas disponible en alpha.",
+  "ac.cancelled": "Analyse arrêtée",
+  "ac.cancelledText": "Vous avez interrompu l'inventaire des applications.",
+  "ac.error": "Analyse en échec",
+  "ac.errorText": "L'inventaire des applications a échoué : {message}",
+  "ac.busy": "Une autre analyse est déjà en cours.",
+  "ac.retry": "Réessayer",
+  "ac.unavailable": "Inventaire d'applications non disponible en alpha, backend en cours.",
+  "ac.unavailableTitle": "Analyse non disponible",
+  "ac.back": "Retour",
+  "ac.engineDown": "Moteur indisponible",
+  "ac.engineDownText": "Le moteur d'analyse est indisponible : {message}",
 };
 export type Dict = typeof fr;
 export type Key = keyof Dict;
