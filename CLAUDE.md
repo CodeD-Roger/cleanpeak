@@ -895,3 +895,18 @@ Changement de logique : « Recommencer » mémorise le `session_id` pour que `ad
 aussitôt la même analyse. Pas de « Nettoyer » par carte (garde-fou de confirmation = toute la sélection).
 Nettoyage / fin / confirmation définitive non vus à l'écran (désactivés en démo) → à vérifier sur Windows.
 **Audit Codex LANCÉ 13:40 UTC** (sortie `~/atelier/projet-nettoyeur/2026-12-18-audit-final/audit-codex.md`, journal `codex.log`). S'il existe : l'analyser (Codex peut se tromper), trier, corriger.
+
+### Audit Codex final reçu (2026-12-18 ~14:00 UTC) — `~/atelier/projet-nettoyeur/2026-12-18-audit-final/audit-codex.md`
+Notes design : accueils 7-8/10 ; Smart Care analyse 6, résultats 5 ; Nettoyage résultats 5, examen 6,5.
+**Corrigés tout de suite (P0 interface)** : confirmation définitive blanc sur blanc en thème clair
+(`Dialog` = `<dialog>` natif `showModal()`, couleur explicite, arrière-plan inerte) ; M12 (mode relu
+au clic via `store.freshDeletionMode()` + au retour sur la vue ; s'il a changé : rien n'est exécuté,
+message) ; nettoyage partagé (`store.cleaning`, actions désactivées partout) ; faux « PC propre »
+(`src/app/scanHealth.ts` : trouvé ≠ sélectionné, fichiers de 0 octet, règles en échec/tronquées =
+analyse partielle) ; avertissements du bilan visibles (`outcomeComplete`) ; mode affiché pendant
+l'examen ; double-clic Analyser→Stop ignoré (400 ms).
+**Restent (à trier avec CodeD-Roger)** : sécurité backend E12, E13, E16, E17, E20 (P0 avant toute
+distribution destructive), E14/E15 (Corbeille, Windows Sandbox) ; M13-M21 ; design P1 : illustrations
+(pose, taille), halos de fond, cartes Smart Care plus profondes, 3 cartes Nettoyage, chorégraphie
+d'exécution ; moyens fonctionnels §2.3 (expiration non programmée, échec d'annulation masqué, case
+Smart Care vs sélection Nettoyage, promesses d'accueil sans moteur, Réglages en démo).

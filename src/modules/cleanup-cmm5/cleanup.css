@@ -665,3 +665,8 @@
     transition: none;
   }
 }
+
+/* Avertissements (analyse partielle, mode de suppression changé) : audit Codex 2026-12-18. */
+.cc5-warn {
+  color: #ffe3a3;
+}

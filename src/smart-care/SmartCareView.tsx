@@ -27,6 +27,7 @@ import type { CleanupOutcome, DeletionMode } from "../bridge/types";
 import { useStore } from "../app/store";
 import { useI18n, type T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
+import { outcomeComplete, scanHealth, type ScanHealth } from "../app/scanHealth";
 import { createCareController, type CareController, type CareState } from "./controller";
 import { HeroImage, type HeroModule } from "../components/HeroImage";
 import { Dialog } from "../components/ui";
@@ -63,9 +64,12 @@ export function runBlocker(o: {
   included: boolean;
   selected: number;
   modeReady: boolean;
-}): "demo" | "cap" | "expired" | "nothing" | "mode" | null {
+  /** Un nettoyage tourne déjà (lancé depuis une autre vue). */
+  busy?: boolean;
+}): "demo" | "cap" | "busy" | "expired" | "nothing" | "mode" | null {
   if (o.demo) return "demo";
   if (!o.canClean) return "cap";
+  if (o.busy) return "busy";
   if (o.expired) return "expired";
   if (!o.included || o.selected === 0) return "nothing";
   if (!o.modeReady) return "mode";
@@ -78,7 +82,7 @@ export interface SmartCareViewProps {
 
 export function SmartCareView(_props: SmartCareViewProps = {}) {
   const { t, locale } = useI18n();
-  const { startScan, cancelScan, go, info, demo, scan, clean, planExpired } = useStore();
+  const { startScan, cancelScan, go, route, info, demo, scan, clean, cleaning: storeCleaning, freshDeletionMode, planExpired } = useStore();
 
   const feed = useMemo(() => {
     const f = new ScanFeed();
@@ -137,7 +141,8 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     return () => {
       live = false;
     };
-  }, [state]);
+    // Relu aussi à chaque retour sur la vue (Réglages a pu changer le mode, M12).
+  }, [state, route === "home"]);
 
   // Progression lissée : une lecture par image, quantifiée pour la pastille du rail (2 %).
   const scanning = state === "scanning";
@@ -156,6 +161,9 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     return selectedIds.reduce((n, id) => n + (by.get(id) ?? 0), 0);
   }, [report, selectedIds]);
 
+  const health = useMemo(() => (report ? scanHealth(report) : null), [report]);
+  /** Mode affiché devenu périmé au moment du clic (Réglages changé entre-temps), ou relecture impossible. */
+  const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useConfirm();
   const cleaning = run.status === "cleaning";
   const finished = run.status === "done" || run.status === "failed";
@@ -216,6 +224,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     included,
     selected: selectedIds.length,
     modeReady: deletion.ready,
+    busy: storeCleaning,
   });
 
   const execute = async (ids: string[], mode: DeletionMode) => {
@@ -228,14 +237,31 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     }
   };
 
-  const onRun = () => {
+  const onRun = async () => {
     if (blocker || !report) return;
     const ids = [...selectedIds];
-    if (deletion.mode === "permanent") {
-      setConfirming({ ids, bytes: selectedBytes, session: report.session_id });
+    const session = report.session_id;
+    // M12 : le mode affiché peut être périmé (Réglages modifié pendant que la vue restait montée).
+    // On le relit ; s'il a changé, on affiche le nouveau et on n'exécute RIEN : l'utilisateur
+    // reclique en connaissance de cause.
+    let current: DeletionMode;
+    try {
+      current = await freshDeletionMode();
+    } catch (e) {
+      setNotice(t("cm.run.modeUnreadable", { message: e instanceof Error ? e.message : String(e) }));
       return;
     }
-    void execute(ids, deletion.mode);
+    if (current !== deletion.mode) {
+      setDeletion({ mode: current, error: null, ready: true });
+      setNotice(t("cm.run.modeChanged"));
+      return;
+    }
+    setNotice(null);
+    if (current === "permanent") {
+      setConfirming({ ids, bytes: selectedBytes, session });
+      return;
+    }
+    void execute(ids, current);
   };
 
   // Disposition : « focus » = carte Nettoyage agrandie (analyse, exécution) ; « grid » = 3 + 2.
@@ -243,7 +269,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   let heading = "";
   if (state === "results" && run.status === "idle") heading = t("cm.sc.resultsTitle");
   else if (run.status === "done")
-    heading = run.outcome.moved < run.outcome.requested ? t("cm.sc.partialTitle") : t("cm.sc.doneTitle");
+    heading = outcomeComplete(run.outcome) ? t("cm.sc.doneTitle") : t("cm.sc.partialTitle");
   else if (run.status === "failed") heading = t("cm.sc.failedTitle");
 
   const reason =
@@ -251,6 +277,8 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
       ? t("cm.sc.runDisabledDemo")
       : blocker === "cap"
         ? t("cm.sc.runDisabledCap")
+        : blocker === "busy"
+          ? t("cm.run.busy")
         : blocker === "expired"
           ? t("cm.sc.runDisabledExpired")
           : blocker === "nothing"
@@ -279,7 +307,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             active={id === "cleanup" && layout === "focus"}
             phase={scanning ? "scan" : cleaning ? "clean" : finished ? "done" : "results"}
             current={id === "cleanup" && scanning ? (feed.last?.current ?? "") : ""}
-            value={id === "cleanup" ? cleanupValue(t, locale, { state, run, bytes: selectedBytes, report: !!report }) : null}
+            value={id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : null}
             checked={id === "cleanup" ? included : undefined}
             onCheck={id === "cleanup" && state === "results" && run.status === "idle" && selectedIds.length > 0 ? setIncluded : undefined}
             onReview={id === "cleanup" && state === "results" && run.status === "idle" && report ? () => go("cleanup") : undefined}
@@ -294,7 +322,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
       ) : finished ? (
         <ScanButton module="smart-care" label={t("cm.startOver")} onClick={reset} live={false} />
       ) : (
-        <ScanButton module="smart-care" label={t("cm.btn.run")} onClick={onRun} disabled={!!blocker} reason={reason} live={!blocker} />
+        <ScanButton module="smart-care" label={t("cm.btn.run")} onClick={() => void onRun()} disabled={!!blocker} reason={reason} live={!blocker} />
       )}
 
       {state === "results" && run.status === "idle" && !blocker && (
@@ -306,8 +334,19 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           </button>
         </p>
       )}
+      {state === "results" && run.status === "idle" && health?.partial && (
+        <p className="scg-mode scg-warn scg-note-left" role="status">
+          {t("cm.scan.partial", { count: formatNumber(Math.max(1, health.incomplete.length), locale) })}
+        </p>
+      )}
+      {notice && run.status === "idle" && (
+        <p className="scg-mode scg-warn scg-note-top" role="alert">
+          {notice}
+        </p>
+      )}
       {run.status === "done" && (
         <p className="scg-mode" role="status">
+          {run.outcome.warning && <span className="scg-warn">{run.outcome.warning} </span>}
           <button type="button" className="cm-link" onClick={() => go("recovery")}>
             {t("nav.recovery")}
           </button>
@@ -364,11 +403,13 @@ function useConfirm() {
   return useState<{ ids: string[]; bytes: number; session: string } | null>(null);
 }
 
-/** Valeur affichée par la carte Nettoyage (seule carte qui a des données réelles). */
+/** Valeur affichée par la carte Nettoyage (seule carte qui a des données réelles). La taille est
+ *  celle TROUVÉE ; la part sélectionnée est dite à part si elle diffère. « Rien » seulement pour une
+ *  analyse complète sans aucun fichier (scanHealth). */
 function cleanupValue(
   t: T,
   locale: "fr" | "en",
-  o: { state: CareState; run: Run; bytes: number; report: boolean },
+  o: { state: CareState; run: Run; selectedBytes: number; health: ScanHealth | null },
 ): { big: string; sub: string } | null {
   if (o.run.status === "done") {
     const out = o.run.outcome;
@@ -381,9 +422,17 @@ function cleanupValue(
     };
   }
   if (o.run.status === "failed") return { big: t("cm.card.cleanup.failed"), sub: "" };
-  if (o.state !== "results") return null;
-  if (!o.report || o.bytes === 0) return { big: t("cm.card.cleanup.none"), sub: t("cm.card.cleanup.noneSub") };
-  return { big: t("cm.card.cleanup.value", { size: formatBytes(o.bytes, locale) }), sub: t("cm.card.cleanup.todo") };
+  if (o.state !== "results" || !o.health) return null;
+  const h = o.health;
+  if (h.clean) return { big: t("cm.card.cleanup.none"), sub: t("cm.card.cleanup.noneSub") };
+  if (h.foundCount === 0) return { big: t("cm.card.cleanup.none"), sub: t("cm.card.cleanup.partialScan") };
+  return {
+    big: t("cm.card.cleanup.value", { size: formatBytes(h.foundBytes, locale) }),
+    sub:
+      o.selectedBytes === h.foundBytes
+        ? t("cm.card.cleanup.todo")
+        : t("cm.card.cleanup.selectedOf", { size: formatBytes(o.selectedBytes, locale) }),
+  };
 }
 
 function Card({
@@ -465,11 +514,23 @@ function Card({
  *  redessine, pas toute la vue). Indéterminé tant qu'aucune fraction fiable n'est connue. */
 function LiveButton({ feed, label, onClick }: { feed: ScanFeed; label: string; onClick: () => void }) {
   const [p, setP] = useState<number | null>(null);
+  // Le bouton Stop prend la place d'Analyser au même endroit : le second clic d'un double-clic
+  // arrêterait l'analyse qu'on vient de lancer. On ignore les clics des 400 premières ms.
+  const born = useRef(performance.now());
   useFrame(() => {
     const reliable = !!feed.last && strictScanFraction(feed.last) !== null;
     const v = reliable ? Math.min(0.99, feed.display) : null;
     if (v !== p) setP(v);
   });
-  return <ScanButton module="smart-care" label={label} onClick={onClick} progress={p} />;
+  return (
+    <ScanButton
+      module="smart-care"
+      label={label}
+      onClick={() => {
+        if (performance.now() - born.current >= 400) onClick();
+      }}
+      progress={p}
+    />
+  );
 }
 

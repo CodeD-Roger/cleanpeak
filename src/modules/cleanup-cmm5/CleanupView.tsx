@@ -23,6 +23,7 @@
 // inventé (une catégorie sans fichier n'a pas de carte), aucune erreur avalée (erreur d'analyse,
 // de nettoyage ou de lecture des Réglages affichée).
 
+import { outcomeComplete, scanHealth } from "../../app/scanHealth";
 import { ModuleIntro } from "../../cmm5/ModuleIntro";
 import { ScanButton } from "../../cmm5/ScanButton";
 import { useChrome, type ChromeSpec } from "../../cmm5/chrome";
@@ -122,7 +123,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     return viaDict === key ? labelFor(key, locale, vars) : viaDict;
   };
 
-  const { startScan, cancelScan, clean: cleanApi, info, demo, scan, go, setSelection, planExpired } = useStore();
+  const { startScan, cancelScan, clean: cleanApi, cleaning: storeCleaning, freshDeletionMode, route, info, demo, scan, go, setSelection, planExpired } = useStore();
 
   const feed = useMemo(() => {
     const f = new ScanFeed();
@@ -168,7 +169,9 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     return () => {
       live = false;
     };
-  }, []);
+    // Relu à chaque retour sur la vue (Réglages a pu changer le mode ; la vue reste montée pendant
+    // le fondu, audit Codex 2026-12-18 M12). La relecture au clic (onPrimary) reste le garde-fou.
+  }, [route === "cleanup"]);
   // Suppression définitive : dialogue modal (la sélection ne peut plus changer pendant qu'il est
   // ouvert) avec l'instantané de ce qui part ; Annuler a le focus (revue Codex E11).
   const [confirming, setConfirming] = useState<{ count: number; bytes: number; ids: string[]; session: string } | null>(null);
@@ -254,7 +257,16 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     if (report && selection.size !== scan.selection.size) setSelection(selection);
   }, [report, selection, scan.selection, setSelection]);
 
-  const hasJunk = phase === "results" && totalBytes > 0;
+  // Fichiers trouvés, même de 0 octet (un rapport de fichiers vides n'est pas « impeccable »).
+  const totalFiles = useMemo(() => {
+    let n = 0;
+    for (const g of groupsFiles.values()) n += g.files.length;
+    return n;
+  }, [groupsFiles]);
+  const health = useMemo(() => (report ? scanHealth(report) : null), [report]);
+  const hasJunk = phase === "results" && totalFiles > 0;
+  /** Mode affiché périmé au clic, ou relecture impossible. */
+  const [notice, setNotice] = useState<string | null>(null);
 
   const startOver = () => {
     const c = controller.current;
@@ -287,12 +299,27 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     badgeProgress: phase === "scanning" && prog !== null ? Math.round(prog * 20) / 20 : null,
   });
 
-  const onPrimary = () => {
+  const onPrimary = async () => {
     const c = controller.current;
     if (!c || engineDown) return;
     if (hasJunk) {
-      if (!deletion.ready) return;
-      if (deletion.mode === "permanent") {
+      if (!deletion.ready || storeCleaning) return;
+      // M12 : relecture du mode au moment du clic. S'il a changé, on affiche le nouveau et on
+      // n'exécute rien : l'utilisateur reclique en connaissance de cause.
+      let current: DeletionMode;
+      try {
+        current = await freshDeletionMode();
+      } catch (e) {
+        setNotice(t("cm.run.modeUnreadable", { message: e instanceof Error ? e.message : String(e) }));
+        return;
+      }
+      if (current !== deletion.mode) {
+        setDeletion((d) => ({ ...d, mode: current, error: null, ready: true }));
+        setNotice(t("cm.run.modeChanged"));
+        return;
+      }
+      setNotice(null);
+      if (current === "permanent") {
         if (!report) return;
         setConfirming({
           count: totals.count,
@@ -311,7 +338,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   };
 
   const primaryDisabled =
-    !!engineDown || (hasJunk && (totals.count === 0 || !canClean || planExpired() || !deletion.ready));
+    !!engineDown || (hasJunk && (totals.count === 0 || !canClean || storeCleaning || planExpired() || !deletion.ready));
 
   const disabledReason = !hasJunk
     ? ""
@@ -319,6 +346,8 @@ export function CleanupView(_props: CleanupViewProps = {}) {
       ? demo
         ? tr("cc5.unavailable.demo")
         : tr("cc5.unavailable.cleanup")
+      : storeCleaning
+        ? t("cm.run.busy")
       : planExpired()
         ? tr("cc5.results.expired")
         : totals.count === 0
@@ -339,7 +368,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
       <ModuleIntro
         module="cleanup"
         demo={demo ? t("app.demo") : null}
-        button={{ label: t("cm.btn.scan"), onClick: onPrimary, disabled: primaryDisabled }}
+        button={{ label: t("cm.btn.scan"), onClick: () => void onPrimary(), disabled: primaryDisabled }}
       />
     );
   }
@@ -351,14 +380,20 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     heading = tr("cc5.scan.title");
     text = subtitleForRule(feed.last?.rule_id, locale);
   } else if (phase === "results") {
-    heading = tr("cc5.results.nothing");
-    text = tr("cc5.results.nothing.desc");
+    // « Impeccable » seulement pour une analyse COMPLÈTE sans fichier (scanHealth).
+    if (health?.partial) {
+      heading = t("cm.card.cleanup.partialScan");
+      text = t("cm.scan.partial", { count: formatNumber(Math.max(1, health.incomplete.length), locale) });
+    } else {
+      heading = tr("cc5.results.nothing");
+      text = tr("cc5.results.nothing.desc");
+    }
   } else if (phase === "cleaning") {
     heading = tr("cc5.cleaning.title");
     text = tr(deletion.mode === "quarantine" ? "cc5.cleaning.subtitle" : `cc5.cleaning.subtitle.${deletion.mode}`);
   } else if (phase === "done") {
     const o = controller.current?.outcome;
-    heading = !o || o.moved === o.requested ? tr("cc5.done.title") : o.moved === 0 ? tr("cc5.done.none") : tr("cc5.done.partial");
+    heading = !o || outcomeComplete(o) ? tr("cc5.done.title") : o.moved === 0 ? tr("cc5.done.none") : tr("cc5.done.partial");
     text = o
       ? [
           tr(o.mode === "quarantine" ? "cc5.done.moved" : `cc5.done.moved.${o.mode}`, {
@@ -421,7 +456,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           groupsFiles={groupsFiles}
           selection={selection}
           onSelection={onSelection}
-          selectedText={selectedText}
+          selectedText={canClean ? `${selectedText} · ${modeText}` : selectedText}
           tr={tr}
           locale={locale}
         />
@@ -435,6 +470,16 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           </button>
           <p className="cc5-info" aria-live="polite">
             <span className="cc5-info-sel">{selectedText}</span>
+            {notice && (
+              <span className="cc5-warn" role="alert">
+                {notice}
+              </span>
+            )}
+            {health?.partial && (
+              <span className="cc5-warn">
+                {t("cm.scan.partial", { count: formatNumber(Math.max(1, health.incomplete.length), locale) })}
+              </span>
+            )}
             {canClean && (
               <span className={`cc5-mode cc5-mode-${deletion.mode}`}>
                 {modeText}{" "}
@@ -487,13 +532,13 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         <ScanButton
           module="cleanup"
           label={deletion.mode === "permanent" ? tr("cc5.btn.delete") : tr("cc5.btn.clean")}
-          onClick={onPrimary}
+          onClick={() => void onPrimary()}
           disabled={primaryDisabled}
           reason={disabledReason || undefined}
           className="cc5-run"
         />
       ) : (
-        <ScanButton module="cleanup" label={t("cm.btn.scan")} onClick={onPrimary} disabled={!!engineDown} live={false} />
+        <ScanButton module="cleanup" label={t("cm.btn.scan")} onClick={() => void onPrimary()} disabled={!!engineDown} live={false} />
       )}
 
       {confirming && (

@@ -88,6 +88,14 @@ export function Skeleton({ lines = 3 }: { lines?: number }) {
   );
 }
 
+/**
+ * Boîte de dialogue VRAIMENT modale : `<dialog>` natif ouvert par `showModal()`. Le navigateur la
+ * place dans la couche supérieure (au-dessus de la barre de titre et du shell), rend tout le reste
+ * inerte et garde le focus dedans ; Échap passe par l'événement `cancel`. Le premier bouton reçoit
+ * le focus (pour une action destructive : Annuler en premier), le focus revient à l'élément
+ * d'origine à la fermeture. Couleur du texte fixée par `.dialog` (audit Codex 2026-12-18 : elle
+ * héritait du blanc des vues CMM 5 et devenait illisible en thème clair).
+ */
 export function Dialog({
   title,
   children,
@@ -99,27 +107,45 @@ export function Dialog({
   actions: ReactNode;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDialogElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("button")?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+    // jsdom (tests) n'implémente pas showModal : repli sur l'attribut `open`.
+    if (typeof d.showModal === "function") d.showModal();
+    else d.setAttribute("open", "");
+    d.querySelector<HTMLElement>("button")?.focus();
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      close.current();
     };
-    window.addEventListener("keydown", onKey);
+    d.addEventListener("cancel", onCancel);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      d.removeEventListener("cancel", onCancel);
+      if (typeof d.close === "function" && d.open) d.close();
       prev?.focus();
     };
-  }, [onClose]);
+  }, []);
   return (
-    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" ref={ref}>
-        <h2 id="dialog-title">{title}</h2>
-        {children}
-        <div className="row">{actions}</div>
-      </div>
-    </div>
+    <dialog
+      className="dialog"
+      aria-labelledby="dialog-title"
+      ref={ref}
+      onMouseDown={(e) => {
+        // Le fond (::backdrop) appartient au <dialog> : on ne ferme que hors de sa boîte.
+        if (e.target !== e.currentTarget) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        if (!inside) close.current();
+      }}
+    >
+      <h2 id="dialog-title">{title}</h2>
+      {children}
+      <div className="row">{actions}</div>
+    </dialog>
   );
 }
 

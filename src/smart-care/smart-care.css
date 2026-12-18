@@ -392,3 +392,16 @@
   left: calc(28 * var(--pt, 1px));
   max-width: calc(50% - 90 * var(--pt, 1px));
 }
+
+.scg-warn {
+  color: #ffe3a3;
+}
+/* Analyse partielle : à gauche du bouton, symétrique du mode de suppression. */
+.scg-note-left {
+  left: calc(28 * var(--pt, 1px));
+  right: calc(50% + 70 * var(--pt, 1px));
+  bottom: calc(52 * var(--pt, 1px));
+}
+.scg-note-top {
+  bottom: calc(60 * var(--pt, 1px));
+}

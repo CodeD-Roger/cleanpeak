@@ -59,6 +59,12 @@ interface Store {
   /** `mode` = celui AFFICHÉ sur le bouton confirmé par l'utilisateur, transmis tel quel. */
   /** `ids` : instantané confirmé (suppression définitive) ; sinon la sélection courante. */
   clean: (mode: DeletionMode, ids?: string[]) => Promise<CleanupOutcome>;
+  /** Un nettoyage est en cours, lancé depuis n'importe quelle vue : toutes les vues désactivent
+   *  leurs actions de nettoyage (audit Codex 2026-12-18 : l'exécution n'était pas partagée). */
+  cleaning: boolean;
+  /** Mode de suppression relu dans les Réglages À L'INSTANT (avant toute exécution) : le mode
+   *  affiché par une vue peut être périmé si Réglages a changé entre-temps (M12). */
+  freshDeletionMode: () => Promise<DeletionMode>;
   planExpired: () => boolean;
 }
 
@@ -151,10 +157,21 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     return Date.now() - scan.receivedAt > r.expires_in_secs * 1000;
   }, [scan.report, scan.receivedAt]);
 
+  const [cleaning, setCleaning] = useState(false);
+  const cleaningRef = useRef(false);
   const clean = useCallback(async (mode: DeletionMode, ids?: string[]) => {
     const r = scan.report;
     if (!r) throw new Error("no scan");
-    const outcome = await api.cleanupExecute(r.session_id, ids ?? [...scan.selection], mode);
+    if (cleaningRef.current) throw new Error("cleanup already running");
+    cleaningRef.current = true;
+    setCleaning(true);
+    let outcome: CleanupOutcome;
+    try {
+      outcome = await api.cleanupExecute(r.session_id, ids ?? [...scan.selection], mode);
+    } finally {
+      cleaningRef.current = false;
+      setCleaning(false);
+    }
     // Le plan est consommé côté moteur : on l'oublie aussi côté interface, sauf si une
     // nouvelle analyse l'a remplacé entre-temps.
     setScan((s) =>
@@ -165,9 +182,11 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     return outcome;
   }, [scan.report, scan.selection]);
 
+  const freshDeletionMode = useCallback(() => api.settingsGet().then((s) => s.deletion_mode), []);
+
   const value = useMemo<Store>(
-    () => ({ info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, planExpired }),
-    [info, demo, route, scan, startScan, cancelScan, setSelection, clean, planExpired],
+    () => ({ info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, freshDeletionMode, planExpired }),
+    [info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, freshDeletionMode, planExpired],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
