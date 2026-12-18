@@ -11,6 +11,7 @@ import { Swap } from "../../cmm5/Swap";
 import { useI18n } from "../../i18n";
 import { formatNumber } from "../../lib/format";
 import { GlassesHero } from "./art";
+import { ScanConfig, TypeMenu, readPrefs, savePrefs } from "./ScanType";
 import { clamVerdict, defenderVerdict, scanChoices, type ProtectionData, type ScanChoice, type Verdict } from "./facts";
 
 type State =
@@ -25,7 +26,11 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
   const { t, locale } = useI18n();
   const { demo } = useStore();
   const choices = scanChoices(data);
-  const [choice, setChoice] = useState<ScanChoice | null>(choices[0] ?? null);
+  const [choice, setChoice] = useState<ScanChoice | null>(() => {
+    const last = readPrefs().choice;
+    return last && choices.includes(last) ? last : (choices[0] ?? null);
+  });
+  const [config, setConfig] = useState(false);
   const [state, setState] = useState<State>({ s: "idle" });
   const [current, setCurrent] = useState("");
   const [count, setCount] = useState(0);
@@ -72,7 +77,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
         });
         if (halted.current) next = { s: "idle" };
         else {
-          const r = await api.clamavScan(choice);
+          const r = await api.clamavScan(choice, readPrefs().options);
           next = { s: "result", verdict: clamVerdict(r), names: [], clam: r };
         }
       }
@@ -162,18 +167,20 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
           {t(choices.length ? "ml.scan.text" : "ml.scan.none")}
         </p>
         {choice && (
-          <label className="ml-select mv" style={late}>
-            <span className="cc5-sr">{t("ml.scan.type")}</span>
-            <select value={choice} onChange={(e) => setChoice(e.target.value as ScanChoice)}>
-              {choices.map((c) => (
-                <option key={c} value={c}>
-                  {t(`ml.type.${c}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="ml-type mv" style={late}>
+            <TypeMenu
+              value={choice}
+              choices={choices}
+              onChange={(c) => {
+                setChoice(c);
+                savePrefs({ ...readPrefs(), choice: c });
+              }}
+              onConfigure={() => setConfig(true)}
+            />
+          </div>
         )}
         <ScanButton module="protection" label={t("cm.btn.scan")} onClick={() => void start()} disabled={!choice || demo} reason={demo ? t("app.demo") : undefined} />
+        {config && choice && <ScanConfig choice={choice} onClose={() => setConfig(false)} />}
       </section>
     </Swap>
   );

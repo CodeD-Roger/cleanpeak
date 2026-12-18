@@ -28,6 +28,41 @@ pub enum Mode {
     Folder,
 }
 
+/// Choix de l'utilisateur dans « Configurer », traduits en options officielles de `clamscan`.
+#[derive(Clone, Copy, Deserialize, Debug, PartialEq)]
+pub struct Options {
+    /// Ouvrir les archives (zip, 7z, rar…) pour contrôler leur contenu.
+    pub archives: bool,
+    /// Signaler aussi les programmes indésirables (plus de fausses alertes).
+    pub unwanted: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            archives: true,
+            unwanted: false,
+        }
+    }
+}
+
+impl Options {
+    fn args(self) -> [&'static str; 2] {
+        [
+            if self.archives {
+                "--scan-archive=yes"
+            } else {
+                "--scan-archive=no"
+            },
+            if self.unwanted {
+                "--detect-pua=yes"
+            } else {
+                "--detect-pua=no"
+            },
+        ]
+    }
+}
+
 #[derive(Serialize, Debug)]
 pub struct Status {
     pub installed: bool,
@@ -609,12 +644,12 @@ impl Scan {
     }
 }
 
-fn scanner(data: &Path) -> io::Result<Command> {
+fn scanner(data: &Path, options: Options) -> io::Result<Command> {
     let exe =
         executable(data, "clamscan")?.ok_or_else(|| io::Error::other("clamscan introuvable"))?;
     let (db, _) = database(data)?.ok_or_else(|| io::Error::other("base ClamAV absente"))?;
     let mut cmd = command(&exe);
-    cmd.arg("--database").arg(db).args([
+    cmd.arg("--database").arg(db).args(options.args()).args([
         "--stdout",
         "--recursive",
         "--follow-dir-symlinks=0",
@@ -632,6 +667,7 @@ fn scanner(data: &Path) -> io::Result<Command> {
 pub fn scan(
     selected: &[PathBuf],
     mode: Mode,
+    options: Options,
     data: &Path,
     cancel: &AtomicBool,
     mut progress: impl FnMut(Progress),
@@ -641,7 +677,7 @@ pub fn scan(
     let mut sent = None;
     let result = (|| {
         let paths = targets(mode, selected)?;
-        let mut cmd = scanner(data)?;
+        let mut cmd = scanner(data, options)?;
         cmd.args(&paths);
         let mut summary = None;
         let mut infected = None;
@@ -736,7 +772,12 @@ pub fn confirm(
 ) -> io::Result<()> {
     let handle = cleanpeak_core::safefs::read_verified(&file.path, &file.expected, &file.root)
         .map_err(|why| io::Error::other(format!("fichier refusé {why:?}")))?;
-    let mut cmd = scanner(data)?;
+    // Un programme indésirable n'est revu que si cette détection est active pour la relecture aussi.
+    let options = Options {
+        unwanted: signature.starts_with("PUA."),
+        ..Options::default()
+    };
+    let mut cmd = scanner(data, options)?;
     cmd.arg("-").stdin(handle);
     let mut report = Scan::default();
     let result = run(
@@ -848,6 +889,7 @@ exit 1"#,
             let report = scan(
                 &[dir],
                 Mode::Folder,
+                Options::default(),
                 t.path(),
                 &AtomicBool::new(false),
                 |p| events.push(p),
@@ -871,6 +913,7 @@ exit 1"#,
                 let r = scan(
                     &[t.path().into()],
                     Mode::Folder,
+                    Options::default(),
                     t.path(),
                     &AtomicBool::new(false),
                     |_| {},
@@ -888,6 +931,7 @@ exit 1"#,
                 let r = scan(
                     &[path],
                     Mode::Folder,
+                    Options::default(),
                     t.path(),
                     &AtomicBool::new(false),
                     |_| {},
@@ -900,9 +944,14 @@ exit 1"#,
         fn cancelled_keeps_hits() {
             let t = fixture("echo 'file: Test FOUND'\n/bin/sleep 15; exit 0");
             let cancel = AtomicBool::new(false);
-            let r = scan(&[t.path().into()], Mode::Folder, t.path(), &cancel, |_| {
-                cancel.store(true, Ordering::Release)
-            });
+            let r = scan(
+                &[t.path().into()],
+                Mode::Folder,
+                Options::default(),
+                t.path(),
+                &cancel,
+                |_| cancel.store(true, Ordering::Release),
+            );
             assert!(r.incomplete && r.duration_ms < 3000, "{r:?}");
             assert_eq!(r.detections.len(), 1);
         }
@@ -913,6 +962,7 @@ exit 1"#,
             let r = scan(
                 &[t.path().into()],
                 Mode::Folder,
+                Options::default(),
                 t.path(),
                 &AtomicBool::new(false),
                 |_| {},
@@ -942,5 +992,18 @@ echo 'daily.cld database is up-to-date'"#;
             tool(&dir, "freshclam", "exit 2");
             assert!(update_db(t.path(), &cancel, |_| {}).is_err());
         }
+    }
+
+    #[test]
+    fn options_de_l_analyse() {
+        assert_eq!(
+            Options::default().args(),
+            ["--scan-archive=yes", "--detect-pua=no"]
+        );
+        let o = Options {
+            archives: false,
+            unwanted: true,
+        };
+        assert_eq!(o.args(), ["--scan-archive=no", "--detect-pua=yes"]);
     }
 }

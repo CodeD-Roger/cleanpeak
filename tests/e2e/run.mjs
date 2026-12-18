@@ -333,7 +333,7 @@ async function clam() {
     // Fichier d'essai standard des antivirus, inoffensif, assemblé ici pour ne pas figurer dans le dépôt.
     fs.writeFileSync(eicar, ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$", "EICAR-STANDARD-ANTIVIRUS-TEST-FILE", "!$H+H*"].join(""));
     try {
-      const r = await long("clamav_scan", { mode: "quick" }, "l'analyse ClamAV", 300_000);
+      const r = await long("clamav_scan", { mode: "quick", options: { archives: true, unwanted: false } }, "l'analyse ClamAV", 300_000);
       const hit = r.detections.find((d) => d.path.endsWith(`${tag}-essai.com`));
       assert(hit && /eicar/i.test(hit.signature), `non détecté : ${JSON.stringify(r).slice(0, 400)}`);
       assert(!r.detections.some((d) => d.path.endsWith(`${tag}-sain.txt`)), "faux positif");

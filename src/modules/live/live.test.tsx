@@ -14,6 +14,7 @@ import { securityLevel } from "../Home";
 import { Security } from "../Security";
 import { maintenanceJob, PerformanceManager } from "../PerformanceManager";
 import { SystemSheet, reviewable } from "../moonlock/Guide";
+import { ScanConfig, TypeMenu, readPrefs } from "../moonlock/ScanType";
 import { HABITS, SETTINGS } from "../moonlock/guides";
 import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from ".";
 
@@ -386,5 +387,34 @@ describe("Protection du système et coach", () => {
     check.mockResolvedValueOnce(list());
     fireEvent.click(screen.getByText("Envoyer pour vérifier"));
     await waitFor(() => expect(onChecked).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("type d'analyse antivirus", () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+  it("le menu s'ouvre, se parcourt au clavier et se referme sur le choix", () => {
+    const onChange = vi.fn();
+    mount(<TypeMenu value="quick" choices={["defender", "quick", "deep"]} onChange={onChange} onConfigure={() => {}} />);
+    const trigger = screen.getByRole("button");
+    fireEvent.click(trigger);
+    expect(document.activeElement?.textContent).toContain("Rapide · ClamAV");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.click(document.activeElement!);
+    expect(onChange).toHaveBeenCalledWith("deep");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+  it("les options sont gardées ; une sauvegarde abîmée revient aux valeurs par défaut", () => {
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    mount(<ScanConfig choice="quick" onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Signaler les programmes indésirables" }));
+    expect(readPrefs().options).toEqual({ archives: true, unwanted: true });
+    localStorage.setItem("cmm.antivirus", "{");
+    expect(readPrefs()).toEqual({ choice: null, options: { archives: true, unwanted: false } });
   });
 });

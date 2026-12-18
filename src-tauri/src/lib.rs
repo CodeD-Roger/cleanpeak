@@ -1118,6 +1118,7 @@ async fn clamav_scan(
     app: AppHandle,
     state: State<'_, AppState>,
     mode: clamav::Mode,
+    options: clamav::Options,
 ) -> Res<clamav::Scan> {
     clam_job(state, move |s, data, session| {
         *session = None;
@@ -1135,7 +1136,7 @@ async fn clamav_scan(
             );
         }
         let mut event_error = None;
-        let mut report = clamav::scan(&paths, mode, data, &s.clam.cancel, |p| {
+        let mut report = clamav::scan(&paths, mode, options, data, &s.clam.cancel, |p| {
             if let Err(e) = app.emit("clamav-progress", p) {
                 event_error = Some(e.to_string());
             }

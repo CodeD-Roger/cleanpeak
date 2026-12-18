@@ -1099,7 +1099,8 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
   d'écrit ; `inactivity_limit` sans mode d'emploi donc jamais affiché), Coach sécurité (12 conseils, engagements dans `localStorage`).
 - Scénarios de bout en bout réécrits pour ces écrans ; **à confirmer par la CI de la branche**.
 - Captures avec actions actives : `INIT=outils/faux-moteur.js` (atelier animations), sinon la démo désactive les boutons.
-- **Reste de la vidéo** : choix du type d'analyse antivirus (menu vers le haut + Configurer), caméra/micro et vie privée des navigateurs,
+- Type d'analyse antivirus : `moonlock/ScanType.tsx` (menu vers le haut, « Configurer » = options réelles `clamav::Options`).
+- **Reste de la vidéo** : caméra/micro et vie privée des navigateurs,
   « fermez ces applications », cartes pendant l'analyse, choix du dossier avant analyse, aperçu des doublons, exécution dans la
   grille d'Entretien intelligent, Assistant, menu près de l'horloge, réglages à onglets, « Plus qu'une étape ».
 - Publier sur `main` : demander l'accord de CodeD-Roger.

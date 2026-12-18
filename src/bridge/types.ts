@@ -425,6 +425,12 @@ export interface ClamProgress {
   scanned: number;
 }
 
+/** Options officielles de ClamAV : contenu des archives, programmes indésirables. */
+export interface ClamOptions {
+  archives: boolean;
+  unwanted: boolean;
+}
+
 export interface ClamScan {
   scanned: number;
   duration_ms: number;
