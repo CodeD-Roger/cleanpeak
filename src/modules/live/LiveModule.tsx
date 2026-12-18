@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../../app/store";
-import { useChrome } from "../../cmm5/chrome";
+import { useChrome, type ChromeSpec } from "../../cmm5/chrome";
 import { ModuleIntro } from "../../cmm5/ModuleIntro";
 import { ScanButton } from "../../cmm5/ScanButton";
 import { INTROS, type Cmm5Module } from "../../cmm5/modules";
@@ -30,18 +30,27 @@ export interface LiveModuleProps<T> {
   stop?: () => Promise<void>;
   /** Résultat qui demande une action : pastille jaune du rail (blanche sinon, comme le kit). */
   alert?: (data: T) => boolean;
-  results: (data: T, review: (key: string) => void) => ReactNode;
+  results: (data: T, review: (key: string) => void, update: (f: (data: T) => T) => void) => ReactNode;
+  /** Fonds de fenêtre des résultats et de l'écran plein cadre. */
+  resultsBg?: ChromeSpec["bg"];
+  sceneBg?: ChromeSpec["bg"];
+  /** Écran plein cadre ouvert depuis les résultats (`null` : examen en feuille, `detail`). */
+  scene?: (data: T, key: string, ctl: { back: () => void; setBusy: (on: boolean) => void; lock: (on: boolean) => void }) => ReactNode | null;
   /** Examen détaillé ouvert par « Examiner ». */
   detail?: (data: T, key: string, update: (f: (data: T) => T) => void) => ReactNode;
 }
 
-export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, alert, results, detail }: LiveModuleProps<T>) {
+export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, alert, results, resultsBg = "results", sceneBg, scene, detail }: LiveModuleProps<T>) {
   const { t } = useI18n();
   const { demo } = useStore();
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState<Phase<T>>({ s: "intro" });
   const [progress, setProgress] = useState("");
   const [review, setReview] = useState<string | null>(null);
+  /** Une opération longue tourne dans l'écran plein cadre (pastille de progression du rail). */
+  const [inner, setInner] = useState(false);
+  /** Action en cours dont il faut attendre le bilan : pas de retour. */
+  const [locked, setLocked] = useState(false);
   const run = useRef(0);
   const busy = useRef(false);
   const alive = useRef(true);
@@ -96,20 +105,26 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
   };
 
   const { s } = phase;
+  const closeReview = () => {
+    setReview(null);
+    setInner(false);
+    setLocked(false);
+  };
+  const full = s === "results" && review !== null ? (scene?.(phase.data, review, { back: closeReview, setBusy: setInner, lock: setLocked }) ?? null) : null;
   useChrome(
     s === "intro" || s === "error"
       ? { rail: false, bg: "intro" }
       : {
           rail: true,
-          bg: "results",
-          sheet: s === "results" && review !== null,
+          bg: s === "results" ? (full ? (sceneBg ?? "results") : resultsBg) : "results",
+          sheet: s === "results" && review !== null && !full,
           title: spec ? t(spec.titleKey) : undefined,
-          badge: s === "scanning" ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
+          badge: s === "scanning" || inner ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
           back:
             s === "scanning"
               ? undefined
               : review
-                ? { label: t("cm.back"), onClick: () => setReview(null), icon: "chevron" }
+                ? locked ? undefined : { label: t("cm.back"), onClick: closeReview, icon: "chevron" }
                 : { label: t("cm.startOver"), onClick: reset, icon: "chevron" },
         },
   );
@@ -134,9 +149,9 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
       </Swap>
     );
   }
-  const sheet = s === "results" && review !== null && !!detail;
+  const sheet = s === "results" && review !== null && !!detail && !full;
   return (
-    <Swap id={s === "scanning" ? "scanning" : sheet ? "review" : "results"} level={s === "scanning" ? 1 : sheet ? 3 : 2}>
+    <Swap id={s === "scanning" ? "scanning" : sheet ? "review" : full ? `plein-${review}` : "results"} level={s === "scanning" ? 1 : sheet ? 3 : 2}>
     <div className="lv">
       {demo && (
         <p className="cm-demo" role="status">
@@ -150,10 +165,12 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
           <ScanHero module={hero} className="lv-hero mv-hero" />
           <ScanButton module={module} label={t("cm.btn.stop")} onClick={onStop} progress={null} />
         </section>
+      ) : full ? (
+        full
       ) : review !== null && detail ? (
         <div className="wm cm-sheet" data-sheet>{detail(phase.data, review, update)}</div>
       ) : (
-        results(phase.data, setReview)
+        results(phase.data, setReview, update)
       )}
     </div>
     </Swap>

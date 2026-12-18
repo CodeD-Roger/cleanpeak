@@ -1049,3 +1049,19 @@ Sonnet 5.5 est permis pour l'analyse.
 - Téléchargeur : `~/atelier/youtube/youtube-downloader.sh` (lancé par CodeD-Roger, fonctionne sur le VPS).
 - « Mac Valve » = **ClamAV** (dictée vocale). Accord du 18/12 : Defender d'abord sous Windows, ClamAV en second
   avis (programme séparé, GPL), YARA-X ensuite ; pas de temps réel maison.
+
+### État du chantier (2026-12-18, ~20:15 UTC, tout est local sur `animations-video`, rien de poussé)
+- **Animations faites** : `src/cmm5/Swap.tsx` (scènes d'un module), `motion.css`, film d'ouverture joué une fois
+  (`src/app/OpeningFilm.tsx`, Réglages → « Revoir »), arrivée de l'accueil, essuie-glace de l'écran bleu
+  (`Wiper.tsx` + `wiperMotion.ts`, calques découpés par Codex). Relevés : `docs/motion-design/timings-video-cmm5.md`.
+- **Protection = dessin Moonlock** : `src/modules/moonlock/` (tableau de bord, analyse antivirus, verdict), branché sur
+  Defender, l'état de Windows et ClamAV. Pas de VPN ni d'inspecteur réseau (aucune fonction réelle).
+- **ClamAV** : `crates/platform/src/clamav.rs` (programme séparé, téléchargé à la demande : 226 Mo + base). « Aucun logiciel
+  malveillant » seulement si l'analyse est complète. Quarantaine sous Windows seulement. Essai réel (EICAR)
+  écrit dans `tests/e2e/run.mjs` (`clam()`), **jamais exécuté** : il faut une CI sur la branche.
+- Contre-revue Codex corrigée (8 points sur 9) ; laissé : double lecture Smart Care sous StrictMode (dev seulement).
+- Ensuite : CI complète (`gh workflow run ci.yml --ref animations-video`), puis accord de CodeD-Roger pour publier ; YARA-X.
+- Pièges : sous Windows `Wiper.tsx` et `wiper.ts` seraient le même module (casse) ; deux serveurs Vite peuvent partager un port
+  (IPv4 et IPv6) : `ss … | grep <port>` peut rendre DEUX processus, n'arrêter que le sien (PID noté au lancement).
+- Atelier : `~/atelier/projet-nettoyeur/2026-12-18-animations/` (`outils/cdp.py`, `faux-moteur.js` = faux ClamAV pour captures),
+  `worktree-clamav/` (branche `clamav`, fusionnée).

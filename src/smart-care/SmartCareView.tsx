@@ -184,6 +184,13 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   useEffect(() => {
     since.current = performance.now();
   }, [tour]);
+  // Démonstration : les cinq cartes entrent à égalité, puis celle qui travaille s'agrandit.
+  const [spread, setSpread] = useState(false);
+  useEffect(() => {
+    if (state !== "scanning") return setSpread(false);
+    const id = window.setTimeout(() => setSpread(true), reduced ? 0 : 700);
+    return () => window.clearTimeout(id);
+  }, [state, reduced]);
   useEffect(() => {
     if (!touring) return;
     const left = (waiting ? HOLD_MS : reduced ? 0 : DWELL_MS) - (performance.now() - since.current);
@@ -316,8 +323,8 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   };
 
   // Disposition : « focus » = carte Nettoyage agrandie (analyse, exécution) ; « grid » = 3 + 2.
-  const layout = scanning || cleaning || touring ? "focus" : "grid";
-  const front: CardId | null = scanning || cleaning ? "cleanup" : touring ? CARDS[tour] : null;
+  const layout = (scanning && spread) || cleaning || touring ? "focus" : "grid";
+  const front: CardId | null = (scanning && spread) || cleaning ? "cleanup" : touring ? CARDS[tour] : null;
   let heading = "";
   if (touring) heading = "";
   else if (state === "results" && run.status === "idle") heading = t("cm.sc.resultsTitle");

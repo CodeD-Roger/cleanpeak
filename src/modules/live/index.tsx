@@ -7,7 +7,6 @@ import type {
   DuplicateReport,
   FileView,
   InstalledApp,
-  SecurityStatus,
   StartupEntry,
   StorageLevel,
   StorageSummary,
@@ -15,84 +14,25 @@ import type {
 } from "../../bridge/types";
 import { useStore, type Route } from "../../app/store";
 import { useChrome } from "../../cmm5/chrome";
-import { BULLET_ICONS, INTROS, type Cmm5Module } from "../../cmm5/modules";
+import { BULLET_ICONS } from "../../cmm5/modules";
 import { ErrorNote, PageHead } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
 import { Apps } from "../Apps";
-import { securityLevel } from "../Home";
 import { Duplicates, withoutFiles } from "../Duplicates";
-import { Security } from "../Security";
 import { Startup } from "../Startup";
 import { Storage } from "../Storage";
 import { Board, type BoardCard } from "./Board";
-import { activeAntivirus, defenderPaused, filterApps, filterFiles, filterStartup, sum, type AppFilter, type FileFilter, type StartFilter } from "./facts";
+import { filterApps, filterFiles, filterStartup, sum, type AppFilter, type FileFilter, type StartFilter } from "./facts";
 import { LiveModule } from "./LiveModule";
 import { SpaceLens } from "./SpaceLens";
 
 export { ActivityView } from "./Activity";
+export { ProtectionLive } from "../moonlock";
 
-const bullet = (m: Cmm5Module, i: number) => INTROS[m]?.bullets[i]?.icon;
 /** Clé au singulier (`.one`) quand il n'y a qu'un élément. */
 const pl = (key: string, n: number) => (n === 1 ? `${key}.one` : key);
 const art = (name: string) => BULLET_ICONS(`${name}.png`);
-
-export function ProtectionLive() {
-  const { t, locale } = useI18n();
-  const { info, demo } = useStore();
-  const [error, open] = usePanel();
-  const panel = { label: t("cm.live.open"), primary: true, disabled: !info.capabilities.panels || demo, onClick: () => open("windows_security") };
-  return (
-    <LiveModule<SecurityStatus>
-      module="protection"
-      hero="protection"
-      available={info.capabilities.security}
-      scanTitle={t("cm.live.pr.scanning")}
-      load={() => api.securityStatus()}
-      detail={(s, key) => <Security initial={s} scanNow={key === "scan-now"} />}
-      alert={(s) => securityLevel(s) !== "ok"}
-      results={(s, review) => {
-        const level = securityLevel(s);
-        const on = s.firewall.filter((f) => f.enabled === true).length;
-        const av = activeAntivirus(s);
-        const d = s.defender;
-        const look = (id: string) => ({ label: t("cm.card.review"), onClick: () => review(id) });
-        const cards: BoardCard[] = [
-          {
-            id: "av",
-            title: av.length ? t("cm.live.pr.avOn", { name: av[0] }) : defenderPaused(s) ? t("cm.live.pr.avPaused") : s.antivirus.length ? t("cm.live.pr.avOff") : t("cm.live.pr.avUnknown"),
-            text: t(av.length ? "cm.live.pr.avOnText" : defenderPaused(s) ? "cm.live.pr.avPausedText" : "cm.live.pr.avOffText"),
-            icons: [bullet("protection", 1), bullet("protection", 0), bullet("protection", 2)],
-            actions: [
-              look("av"),
-              // Antivirus tiers : Defender est en veille, on ouvre Sécurité Windows.
-              d?.antivirus_enabled === true ? { label: t("security.scan"), primary: true, disabled: demo, onClick: () => review("scan-now") } : panel,
-            ],
-          },
-          {
-            id: "fw",
-            title: s.firewall.length ? t("cm.live.pr.fw", { on, count: s.firewall.length }) : t("cm.live.pr.fwUnknown"),
-            text: t("cm.live.pr.fwText"),
-            icons: [bullet("protection", 1)],
-            actions: [look("fw")],
-          },
-        ];
-        if (d?.signature_age_days != null)
-          cards.push({ id: "sig", title: t("cm.live.pr.sig", { days: d.signature_age_days }), icons: [art("malware-removal")], actions: [look("sig")] });
-        if (d?.quick_scan_age_days != null)
-          cards.push({ id: "scan", title: t("cm.live.pr.quick", { days: d.quick_scan_age_days }), icons: [art("quick-scan")], actions: [look("scan")] });
-        return (
-          <Board
-            title={t(`cm.live.pr.${level}`)}
-            action={{ label: t("cm.live.pr.all"), onClick: () => review("all") }}
-            cards={cards}
-            note={error ?? (s.errors.length ? t("cm.live.pr.partial", { count: formatNumber(s.errors.length, locale) }) : null)}
-          />
-        );
-      }}
-    />
-  );
-}
 
 export function PerformanceLive() {
   const { t, locale } = useI18n();

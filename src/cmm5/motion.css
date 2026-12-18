@@ -257,3 +257,113 @@
 .sw-out .cc5-demo {
   display: none;
 }
+
+/* ---- Film d'ouverture et arrivée de l'accueil (démonstration, 2 min 13 s) ------------------- */
+.cm-film {
+  position: fixed;
+  inset: 0;
+  background: #1a0545;
+}
+.cm-film video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cm-film button {
+  position: absolute;
+  right: 24px;
+  bottom: 22px;
+  padding: 8px 18px;
+  border: 1px solid #ffffff33;
+  border-radius: 10px;
+  background: #00000040;
+  color: #ffffffd9;
+  font: 600 14px "CM Inter", "Segoe UI", sans-serif;
+  cursor: pointer;
+  animation: mv-fade-in 400ms linear 1.2s both;
+}
+.cm-film button:is(:hover, :focus-visible) {
+  background: #ffffff2e;
+  color: #fff;
+}
+@keyframes cm-land {
+  from {
+    opacity: 0;
+    transform: perspective(1100px) translate3d(calc(120 * var(--pt)), calc(26 * var(--pt)), -380px) rotateY(-58deg) rotateZ(7deg);
+    filter: blur(10px);
+  }
+  55% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes cm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+.cm-arriving .cm-intro-hero {
+  animation: cm-land 560ms cubic-bezier(0.15, 0.7, 0.25, 1) 60ms both;
+}
+.cm-arriving :is(.cp-side, .cm-titlebar, .cm-intro-text, .cm-signature, .cm-demo) {
+  animation: mv-fade-in 300ms linear 720ms both;
+}
+.cm-arriving .cm-scan {
+  animation: cm-pop 320ms cubic-bezier(0.3, 0, 0.3, 1) 1.15s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-film button {
+    animation: none;
+  }
+}
+
+[data-sheet]:focus { outline: none; }
+
+/* ---- Essuie-glace de l'écran bleu (Wiper.tsx) ------------------------------------------------ */
+.wp {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.wp[data-ready] {
+  visibility: visible;
+}
+/* L'image fixe s'efface derrière ses calques : deux bords translucides superposés fonceraient. */
+.cm-intro-hero:has(> .wp[data-ready]) > .hero-img {
+  visibility: hidden;
+}
+.wp img,
+.wp-glass,
+.wp-shade,
+.wp-dust {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.wp-arm,
+.wp-blade {
+  will-change: transform;
+}
+.wp-glass {
+  clip-path: polygon(2.5% 59.2%, 7.5% 41.5%, 15.7% 20.1%, 22.5% 16.4%, 48.5% 13.4%, 88.6% 11.1%, 95.2% 14.4%, 98.4% 56.2%, 95% 61.5%, 53.7% 62.6%, 7.1% 63.7%);
+}
+.wp-shade {
+  top: 5%;
+  opacity: 0;
+}
+.wp-shade img {
+  filter: brightness(0) invert(17%) sepia(95%) saturate(4200%) hue-rotate(222deg) blur(1px);
+}
+.wp-dust i {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #f1eaff, #d9ccff80 45%, transparent);
+  opacity: 0;
+}

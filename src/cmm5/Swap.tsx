@@ -122,6 +122,19 @@ export function Swap({ id, level, children }: { id: string; level: SwapLevel; ch
     }
   }, [out]);
 
+  // Clavier : la feuille d'examen reçoit le focus ; au retour, il revient au bouton qui l'a ouverte.
+  const opener = useRef(-1);
+  const buttons = () => [...(root.current?.querySelectorAll<HTMLButtonElement>(":scope > .sw:not(.sw-out) button") ?? [])];
+  useLayoutEffect(() => {
+    if (scene.mode === "zoom") {
+      const sheet = root.current?.querySelector<HTMLElement>(":scope > .sw:not(.sw-out) [data-sheet]");
+      if (sheet) {
+        sheet.tabIndex = -1;
+        sheet.focus({ preventScroll: true });
+      }
+    } else if (scene.mode === "unzoom" && opener.current >= 0) buttons()[opener.current]?.focus({ preventScroll: true });
+  }, [scene]);
+
   useEffect(() => {
     if (!out) return;
     const timer = window.setTimeout(() => setOut(null), OUT_MS / Math.max(0.05, ticker.timeScale));
@@ -129,7 +142,14 @@ export function Swap({ id, level, children }: { id: string; level: SwapLevel; ch
   }, [out]);
 
   return (
-    <div className="sw-root" ref={root}>
+    <div
+      className="sw-root"
+      ref={root}
+      onClickCapture={(e) => {
+        const b = (e.target as Element).closest?.("button");
+        if (b && level < 3) opener.current = buttons().indexOf(b);
+      }}
+    >
       <div key={id} className={`sw sw-${scene.mode}${out ? " sw-busy" : ""}`}>
         {children}
       </div>

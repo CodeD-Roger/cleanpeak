@@ -99,6 +99,12 @@
 .cm-bg-spacelens-results { --tl: #3b1690; --tr: #160b3f; --ml: #3a168a; --bl: #2a0f62; --br: #130838; }
 .cm-bg-cloud-results { --tl: #2b6aa6; --tr: #0f2e67; --ml: #2f72ad; --bl: #1a4783; --br: #0c2b59; }
 
+/* Tableau de bord Protection : indigo nuit de Moonlock (démonstration 1080p, 18 s). */
+.cm-bg-protection-moon { --tl: #2a2655; --tr: #25224d; --ml: #282452; --bl: #222044; --br: #1f1d42; }
+
+/* Analyse antivirus : prune de Moonlock (démonstration, 24 s). */
+.cm-bg-protection-plum { --tl: #42114a; --tr: #541857; --ml: #4b1350; --bl: #74246f; --br: #802a7c; }
+
 /* Vues Windows sans équivalent (Réglages, Quarantaine, Surveillance) : fond « My Activity »
    (kit `cmm.myActivity.dashboard.excellent.jpg`). */
 .cm-bg-neutral-intro,

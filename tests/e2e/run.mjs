@@ -83,7 +83,8 @@ async function open() {
     }
   }
   await wd("POST", `/session/${session}/timeouts`, { script: 80_000 });
-  await until("la barre latérale", "return !!document.querySelector('.cp-side')", [], 20_000);
+  // Premier lancement : le film d'ouverture joue, on le passe comme un utilisateur.
+  await until("la barre latérale", "document.querySelector('.cm-film button')?.click(); return !!document.querySelector('.cp-side')", [], 20_000);
   await js("window.__errs = []; addEventListener('error', e => __errs.push(String(e.message))); addEventListener('unhandledrejection', e => __errs.push(String(e.reason && e.reason.message || e.reason)));");
 }
 async function close() {
@@ -299,6 +300,48 @@ async function common() {
   });
 }
 
+/** ClamAV réel : installation (Windows), base officielle, analyse, fichier d'essai EICAR détecté. */
+async function clam() {
+  const long = async (cmd, args, what, ms) => {
+    await js("window.__c = null; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then(v => window.__c = { v }, e => window.__c = { err: e && e.message || String(e) })", [cmd, args]);
+    const r = await until(what, "return window.__c", [], ms);
+    if (r.err) throw new Error(`${cmd} → ${r.err}`);
+    return r.v;
+  };
+  const downloads = path.join(os.homedir(), "Downloads");
+  const eicar = path.join(downloads, `${tag}-essai.com`);
+  const sain = path.join(downloads, `${tag}-sain.txt`);
+  await test("ClamAV : moteur et base officielle en place", async () => {
+    let s = await invoke("clamav_status");
+    if (!s.installed) s = await long("clamav_install", {}, "l'installation de ClamAV", 240_000);
+    assert(s.installed && s.version, JSON.stringify(s));
+    s = await long("clamav_update", {}, "la base de signatures", 240_000);
+    assert(s.database && s.age_days < 15, JSON.stringify(s));
+    return s.version.trim();
+  });
+  await test("ClamAV : fichier d'essai EICAR détecté, fichier sain ignoré", async () => {
+    fs.mkdirSync(downloads, { recursive: true });
+    fs.writeFileSync(sain, "bonjour");
+    // Fichier d'essai standard des antivirus, inoffensif, assemblé ici pour ne pas figurer dans le dépôt.
+    fs.writeFileSync(eicar, ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$", "EICAR-STANDARD-ANTIVIRUS-TEST-FILE", "!$H+H*"].join(""));
+    try {
+      const r = await long("clamav_scan", { mode: "quick" }, "l'analyse ClamAV", 300_000);
+      const hit = r.detections.find((d) => d.path.endsWith(`${tag}-essai.com`));
+      assert(hit && /eicar/i.test(hit.signature), `non détecté : ${JSON.stringify(r).slice(0, 400)}`);
+      assert(!r.detections.some((d) => d.path.endsWith(`${tag}-sain.txt`)), "faux positif");
+      if (process.platform !== "win32") return `${hit.signature}, ${r.scanned} fichiers lus`;
+      assert(hit.id, "détection non traitable");
+      const out = await invoke("clamav_quarantine", { ids: [hit.id] });
+      assert(out.moved === 1 && !fs.existsSync(eicar), JSON.stringify(out));
+      await refused("clamav_quarantine", { ids: [hit.id] });
+      return `${hit.signature}, ${r.scanned} fichiers lus, mis en quarantaine`;
+    } finally {
+      fs.rmSync(eicar, { force: true });
+      fs.rmSync(sain, { force: true });
+    }
+  });
+}
+
 async function windows() {
   const RUN = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
   const UNINST = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
@@ -397,9 +440,17 @@ async function windows() {
   await test("Protection : antivirus, Defender et pare-feu lus", async () => {
     await nav("Protection");
     await click("Analyser");
-    await until("les cartes", `return !!document.querySelector("${VIEW} .lb")`, [], 40_000);
+    await until("les cartes", `return !!document.querySelector("${VIEW} .ml-dash")`, [], 40_000);
+    await seen("Recommandations");
     await shot("protection-resultats");
-    await click("Examiner la protection");
+    await click("Analyse antivirus");
+    await until("l'écran d'analyse", `return !!document.querySelector("${VIEW} .ml-octa")`, [], 10_000);
+    await sleep(600);
+    await shot("protection-analyse");
+    await click("Retour");
+    await until("le tableau de bord", `return !!document.querySelector("${VIEW} .ml-dash")`, [], 10_000);
+    await sleep(600);
+    await click("Examiner : Pare-feu");
     await seen("Pare-feu");
     const s = await invoke("security_status");
     assert(s.firewall.length === 3, JSON.stringify(s));
@@ -614,6 +665,7 @@ try {
   await open();
   await common();
   await (WIN ? windows() : linux());
+  await clam();
   await test("Redémarrage : les réglages sont conservés", async () => {
     await close();
     await open();

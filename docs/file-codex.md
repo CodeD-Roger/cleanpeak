@@ -13,3 +13,6 @@ Un lot = une mission de revue ciblée (lecture seule). À cocher une fois la rev
 - [ ] Lot 9 — Entretien intelligent sur 5 modules : `src/smart-care/extras.ts`, `SmartCareView.tsx`
 - [ ] Lot 10 — Corbeille et journaux dans Nettoyage : `crates/platform/src/recycle.rs`, `recycle_bin_*` (`src-tauri/src/lib.rs`), `src/modules/cleanup-cmm5/RecycleBin.tsx`, règles `*_logs`
 - [ ] Lot 11 — Raccourcis et registre des restes : `crates/core/src/leftovers.rs` (`find_shortcuts`, `find_keys`), `crates/platform/src/registry.rs`, `shortcuts.rs`, `leftovers_clean`
+
+- Animations vidéo + Protection Moonlock (18/12) : relu par Codex, corrigé. À relire ensuite : scénarios ClamAV de
+  `tests/e2e/run.mjs` après leur premier passage en CI, focus clavier de `src/cmm5/Swap.tsx`.

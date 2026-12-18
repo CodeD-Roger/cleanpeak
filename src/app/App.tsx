@@ -1,6 +1,6 @@
 import "./shell.css";
 import { Activity, Archive, FlaskConical, Settings2, TriangleAlert } from "lucide-react";
-import { createContext, useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type ReactElement } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type ReactElement } from "react";
 import { api, isTauri } from "../bridge/api";
 import type { AppInfo } from "../bridge/types";
 import { I18nProvider, detectLocale, translator, useI18n, type Locale } from "../i18n";
@@ -20,6 +20,7 @@ import { ActivityView, ApplicationsLive, ClutterLive, PerformanceLive, Protectio
 import { Recovery } from "../modules/Recovery";
 import { Settings } from "../modules/Settings";
 import { Sidebar } from "./Sidebar";
+import { FILM_EVENT, OpeningFilm, filmDue } from "./OpeningFilm";
 import { UpdateProvider, useUpdate } from "./update";
 import { ChromeProvider, ViewRoute, useChromeOf } from "../cmm5/chrome";
 import { ROUTE_MODULE } from "../cmm5/modules";
@@ -126,6 +127,15 @@ const TOOLS: { route: Route; key: string; Icon: typeof Settings2 }[] = [
 ];
 
 export function Shell() {
+  // Film d'ouverture au tout premier lancement (ou redemandé dans Réglages), puis l'accueil arrive.
+  const [film, setFilm] = useState(filmDue);
+  useEffect(() => {
+    const again = () => setFilm(true);
+    window.addEventListener(FILM_EVENT, again);
+    return () => window.removeEventListener(FILM_EVENT, again);
+  }, []);
+  const end = useCallback(() => setFilm(false), []);
+  if (film) return <OpeningFilm onEnd={end} />;
   return (
     <ChromeProvider>
       <ShellInner />
@@ -189,11 +199,18 @@ function ShellInner() {
     settings: <Settings />,
   };
 
+  // Arrivée de l'accueil au lancement : le moniteur, puis les textes et la barre, puis le bouton.
+  const [arriving, setArriving] = useState(!reduced);
+  useEffect(() => {
+    const id = window.setTimeout(() => setArriving(false), 1800);
+    return () => window.clearTimeout(id);
+  }, []);
+
   const railed = !!chrome.rail || !isHero(route);
   const shellStyle = { "--cm-check": `url(${badgeDone})` } as CSSProperties;
 
   return (
-    <div className={`cp-shell cm-at-${ROUTE_MODULE[route]}${railed ? " cm-railed" : ""}${chrome.sheet ? " cm-sheeted" : ""}${chrome.badge === "progress" ? " cm-scanning" : ""}${caps.blur ? "" : " cm-lowfx"}`} style={shellStyle}>
+    <div className={`cp-shell cm-at-${ROUTE_MODULE[route]}${railed ? " cm-railed" : ""}${arriving ? " cm-arriving" : ""}${chrome.sheet ? " cm-sheeted" : ""}${chrome.badge === "progress" ? " cm-scanning" : ""}${caps.blur ? "" : " cm-lowfx"}`} style={shellStyle}>
       <div className="cm-bgs" aria-hidden="true">
         {bgs.map((k, i) => (
           <div key={k} className={`cm-bg cm-bg-${k}${i < bgs.length - 1 ? " cm-bg-out" : ""}`} />

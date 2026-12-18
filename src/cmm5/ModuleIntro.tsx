@@ -10,6 +10,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { HeroImage, type HeroModule } from "../components/HeroImage";
+import { Wiper } from "./Wiper";
 import { ScanButton, type ScanButtonProps } from "./ScanButton";
 import { INTROS, type Cmm5Module } from "./modules";
 import byMacPaw from "./assets/misc/by-macpaw.png";
@@ -54,6 +55,7 @@ export function ModuleIntro({ module, button, title, subtitle, extra, signature,
       )}
       <div className="cm-intro-hero mv" data-morph>
         {hero && <HeroImage module={hero} state="intro" size={380} className="cm-intro-img" />}
+        {module === "smart-care" && !title && <Wiper />}
       </div>
       <div className="cm-intro-text mv" style={{ "--mv-i": 1 } as CSSProperties}>
         <h1 id={`cm-intro-${module}`} className="cm-intro-title">

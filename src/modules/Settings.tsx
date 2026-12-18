@@ -5,6 +5,7 @@ import type { DeletionMode, SettingsView } from "../bridge/types";
 import { ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n, type Locale } from "../i18n";
 import { useAppearance, type ThemePref } from "../app/App";
+import { FILM_EVENT } from "../app/OpeningFilm";
 import { useStore } from "../app/store";
 import { UpdateCard } from "../app/update";
 
@@ -148,6 +149,9 @@ export function Settings() {
       <h2 className="section-title">{t("settings.about")}</h2>
       <p className="muted">{t("settings.aboutText", { version: info.version })}</p>
       <Note kind="warn">{t("settings.unsigned")}</Note>
+      <button type="button" className="btn" style={{ marginTop: 12 }} onClick={() => window.dispatchEvent(new Event(FILM_EVENT))}>
+        {t("settings.film")}
+      </button>
     </div>
   );
 }
