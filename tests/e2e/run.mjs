@@ -481,6 +481,7 @@ async function windows() {
     await nav("Entretien intelligent");
     await click("Analyser");
     await seen("Vos tâches sont prêtes", 60_000);
+    await until("les quatre autres cartes lues", "const c = [...document.querySelectorAll('.scg-card')]; return c.length === 5 && c.every(x => !x.classList.contains('scg-off') && x.querySelector('.scg-value strong')?.textContent)", [], 80_000);
     await shot("smart-care-resultats");
     await click("Exécuter");
     await seen("Afficher l'historique", 60_000);

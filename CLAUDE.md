@@ -999,7 +999,8 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   `gh run list --branch audit-fonctionnel -L 3`, puis `gh run download <id> -n e2e-windows` (`rapport.md`).
 - Jamais passés sous Windows au moment d'écrire : doublons, restes d'applications, Defender reconnu sans
   Centre de sécurité. Scénarios prêts dans `tests/e2e/run.mjs` pour les deux premiers.
-- Prochain travail de code : Entretien intelligent sur 5 modules (`src/smart-care/SmartCareView.tsx`, 4
-  cartes encore « Analyse à part »), puis Corbeille / journaux, puis registre / raccourcis des restes.
+- Entretien intelligent sur 5 modules : FAIT (`src/smart-care/extras.ts`, lectures parallèles en lecture
+  seule ; Exécuter ne concerne que le nettoyage), pas encore passé sous Windows.
+- Prochain travail de code : Corbeille / journaux dans Nettoyage, puis registre / raccourcis des restes.
 - Après publication, à faire tester par CodeD-Roger (~15 min) : fluidité, 125 / 150 %, vraie désinstallation,
   analyse Defender complète, fichier mis à la Corbeille puis restauré.

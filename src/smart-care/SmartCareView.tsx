@@ -8,8 +8,9 @@
 //     prêtes… », coche + valeur + « Examiner » par carte, bouton Exécuter.
 //   - Exécution : la carte Nettoyage repasse au premier plan, puis bilan.
 //
-// Smart Care n'analyse que le nettoyage : les quatre autres cartes le disent (« Analyse à part »),
-// sans coche ni chiffre, et « Ouvrir » mène à leur module réel.
+// Les quatre autres cartes sont lues en parallèle (`extras.ts`, lecture seule) et montrent un fait
+// réel ; « Examiner » mène à leur module. Exécuter ne concerne que le nettoyage : elles n'ont donc
+// pas de coche.
 //
 // Mouvement (src/cmm5/tokens.css, mesures SYNTHESE.md) : redimensionnement des cartes 300 ms
 // (0.4, 0, 0.2, 1), deux rangées synchrones ; entrée de la grille 200 ms ease-out ; passage au
@@ -27,6 +28,7 @@ import { useStore, type Route } from "../app/store";
 import { useI18n, type T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { outcomeComplete, scanHealth, type ScanHealth } from "../app/scanHealth";
+import { extraValue, useCareExtras } from "./extras";
 import { createCareController, type CareController, type CareState } from "./controller";
 import { HeroImage, type HeroModule } from "../components/HeroImage";
 import { Dialog } from "../components/ui";
@@ -102,6 +104,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   const [included, setIncluded] = useState(true);
   const controller = useRef<CareController | null>(null);
   const engineDown = info.engine_error;
+  const { extras, start: startExtras, stop: stopExtras } = useCareExtras();
 
   useEffect(() => {
     const c = createCareController({
@@ -110,6 +113,8 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         setState(s);
         setRun({ status: "idle" });
         setIncluded(true);
+        if (s === "scanning") startExtras();
+        else if (s !== "results") stopExtras();
       },
       driver: (onEvent) => startScan(onEvent),
     });
@@ -118,7 +123,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
       c.dispose();
       controller.current = null;
     };
-  }, [feed, startScan]);
+  }, [feed, startScan, startExtras, stopExtras]);
 
   // Reprise d'une analyse déjà en cours (vue quittée puis rouverte).
   const resumeRunning = scan.status === "running" && state === "intro";
@@ -313,7 +318,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             active={id === "cleanup" && layout === "focus"}
             phase={scanning ? "scan" : cleaning ? "clean" : finished ? "done" : "results"}
             current={id === "cleanup" && scanning ? (feed.last?.current ?? "") : ""}
-            value={id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : null}
+            value={id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : extraValue(id, extras, t, locale)}
             checked={id === "cleanup" ? included : undefined}
             onCheck={id === "cleanup" && state === "results" && run.status === "idle" && selectedIds.length > 0 ? setIncluded : undefined}
             onReview={
@@ -464,7 +469,7 @@ function Card({
   active: boolean;
   phase: "scan" | "clean" | "results" | "done";
   current: string;
-  value: { big: string; sub: string } | null;
+  value: { big: string; sub: string; off?: boolean } | null;
   checked?: boolean;
   onCheck?: (v: boolean) => void;
   onReview?: () => void;
@@ -473,7 +478,7 @@ function Card({
   const settled = phase === "results" || phase === "done";
   return (
     <article
-      className={`scg-card scg-${id}${active ? " scg-active" : ""}${!real && settled ? " scg-off" : ""}`}
+      className={`scg-card scg-${id}${active ? " scg-active" : ""}${value?.off && settled ? " scg-off" : ""}`}
       aria-label={t(`cm.card.${id}`)}
     >
       <div className="scg-fill" aria-hidden="true" />
@@ -501,22 +506,17 @@ function Card({
       )}
       {settled && (
         <div className="scg-value">
-          {real && value ? (
+          {value && (
             <>
-              <strong>{value.big}</strong>
+              <strong className={value.off ? "scg-value-off" : undefined}>{value.big}</strong>
               {value.sub && <span>{value.sub}</span>}
-            </>
-          ) : (
-            <>
-              <strong className="scg-value-off">{t("cm.card.unavailable")}</strong>
-              <span>{t("cm.card.unavailableSub")}</span>
             </>
           )}
         </div>
       )}
       {settled && onReview && (
         <button type="button" className="scg-review" onClick={onReview}>
-          {t(real ? "cm.card.review" : "cm.card.open")}
+          {t(value?.off ? "cm.card.open" : "cm.card.review")}
         </button>
       )}
     </article>
