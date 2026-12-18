@@ -132,7 +132,7 @@ export function Cleanup() {
     setBusy(true);
     setError(null);
     try {
-      setOutcome(await clean());
+      setOutcome(await clean("quarantine"));
     } catch (e) {
       setError(e);
     } finally {

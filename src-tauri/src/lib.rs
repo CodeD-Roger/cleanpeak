@@ -6,7 +6,8 @@
 
 use cleanpeak_core::history::HistoryEntry;
 use cleanpeak_core::model::{
-    CleanupOutcome, IpcError, RestoreOutcome, ScanReport, CONTRACT_VERSION,
+    CleanupOutcome, DeletionMode, IpcError, PurgeOutcome, RestoreOutcome, ScanReport,
+    CONTRACT_VERSION,
 };
 use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
@@ -42,7 +43,7 @@ fn platform_err(e: PlatformError) -> IpcError {
 }
 
 /// Préférences persistées à côté des données de CleanPeak.
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 struct Prefs {
     #[serde(default)]
     engine: Settings,
@@ -52,12 +53,36 @@ struct Prefs {
     /// "light", "dark" ou absent (système).
     #[serde(default)]
     theme: Option<String>,
+    /// Ce que devient un fichier nettoyé (choix de l'utilisateur, 2026-12-18).
+    #[serde(default)]
+    deletion_mode: DeletionMode,
+    /// Purge automatique de la quarantaine après ce nombre de jours ; absent = jamais.
+    #[serde(default = "default_auto_purge")]
+    auto_purge_days: Option<u32>,
+}
+
+fn default_auto_purge() -> Option<u32> {
+    Some(7)
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            engine: Settings::default(),
+            locale: None,
+            theme: None,
+            deletion_mode: DeletionMode::Quarantine,
+            auto_purge_days: default_auto_purge(),
+        }
+    }
 }
 
 struct Inner {
     engine: Result<Engine, String>,
     data_dir: Option<PathBuf>,
     prefs: Mutex<Prefs>,
+    /// Dernier échec de la purge automatique, affiché dans Réglages (jamais avalé).
+    auto_purge_error: Mutex<Option<String>>,
     scan_cancel: Arc<AtomicBool>,
     scan_running: AtomicBool,
     sampler: Mutex<Sampler>,
@@ -238,6 +263,7 @@ async fn cleanup_execute(
     state: State<'_, AppState>,
     session_id: String,
     ids: Vec<String>,
+    mode: DeletionMode,
 ) -> Res<CleanupOutcome> {
     if ids.len() > 200_000 || session_id.len() > 64 {
         return Err(err("invalid", "demande trop volumineuse"));
@@ -251,7 +277,7 @@ async fn cleanup_execute(
             .engine
             .clone();
         s.engine()?
-            .clean(&session_id, &ids, &settings)
+            .clean(&session_id, &ids, &settings, mode)
             .map_err(|e| err(e.code(), e.to_string()))
     })
     .await
@@ -316,6 +342,11 @@ struct SettingsView {
     excluded_paths: Vec<String>,
     disabled_rules: Vec<String>,
     rules: Vec<RuleInfo>,
+    deletion_mode: DeletionMode,
+    auto_purge_days: Option<u32>,
+    auto_purge_error: Option<String>,
+    /// La Corbeille n'existe que sous Windows.
+    recycle_bin_available: bool,
 }
 
 #[derive(Serialize)]
@@ -354,6 +385,15 @@ fn settings_get(state: State<AppState>) -> Res<SettingsView> {
             .collect(),
         disabled_rules: p.engine.disabled_rules,
         rules,
+        deletion_mode: p.deletion_mode,
+        auto_purge_days: p.auto_purge_days,
+        auto_purge_error: state
+            .0
+            .auto_purge_error
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone(),
+        recycle_bin_available: cfg!(windows),
     })
 }
 
@@ -376,6 +416,38 @@ async fn exclusion_add(app: AppHandle, state: State<'_, AppState>) -> Res<bool> 
             Ok(())
         })?;
         Ok(true)
+    })
+    .await
+}
+
+/// Mode de suppression et purge automatique (jours, 1 à 365, ou `None` = jamais).
+#[tauri::command]
+fn deletion_set(
+    state: State<AppState>,
+    mode: DeletionMode,
+    auto_purge_days: Option<u32>,
+) -> Res<()> {
+    if auto_purge_days.is_some_and(|d| d == 0 || d > 365) {
+        return Err(err("invalid", "durée de conservation invalide"));
+    }
+    if mode == DeletionMode::RecycleBin && !cfg!(windows) {
+        return Err(err("unsupported", "la Corbeille n'existe que sous Windows"));
+    }
+    state.0.update_prefs(|p| {
+        p.deletion_mode = mode;
+        p.auto_purge_days = auto_purge_days;
+        Ok(())
+    })
+}
+
+/// « Vider la quarantaine » : supprime définitivement tout ce qu'elle contient.
+#[tauri::command]
+async fn quarantine_purge(state: State<'_, AppState>) -> Res<PurgeOutcome> {
+    let s = state.0.clone();
+    blocking(move || {
+        s.engine()?
+            .purge(0)
+            .map_err(|e| err(e.code(), e.to_string()))
     })
     .await
 }
@@ -559,6 +631,39 @@ fn quarantine_reveal(state: State<AppState>) -> Res<()> {
     cleanpeak_platform::panels::reveal(e.quarantine().base()).map_err(platform_err)
 }
 
+// ---------------------------------------------------------------- purge automatique
+
+/// Purge la quarantaine des éléments plus vieux que le réglage, une minute après le démarrage
+/// puis toutes les six heures. Une opération en cours (`busy`) est simplement retentée au tour
+/// suivant ; tout autre échec est conservé pour Réglages.
+fn spawn_auto_purge(s: Arc<Inner>) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        loop {
+            let days = s
+                .prefs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .auto_purge_days;
+            if let (Some(d), Ok(engine)) = (days, s.engine()) {
+                let result = engine.purge(i64::from(d) * 86_400);
+                let message = match result {
+                    Ok(out) if out.failed.is_empty() && out.warning.is_none() => None,
+                    Ok(out) => Some(out.warning.unwrap_or_else(|| {
+                        let n: u64 = out.failed.iter().map(|f| f.count).sum();
+                        format!("{n} élément(s) n'ont pas pu être supprimés de la quarantaine")
+                    })),
+                    Err(cleanpeak_core::EngineError::Busy) => None,
+                    Err(cleanpeak_core::EngineError::Unsupported) => None,
+                    Err(e) => Some(e.to_string()),
+                };
+                *s.auto_purge_error.lock().unwrap_or_else(|e| e.into_inner()) = message;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
+        }
+    });
+}
+
 // ---------------------------------------------------------------- démarrage
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -578,6 +683,7 @@ pub fn run() {
         engine,
         data_dir,
         prefs: Mutex::new(prefs),
+        auto_purge_error: Mutex::new(None),
         scan_cancel: Arc::new(AtomicBool::new(false)),
         scan_running: AtomicBool::new(false),
         sampler: Mutex::new(Sampler::new()),
@@ -585,6 +691,8 @@ pub fn run() {
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
     }));
+
+    spawn_auto_purge(state.0.clone());
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -595,6 +703,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             set_appearance,
+            deletion_set,
+            quarantine_purge,
             system_snapshot,
             scan_start,
             scan_cancel,

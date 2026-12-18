@@ -155,6 +155,10 @@ const security: SecurityStatus = {
 const settings: SettingsView = {
   excluded_paths: [],
   disabled_rules: [],
+  deletion_mode: "quarantine",
+  auto_purge_days: 7,
+  auto_purge_error: null,
+  recycle_bin_available: true,
   rules: RULES.map(([id, category, risk, min_age_days, root_display]) => ({ id, category, risk, min_age_days, root_display })),
 };
 
@@ -244,6 +248,10 @@ export const demo = {
         ]);
       case "cleanup_execute":
         throw refused("le nettoyage");
+      case "quarantine_purge":
+        throw refused("la purge de la quarantaine");
+      case "deletion_set":
+        throw refused("la modification des réglages");
       case "quarantine_restore":
         throw refused("la restauration");
       case "exclusion_add":

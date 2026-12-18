@@ -555,7 +555,7 @@ export function SmartScan() {
     setCleaning(true);
     try {
       const ids = candidatesRef.current.map((c) => c.id);
-      const result = await api.cleanupExecute(sessionId, ids);
+      const result = await api.cleanupExecute(sessionId, ids, "quarantine");
       setCleanResult(result);
     } finally {
       setCleaning(false);

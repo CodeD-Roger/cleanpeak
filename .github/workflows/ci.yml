@@ -65,7 +65,16 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm ci
-      - name: Tests du moteur et des adaptateurs sur Windows (verrous, jonctions, registre)
+      - name: Initialiser la Corbeille du volume (via l'API officielle, fichier jetable)
+        shell: pwsh
+        run: |
+          $f = Join-Path $env:TEMP "init-corbeille.tmp"
+          Set-Content $f "x"
+          Add-Type -AssemblyName Microsoft.VisualBasic
+          [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin')
+      - name: Tests du moteur et des adaptateurs sur Windows (verrous, jonctions, registre, Corbeille)
+        env:
+          CLEANPEAK_REQUIRE_RECYCLE: "1"
         run: cargo test --no-fail-fast -p cleanpeak-core -p cleanpeak-platform
       - name: Clippy sur l'application complète
         run: cargo clippy --workspace -- -D warnings

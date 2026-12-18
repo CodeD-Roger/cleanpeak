@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "../bridge/api";
-import type { AppInfo, CleanupOutcome, ScanProgress, ScanReport } from "../bridge/types";
+import type { AppInfo, CleanupOutcome, DeletionMode, ScanProgress, ScanReport } from "../bridge/types";
 
 /**
  * Routes de l'app. Les six modules en volume (`src/modules-3d/`) n'ont pas encore de moteur :
@@ -54,7 +54,8 @@ interface Store {
   startScan: (onProgress?: (p: ScanProgress) => void) => Promise<ScanOutcome>;
   cancelScan: () => void;
   setSelection: (s: Set<string>) => void;
-  clean: () => Promise<CleanupOutcome>;
+  /** `mode` = celui AFFICHÉ sur le bouton confirmé par l'utilisateur, transmis tel quel. */
+  clean: (mode: DeletionMode) => Promise<CleanupOutcome>;
   planExpired: () => boolean;
 }
 
@@ -147,10 +148,10 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     return Date.now() - scan.receivedAt > r.expires_in_secs * 1000;
   }, [scan.report, scan.receivedAt]);
 
-  const clean = useCallback(async () => {
+  const clean = useCallback(async (mode: DeletionMode) => {
     const r = scan.report;
     if (!r) throw new Error("no scan");
-    const outcome = await api.cleanupExecute(r.session_id, [...scan.selection]);
+    const outcome = await api.cleanupExecute(r.session_id, [...scan.selection], mode);
     // Le plan est consommé côté moteur : on l'oublie aussi côté interface, sauf si une
     // nouvelle analyse l'a remplacé entre-temps.
     setScan((s) =>

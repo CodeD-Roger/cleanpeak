@@ -20,6 +20,16 @@ export type SkipReason =
   | "io_error"
   | "uncertain";
 
+/** Ce que devient un fichier nettoyé (Réglages). */
+export type DeletionMode = "quarantine" | "permanent" | "recycle_bin";
+
+export interface PurgeOutcome {
+  purged: number;
+  bytes_purged: number;
+  failed: SkipCount[];
+  warning: string | null;
+}
+
 export interface SkipCount {
   reason: SkipReason;
   count: number;
@@ -79,6 +89,7 @@ export interface ScanProgress {
 export interface CleanupOutcome {
   contract: number;
   operation_id: string;
+  mode: DeletionMode;
   requested: number;
   moved: number;
   bytes_selected: number;
@@ -101,7 +112,7 @@ export interface ItemView {
   rule_id: string;
   original: string;
   size: number;
-  status: "moved" | "restored" | "unresolved" | "restore_failed";
+  status: "moved" | "restored" | "unresolved" | "restore_failed" | "purged";
 }
 
 export interface OperationView {
@@ -111,6 +122,7 @@ export interface OperationView {
   bytes_in_quarantine: number;
   restored: number;
   unresolved: number;
+  purged: number;
   items: ItemView[];
 }
 
@@ -122,7 +134,7 @@ export interface QuarantineList {
 export interface HistoryEntry {
   id: string;
   at: number;
-  kind: "scan" | "cleanup" | "restore" | "recovery";
+  kind: "scan" | "cleanup" | "restore" | "recovery" | "purge";
   status: "ok" | "partial" | "failed" | "cancelled";
   files: number;
   bytes_selected: number;
@@ -130,6 +142,7 @@ export interface HistoryEntry {
   bytes_freed: number;
   skipped: SkipCount[];
   error: string | null;
+  mode?: DeletionMode;
 }
 
 export interface HistoryPage {
@@ -290,6 +303,11 @@ export interface SettingsView {
   excluded_paths: string[];
   disabled_rules: string[];
   rules: RuleInfo[];
+  deletion_mode: DeletionMode;
+  /** Purge automatique de la quarantaine après N jours ; null = jamais. */
+  auto_purge_days: number | null;
+  auto_purge_error: string | null;
+  recycle_bin_available: boolean;
 }
 
 export interface IpcError {

@@ -5,10 +5,12 @@
 import type {
   AppInfo,
   CleanupOutcome,
+  DeletionMode,
   FileView,
   HistoryPage,
   InstalledApp,
   IpcError,
+  PurgeOutcome,
   QuarantineList,
   RestoreOutcome,
   ScanProgress,
@@ -75,8 +77,11 @@ export const api = {
   scanStart: () => call<ScanReport>("scan_start"),
   scanCancel: () => call<void>("scan_cancel"),
   onScanProgress: (cb: (p: ScanProgress) => void) => listen<ScanProgress>("scan-progress", cb),
-  cleanupExecute: (sessionId: string, ids: string[]) =>
-    call<CleanupOutcome>("cleanup_execute", { sessionId, ids }),
+  cleanupExecute: (sessionId: string, ids: string[], mode: DeletionMode) =>
+    call<CleanupOutcome>("cleanup_execute", { sessionId, ids, mode }),
+  quarantinePurge: () => call<PurgeOutcome>("quarantine_purge"),
+  deletionSet: (mode: DeletionMode, autoPurgeDays: number | null) =>
+    call<void>("deletion_set", { mode, autoPurgeDays }),
   quarantineList: () => call<QuarantineList>("quarantine_list"),
   quarantineRestore: (operationId: string, items: number[] | null) =>
     call<RestoreOutcome>("quarantine_restore", { operationId, items }),

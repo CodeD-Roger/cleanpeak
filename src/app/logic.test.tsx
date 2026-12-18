@@ -46,7 +46,10 @@ describe("logique d'interface", () => {
   it("le mode démo refuse toute mutation", async () => {
     expect(isTauri()).toBe(false);
     for (const call of [
-      () => api.cleanupExecute("demo", ["c0"]),
+      () => api.cleanupExecute("demo", ["c0"], "quarantine"),
+      () => api.cleanupExecute("demo", ["c0"], "permanent"),
+      () => api.quarantinePurge(),
+      () => api.deletionSet("permanent", null),
       () => api.quarantineRestore("x", null),
       () => api.exclusionAdd(),
       () => api.openPanel("installed_apps"),

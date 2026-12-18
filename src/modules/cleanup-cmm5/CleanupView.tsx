@@ -38,7 +38,8 @@ import {
 import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatDate, formatNumber } from "../../lib/format";
-import type { CandidateView } from "../../bridge/types";
+import type { CandidateView, DeletionMode } from "../../bridge/types";
+import { api } from "../../bridge/api";
 import {
   filesByGroup,
   groupState,
@@ -118,17 +119,39 @@ export function CleanupView(_props: CleanupViewProps = {}) {
 
   // Les pilotes changent d'identité à chaque nouveau rapport ou sélection : on les lit par
   // référence pour que le contrôleur (et sa phase) survive à ces changements.
-  const drivers = useRef({ startScan, cleanApi });
-  drivers.current = { startScan, cleanApi };
+  // Mode de suppression lu dans les Réglages à l'ouverture de la vue ; c'est CE mode, affiché
+  // sous le bouton, qui est transmis au moteur (jamais relu au moment de l'exécution).
+  const [deletion, setDeletion] = useState<{ mode: DeletionMode; autoDays: number | null; error: string | null }>({
+    mode: "quarantine",
+    autoDays: null,
+    error: null,
+  });
+  useEffect(() => {
+    let live = true;
+    api
+      .settingsGet()
+      .then((s) => live && setDeletion({ mode: s.deletion_mode, autoDays: s.auto_purge_days, error: null }))
+      .catch((e: unknown) =>
+        live && setDeletion({ mode: "quarantine", autoDays: null, error: e instanceof Error ? e.message : String(e) }),
+      );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const [confirming, setConfirming] = useState(false);
+
+  const drivers = useRef({ startScan, cleanApi, mode: deletion.mode });
+  drivers.current = { startScan, cleanApi, mode: deletion.mode };
 
   useEffect(() => {
     const c = createCleanupController({
       feed,
       scanDriver: (onEvent) => drivers.current.startScan(onEvent),
-      cleanDriver: () => drivers.current.cleanApi(),
+      cleanDriver: () => drivers.current.cleanApi(drivers.current.mode),
       onPhase: (p) => {
         setPhase(p);
         setKnown(false);
+        setConfirming(false);
       },
     });
     controller.current = c;
@@ -225,7 +248,14 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const onPrimary = () => {
     const c = controller.current;
     if (!c || engineDown) return;
-    if (phase === "results" && totalBytes > 0) void c.clean();
+    if (phase === "results" && totalBytes > 0) {
+      // Suppression définitive : un second clic confirme (action irréversible).
+      if (deletion.mode === "permanent" && !confirming) {
+        setConfirming(true);
+        return;
+      }
+      void c.clean();
+    }
     else if (phase === "results") {
       c.reset();
       void c.scan();
@@ -254,19 +284,24 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     text = totalBytes > 0 ? "" : tr("cc5.results.nothing.desc");
     cta =
       totalBytes > 0 && totals.count > 0
-        ? tr("cc5.results.cleanWithSize", { size: formatBytes(selectedBytes, locale) })
+        ? confirming
+          ? tr("cc5.confirm.permanent", { size: formatBytes(selectedBytes, locale) })
+          : tr("cc5.results.cleanWithSize", { size: formatBytes(selectedBytes, locale) })
         : tr("cc5.results.restart");
   } else if (phase === "cleaning") {
     heading = tr("cc5.cleaning.title");
-    text = tr("cc5.cleaning.subtitle");
+    text = tr(deletion.mode === "quarantine" ? "cc5.cleaning.subtitle" : `cc5.cleaning.subtitle.${deletion.mode}`);
     cta = "";
   } else if (phase === "done") {
     const o = controller.current?.outcome;
     heading = !o || o.moved === o.requested ? tr("cc5.done.title") : o.moved === 0 ? tr("cc5.done.none") : tr("cc5.done.partial");
     text = o
       ? [
-          tr("cc5.done.moved", { count: formatNumber(o.moved, locale), size: formatBytes(o.bytes_moved, locale) }),
-          tr("cc5.done.freed", { size: formatBytes(o.bytes_freed, locale) }),
+          tr(o.mode === "quarantine" ? "cc5.done.moved" : `cc5.done.moved.${o.mode}`, {
+            count: formatNumber(o.moved, locale),
+            size: formatBytes(o.bytes_moved, locale),
+          }),
+          o.mode === "permanent" ? tr("cc5.done.freed", { size: formatBytes(o.bytes_freed, locale) }) : "",
           o.moved < o.requested
             ? tr("cc5.done.skipped", {
                 count: formatNumber(o.requested - o.moved, locale),
@@ -383,6 +418,27 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         {cleanDisabledReason && (
           <p className="cc5-disabled-note" role="note">
             {cleanDisabledReason}
+          </p>
+        )}
+
+        {phase === "results" && totalBytes > 0 && !cleanDisabledReason && (
+          <p className={`cc5-mode cc5-mode-${deletion.mode}`} role="note">
+            {confirming
+              ? tr("cc5.confirm.note")
+              : deletion.error
+                ? tr("cc5.mode.unknown", { message: deletion.error })
+                : deletion.mode === "quarantine" && deletion.autoDays
+                  ? tr("cc5.mode.quarantine.auto", { days: deletion.autoDays })
+                  : tr(`cc5.mode.${deletion.mode}`)}{" "}
+            {confirming ? (
+              <button type="button" className="cc5-link" onClick={() => setConfirming(false)}>
+                {tr("cc5.confirm.cancel")}
+              </button>
+            ) : (
+              <button type="button" className="cc5-link" onClick={() => go("settings")}>
+                {tr("cc5.mode.change")}
+              </button>
+            )}
           </p>
         )}
 

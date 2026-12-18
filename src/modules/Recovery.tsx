@@ -1,7 +1,7 @@
-import { FolderOpen, RotateCcw } from "lucide-react";
+import { FolderOpen, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../bridge/api";
-import type { HistoryPage, QuarantineList, RestoreOutcome } from "../bridge/types";
+import type { HistoryPage, PurgeOutcome, QuarantineList, RestoreOutcome } from "../bridge/types";
 import { Dialog, ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatDate, formatNumber } from "../lib/format";
@@ -22,6 +22,12 @@ export function Recovery() {
   const [busy, setBusy] = useState(false);
   const [limit, setLimit] = useState(300);
   const [result, setResult] = useState<RestoreOutcome | null>(null);
+  const [askPurge, setAskPurge] = useState(false);
+  const [purged, setPurged] = useState<PurgeOutcome | null>(null);
+  const total = (ops ?? []).reduce(
+    (a, o) => ({ count: a.count + o.in_quarantine, bytes: a.bytes + o.bytes_in_quarantine }),
+    { count: 0, bytes: 0 },
+  );
   const canRestore = info.capabilities.cleanup && !demo;
 
   const load = useCallback(() => {
@@ -45,6 +51,19 @@ export function Recovery() {
     }
   };
 
+  const purge = async () => {
+    setBusy(true);
+    try {
+      setPurged(await api.quarantinePurge());
+      load();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+      setAskPurge(false);
+    }
+  };
+
   return (
     <div className="page">
       <PageHead
@@ -52,9 +71,14 @@ export function Recovery() {
         sub={t("recovery.subtitle")}
         icon={ROUTE_ICONS.recovery}
         actions={
-          <button className="btn" disabled={!info.capabilities.panels || demo} onClick={() => api.quarantineReveal().catch(setError)}>
-            <FolderOpen aria-hidden="true" /> {t("recovery.openFolder")}
-          </button>
+          <>
+            <button className="btn" disabled={!info.capabilities.panels || demo} onClick={() => api.quarantineReveal().catch(setError)}>
+              <FolderOpen aria-hidden="true" /> {t("recovery.openFolder")}
+            </button>
+            <button className="btn danger" disabled={!canRestore || total.count === 0 || busy} onClick={() => setAskPurge(true)}>
+              <Trash2 aria-hidden="true" /> {t("recovery.purge")}
+            </button>
+          </>
         }
       />
       {error ? <ErrorNote error={error} onRetry={load} /> : null}
@@ -72,6 +96,19 @@ export function Recovery() {
           )}
         </Note>
       )}
+      {purged && (
+        <Note kind={purged.failed.length > 0 || purged.warning ? "warn" : undefined}>
+          {t("recovery.purged", { count: formatNumber(purged.purged, locale), size: formatBytes(purged.bytes_purged, locale) })}
+          {purged.warning && ` — ${purged.warning}`}
+          {purged.failed.length > 0 && (
+            <>
+              {" — "}
+              {t("recovery.purgeFailed", { count: purged.failed.reduce((a, s) => a + s.count, 0) })}
+              <SkipList skipped={purged.failed} t={t} />
+            </>
+          )}
+        </Note>
+      )}
       <div style={{ margin: "16px 0" }}>
         <Note>{t("recovery.sameDisk")}</Note>
       </div>
@@ -85,6 +122,7 @@ export function Recovery() {
               <div className="rule-name">{t("recovery.op", { date: formatDate(op.created_at, locale) })}</div>
               <div className="faint">{t("recovery.inQuarantine", { count: formatNumber(op.in_quarantine, locale), size: formatBytes(op.bytes_in_quarantine, locale) })}</div>
               {op.unresolved > 0 && <div className="faint">{t("recovery.unresolvedNote", { count: op.unresolved })}</div>}
+              {op.purged > 0 && <div className="faint">{t("recovery.purgedNote", { count: formatNumber(op.purged, locale) })}</div>}
             </div>
             <button className="btn" disabled={!canRestore || op.in_quarantine === 0} onClick={() => setAsk({ op: op.operation_id, items: null, count: op.in_quarantine })}>
               <RotateCcw aria-hidden="true" /> {t("recovery.restoreAll")}
@@ -96,7 +134,7 @@ export function Recovery() {
                 <span className="mono selectable" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={it.original}>
                   {it.original.replace(/^\\\\\?\\/, "")}
                 </span>
-                <span className={`pill ${it.status === "restored" ? "ok" : it.status === "restore_failed" ? "danger" : ""}`}>{t(`recovery.status.${it.status}`)}</span>
+                <span className={`pill ${it.status === "restored" ? "ok" : it.status === "restore_failed" ? "danger" : it.status === "purged" ? "muted" : ""}`}>{t(`recovery.status.${it.status}`)}</span>
                 <span className="size-cell">{formatBytes(it.size, locale)}</span>
                 <button className="btn small ghost" disabled={!canRestore || (it.status !== "moved" && it.status !== "restore_failed")} onClick={() => setAsk({ op: op.operation_id, items: [it.n], count: 1 })}>
                   {t("recovery.restoreOne")}
@@ -151,6 +189,20 @@ export function Recovery() {
           }
         >
           <p>{t("recovery.confirmRestore", { count: ask.count })}</p>
+        </Dialog>
+      )}
+      {askPurge && (
+        <Dialog
+          title={t("recovery.purge")}
+          onClose={() => !busy && setAskPurge(false)}
+          actions={
+            <>
+              <button className="btn" onClick={() => setAskPurge(false)} disabled={busy}>{t("common.cancel")}</button>
+              <button className="btn danger" onClick={purge} disabled={busy}>{t("recovery.purgeConfirm")}</button>
+            </>
+          }
+        >
+          <p>{t("recovery.confirmPurge", { count: formatNumber(total.count, locale), size: formatBytes(total.bytes, locale) })}</p>
         </Dialog>
       )}
     </div>

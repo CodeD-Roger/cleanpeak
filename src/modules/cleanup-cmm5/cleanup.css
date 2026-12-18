@@ -492,3 +492,31 @@
 @media (prefers-reduced-motion: reduce) {
   .cc5-files { animation: none; }
 }
+
+/* ── Mode de suppression sous le bouton (2026-12-18) ────────────────────── */
+.cc5-mode {
+  margin: 0;
+  max-width: 52ch;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.cc5-mode-permanent {
+  color: var(--danger, #d94848);
+}
+.cc5-link {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent-strong, var(--text));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.cc5-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}

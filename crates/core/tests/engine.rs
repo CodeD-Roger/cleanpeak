@@ -980,3 +980,48 @@ fn recycle_info_matches_the_windows_10_format() {
         "000000"
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn recycle_bin_on_real_windows_writes_an_explorer_compatible_entry() {
+    use cleanpeak_core::safefs::{probe, recycle_verified, Expected};
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path().join("corbeille-test.tmp");
+    std::fs::write(&f, b"cleanpeak").unwrap();
+    let facts = probe(&f).unwrap();
+    let root = std::fs::canonicalize(dir.path()).unwrap();
+    let ft = cleanpeak_core::model::now_secs() * 10_000_000 + 116_444_736_000_000_000;
+    match recycle_verified(&f, &Expected::from_facts(&facts), &root, ft) {
+        Ok(r_path) => {
+            assert!(!f.exists(), "le fichier a quitté son dossier");
+            assert!(r_path.exists(), "il est dans la Corbeille : {r_path:?}");
+            let name = r_path.file_name().unwrap().to_string_lossy().into_owned();
+            assert!(name.starts_with("$R") && name.ends_with(".tmp"));
+            let i_path = r_path.with_file_name(name.replacen("$R", "$I", 1));
+            let info = std::fs::read(&i_path).unwrap();
+            assert_eq!(&info[0..8], &2i64.to_le_bytes());
+            assert_eq!(&info[8..16], &9u64.to_le_bytes());
+            let chars: Vec<u16> = info[28..]
+                .chunks(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .take_while(|&u| u != 0)
+                .collect();
+            let original = String::from_utf16(&chars).unwrap();
+            assert!(original.ends_with("corbeille-test.tmp"), "{original}");
+            assert!(!original.starts_with(r"\\?\"));
+            eprintln!("Corbeille OK : {r_path:?} ← {original}");
+            let _ = std::fs::remove_file(&r_path);
+            let _ = std::fs::remove_file(&i_path);
+        }
+        // Corbeille jamais initialisée sur ce volume (machine neuve) : rien n'a bougé.
+        Err(SkipReason::Unsupported) => {
+            assert!(f.exists());
+            // En CI la Corbeille est initialisée avant les tests : ce cas doit y échouer.
+            assert!(
+                std::env::var_os("CLEANPEAK_REQUIRE_RECYCLE").is_none(),
+                "Corbeille absente alors qu'elle a été initialisée"
+            );
+        }
+        Err(e) => panic!("échec inattendu : {e:?}"),
+    }
+}

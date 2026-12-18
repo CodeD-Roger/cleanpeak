@@ -1,7 +1,7 @@
 import { FolderPlus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../bridge/api";
-import type { SettingsView } from "../bridge/types";
+import type { DeletionMode, SettingsView } from "../bridge/types";
 import { ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n, type Locale } from "../i18n";
 import { useAppearance, type ThemePref } from "../app/App";
@@ -10,7 +10,7 @@ import { UpdateCard } from "../app/update";
 
 export function Settings() {
   const { t } = useI18n();
-  const { info } = useStore();
+  const { info, demo } = useStore();
   const ap = useAppearance();
   const [s, setS] = useState<SettingsView | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -46,6 +46,58 @@ export function Settings() {
           </div>
         </div>
       </div>
+
+      <h2 className="section-title">{t("settings.deletion")}</h2>
+      <p className="faint">{t("settings.deletionHint")}</p>
+      {!s ? (
+        <Skeleton lines={3} />
+      ) : (
+        <>
+          <div className="list" role="radiogroup" aria-label={t("settings.deletion")}>
+            {(["quarantine", "recycle_bin", "permanent"] as DeletionMode[]).map((m) => {
+              const off = m === "recycle_bin" && !s.recycle_bin_available;
+              return (
+                <label className={`list-row${off ? "" : " clickable"}`} key={m} aria-disabled={off || undefined}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="list-title">{t(`settings.deletion.${m}`)}</div>
+                    <div className="list-meta">{t(off ? "settings.deletion.recycle_bin.off" : `settings.deletion.${m}.hint`)}</div>
+                  </div>
+                  <input
+                    type="radio"
+                    name="deletion-mode"
+                    className="check"
+                    checked={s.deletion_mode === m}
+                    disabled={off || demo}
+                    onChange={() => act(api.deletionSet(m, s.auto_purge_days))}
+                  />
+                </label>
+              );
+            })}
+          </div>
+          <div className="row" style={{ gap: 12, marginTop: 12, alignItems: "center", flexWrap: "wrap" }}>
+            <label htmlFor="auto-purge" className="faint" style={{ margin: 0 }}>
+              {t("settings.autoPurge")}
+            </label>
+            <select
+              id="auto-purge"
+              className="select"
+              value={s.auto_purge_days ?? 0}
+              disabled={demo}
+              onChange={(e) => {
+                const d = Number(e.target.value);
+                act(api.deletionSet(s.deletion_mode, d > 0 ? d : null));
+              }}
+            >
+              {[1, 3, 7, 14, 30, 0].map((d) => (
+                <option key={d} value={d}>
+                  {d === 0 ? t("settings.autoPurge.never") : t("settings.autoPurge.days", { days: d })}
+                </option>
+              ))}
+            </select>
+          </div>
+          {s.auto_purge_error && <Note kind="warn">{t("settings.autoPurge.error", { message: s.auto_purge_error })}</Note>}
+        </>
+      )}
 
       <h2 className="section-title">{t("settings.rules")}</h2>
       <p className="faint">{t("settings.rulesHint")}</p>

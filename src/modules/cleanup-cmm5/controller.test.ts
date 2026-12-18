@@ -36,6 +36,7 @@ const ev = (rule_id: string, rule_index: number, files_seen = 10, candidates = 3
 const stubOutcome: CleanupOutcome = {
   contract: 1,
   operation_id: "op-test",
+  mode: "quarantine",
   requested: 3,
   moved: 3,
   bytes_selected: 2048,
