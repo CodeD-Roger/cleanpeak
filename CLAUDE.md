@@ -828,3 +828,12 @@ Nettoyage, Récupération (quarantaine/restauration), Réglages, Surveillance, m
   **Restent** : E12 (exclusions revérifiées sur le chemin réel), E13/E16 (journal commun aux 3
   modes, `$I` gardé par handle), E14 (aller-retour Corbeille ↔ Explorateur non prouvé → mode
   Corbeille à considérer expérimental), E15, E20 (= ancien E4), M13-M21, F5-F8.
+- **Contre-revue Codex 3** (`revue-codex-3.md`) : sur `b9ca3c2`, 3 corrigés / 7 partiels. Repris dans le
+  commit suivant : purge au fichier près (`quarantine_purge(items)`), `restoring` jamais perdu,
+  `auto_purge_since` (purge auto seulement pour ce qui entre APRÈS l'activation), arrêt avant chaque
+  fichier, suppression définitive sur instantané d'ids. Restent : E17 (installation sans moteur =
+  seconde instance), M12 (rechargement des réglages au retour sur la vue), E12, E13/E16 (journal
+  commun : conception prête dans `revue-codex-3.md` §3), E14 (script PowerShell d'aller-retour
+  Corbeille↔Shell prêt dans `revue-codex-3.md` §2, avec témoin positif — à intégrer en CI).
+- Idée validée en discussion : un agent Claude testeur dans **Windows Sandbox** (jetable) sur le PC de
+  CodeD-Roger pour les parcours UI réels ; checklist à rédiger si CodeD-Roger dit oui.
