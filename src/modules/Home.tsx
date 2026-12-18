@@ -6,7 +6,7 @@ import { Bar, ErrorNote, Note } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatDate, formatNumber, percent } from "../lib/format";
 import { useStore } from "../app/store";
-import { activeAntivirus } from "./live/facts";
+import { activeAntivirus, defenderPaused } from "./live/facts";
 
 /** Résumé sécurité honnête : « actif » seulement si tout ce qui est lisible est actif. */
 export function securityLevel(s: SecurityStatus | null): "ok" | "check" | "unknown" {
@@ -15,7 +15,7 @@ export function securityLevel(s: SecurityStatus | null): "ok" | "check" | "unkno
   const fw = s.firewall.length > 0 && s.firewall.every((f) => f.enabled === true);
   const anyOff = !av && s.antivirus.length > 0 && s.antivirus.every((a) => a.enabled === false);
   const fwOff = s.firewall.some((f) => f.enabled === false);
-  if (anyOff || fwOff) return "check";
+  if (anyOff || fwOff || defenderPaused(s)) return "check";
   if (av && fw) return "ok";
   return "unknown";
 }

@@ -624,6 +624,8 @@ export const fr = {
   "cm.live.pr.avOn": "{name} est actif",
   "cm.live.pr.avOff": "Antivirus désactivé",
   "cm.live.pr.avUnknown": "Antivirus non identifié",
+  "cm.live.pr.avPaused": "Protection en temps réel coupée",
+  "cm.live.pr.avPausedText": "Microsoft Defender est installé, mais ne surveille pas ce PC.",
   "cm.live.pr.avOnText": "Windows déclare votre antivirus en marche.",
   "cm.live.pr.avOffText": "Windows ne signale aucun antivirus en marche.",
   "cm.live.pr.fw": "Pare-feu actif sur {on} profils sur {count}",

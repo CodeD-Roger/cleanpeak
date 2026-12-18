@@ -105,3 +105,8 @@ export function activeAntivirus(s: SecurityStatus): string[] {
   const d = s.defender;
   return on.length === 0 && d?.antivirus_enabled === true && d.realtime_enabled === true ? ["Microsoft Defender"] : on;
 }
+
+/** Defender est le seul antivirus et sa protection en temps réel est coupée : PC non protégé. */
+export function defenderPaused(s: SecurityStatus): boolean {
+  return s.antivirus.length === 0 && s.defender?.antivirus_enabled === true && s.defender.realtime_enabled === false;
+}

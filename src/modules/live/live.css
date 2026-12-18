@@ -843,3 +843,8 @@ button.sl-bubble:hover {
 .left-box {
   margin: 12px 0 20px;
 }
+
+/* Mise en garde des restes : lue en entier, jamais coupée. */
+.left-box .list-meta {
+  white-space: normal;
+}

@@ -9,7 +9,7 @@ import type { FileView, InstalledApp, SecurityStatus, StartupEntry } from "../br
 import type { T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { securityLevel } from "../modules/Home";
-import { activeAntivirus, filterStartup, sum } from "../modules/live/facts";
+import { activeAntivirus, defenderPaused, filterStartup, sum } from "../modules/live/facts";
 
 export interface ExtraData {
   protection: SecurityStatus;
@@ -94,7 +94,7 @@ export function extraValue(id: ExtraId, extras: Extras, t: T, locale: "fr" | "en
     case "protection": {
       const s = e.data as SecurityStatus;
       const av = activeAntivirus(s)[0];
-      return { big: t(`cm.care.pr.${securityLevel(s)}`), sub: av ? t("cm.live.pr.avOn", { name: av }) : t("cm.live.pr.avOffText") };
+      return { big: t(`cm.care.pr.${securityLevel(s)}`), sub: av ? t("cm.live.pr.avOn", { name: av }) : t(defenderPaused(s) ? "cm.live.pr.avPausedText" : "cm.live.pr.avOffText") };
     }
     case "performance": {
       const l = e.data as StartupEntry[];

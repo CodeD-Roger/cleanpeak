@@ -277,7 +277,7 @@ describe("antivirus en marche", () => {
   it.each([
     [s([["Avast", true]], false, false), ["Avast"], "ok"],
     [s([], true, true), ["Microsoft Defender"], "ok"],
-    [s([], true, false), [], "unknown"],
+    [s([], true, false), [], "check"],
     [s([], null, null), [], "unknown"],
     [s([["Avast", false]], false, false), [], "check"],
     [s([["Avast", false]], true, true), ["Microsoft Defender"], "ok"],

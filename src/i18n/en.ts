@@ -626,6 +626,8 @@ export const en: Dict = {
   "cm.live.pr.avOn": "{name} is on",
   "cm.live.pr.avOff": "Antivirus is off",
   "cm.live.pr.avUnknown": "Antivirus not identified",
+  "cm.live.pr.avPaused": "Real-time protection is off",
+  "cm.live.pr.avPausedText": "Microsoft Defender is installed but is not watching this PC.",
   "cm.live.pr.avOnText": "Windows reports your antivirus as running.",
   "cm.live.pr.avOffText": "Windows reports no running antivirus.",
   "cm.live.pr.fw": "Firewall on for {on} of {count} profiles",
