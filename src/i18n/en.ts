@@ -287,6 +287,7 @@ export const en: Dict = {
   "settings.autoPurge": "Automatically empty the quarantine after",
   "settings.autoPurge.days": "{days} days",
   "settings.autoPurge.never": "never",
+  "settings.autoPurge.scope": "Only applies to files quarantined since it was turned on; older ones stay until you empty the quarantine.",
   "settings.autoPurge.error": "Last automatic purge incomplete: {message}",
   "settings.rules": "Cleanup rules",
   "settings.rulesHint": "A disabled rule is no longer scanned.",

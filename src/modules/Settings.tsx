@@ -94,6 +94,7 @@ export function Settings() {
                 </option>
               ))}
             </select>
+            {s.auto_purge_days != null && <span className="faint">{t("settings.autoPurge.scope")}</span>}
           </div>
           {s.auto_purge_error && <Note kind="warn">{t("settings.autoPurge.error", { message: s.auto_purge_error })}</Note>}
         </>

@@ -360,19 +360,22 @@ impl Quarantine {
                         reason: SkipReason::Vanished,
                     },
                     // Sorti de la quarantaine pendant une restauration : on le retrouve.
+                    // Restauration demandée mais non tranchable (accès impossible) : l'intention est
+                    // conservée et retentée au prochain démarrage ; jamais « moved », donc jamais
+                    // purgée (revue Codex 3, C4).
+                    (ItemStatus::Restoring, Err(_)) => ItemStatus::Restoring,
                     (ItemStatus::Restoring | ItemStatus::Unresolved, Ok(false)) => {
                         match find_restored(&it) {
                             Some(to) => ItemStatus::Restored { to },
                             None => ItemStatus::Unresolved,
                         }
                     }
-                    (
-                        ItemStatus::Pending | ItemStatus::Restoring | ItemStatus::Unresolved,
-                        Err(_),
-                    ) => ItemStatus::Unresolved,
+                    (ItemStatus::Pending | ItemStatus::Unresolved, Err(_)) => {
+                        ItemStatus::Unresolved
+                    }
                     (other, _) => other.clone(),
                 };
-                if next == ItemStatus::Unresolved {
+                if matches!(next, ItemStatus::Unresolved | ItemStatus::Restoring) {
                     unresolved = true;
                 }
                 m.items[i].status = next;
@@ -393,7 +396,7 @@ impl Quarantine {
     /// chaque opération. Restauration en cours ou échouée, non résolu : jamais purgés.
     pub fn purge(
         &self,
-        eligible: &dyn Fn(&Manifest) -> bool,
+        eligible: &dyn Fn(&Manifest, &Item) -> bool,
         keep_going: &dyn Fn() -> bool,
         now: i64,
     ) -> std::io::Result<PurgeOutcome> {
@@ -411,11 +414,13 @@ impl Quarantine {
                 unreadable += 1;
                 continue;
             };
-            if !eligible(&m) {
+            // Un nettoyage encore en cours (ou interrompu, non réconcilié) n'est jamais purgé.
+            if m.state != OpState::Complete {
                 continue;
             }
             let targets: Vec<usize> = (0..m.items.len())
                 .filter(|&i| matches!(m.items[i].status, ItemStatus::Moved))
+                .filter(|&i| eligible(&m, &m.items[i]))
                 .collect();
             if targets.is_empty() {
                 continue;
@@ -429,7 +434,15 @@ impl Quarantine {
                 continue;
             }
             let dir = self.files_dir(&m.operation_id);
+            let mut stopped = false;
             for &i in &targets {
+                // Arrêt demandé (réglage changé) : vérifié avant CHAQUE fichier ; le reste du lot
+                // redevient simplement « en quarantaine » (revue Codex 3, E18).
+                if stopped || !keep_going() {
+                    stopped = true;
+                    m.items[i].status = ItemStatus::Moved;
+                    continue;
+                }
                 let it = m.items[i].clone();
                 let q = dir.join(it.n.to_string());
                 m.items[i].status = match safefs::delete_verified(&q, &it.expected(), &dir) {
@@ -453,6 +466,11 @@ impl Quarantine {
                 out.warning = Some(format!(
                     "journal non écrit ({e}) : l'état sera réconcilié au prochain démarrage"
                 ));
+            }
+            if stopped {
+                out.warning =
+                    Some("purge interrompue : réglage modifié pendant l'opération".into());
+                break;
             }
         }
         out.failed = crate::model::count_skips(failures);
@@ -509,9 +527,12 @@ impl Quarantine {
                     }
                     ItemStatus::Restored { to }
                 }
+                // Restauration incertaine : l'intention reste « restoring » ; la reprise au
+                // démarrage la tranche (retrouvé dehors → restauré ; encore dedans → échec
+                // restaurable). Jamais « unresolved », qui pourrait redevenir « moved ».
                 Err(SkipReason::Uncertain) => {
                     failures.push(SkipReason::Uncertain);
-                    ItemStatus::Unresolved
+                    ItemStatus::Restoring
                 }
                 Err(reason) => {
                     failures.push(reason);

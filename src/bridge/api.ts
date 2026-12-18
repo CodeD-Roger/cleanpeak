@@ -80,7 +80,8 @@ export const api = {
   cleanupExecute: (sessionId: string, ids: string[], mode: DeletionMode) =>
     call<CleanupOutcome>("cleanup_execute", { sessionId, ids, mode }),
   /** Purge des seules opérations affichées et confirmées. */
-  quarantinePurge: (operations: string[]) => call<PurgeOutcome>("quarantine_purge", { operations }),
+  quarantinePurge: (items: { operation_id: string; n: number }[]) =>
+    call<PurgeOutcome>("quarantine_purge", { items }),
   deletionModeSet: (mode: DeletionMode) => call<void>("deletion_mode_set", { mode }),
   autoPurgeSet: (days: number | null) => call<void>("auto_purge_set", { days }),
   quarantineList: () => call<QuarantineList>("quarantine_list"),

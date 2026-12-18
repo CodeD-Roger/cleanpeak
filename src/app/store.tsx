@@ -55,7 +55,8 @@ interface Store {
   cancelScan: () => void;
   setSelection: (s: Set<string>) => void;
   /** `mode` = celui AFFICHÉ sur le bouton confirmé par l'utilisateur, transmis tel quel. */
-  clean: (mode: DeletionMode) => Promise<CleanupOutcome>;
+  /** `ids` : instantané confirmé (suppression définitive) ; sinon la sélection courante. */
+  clean: (mode: DeletionMode, ids?: string[]) => Promise<CleanupOutcome>;
   planExpired: () => boolean;
 }
 
@@ -148,10 +149,10 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     return Date.now() - scan.receivedAt > r.expires_in_secs * 1000;
   }, [scan.report, scan.receivedAt]);
 
-  const clean = useCallback(async (mode: DeletionMode) => {
+  const clean = useCallback(async (mode: DeletionMode, ids?: string[]) => {
     const r = scan.report;
     if (!r) throw new Error("no scan");
-    const outcome = await api.cleanupExecute(r.session_id, [...scan.selection], mode);
+    const outcome = await api.cleanupExecute(r.session_id, ids ?? [...scan.selection], mode);
     // Le plan est consommé côté moteur : on l'oublie aussi côté interface, sauf si une
     // nouvelle analyse l'a remplacé entre-temps.
     setScan((s) =>

@@ -150,16 +150,26 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   }, []);
   // Suppression définitive : dialogue modal (la sélection ne peut plus changer pendant qu'il est
   // ouvert) avec l'instantané de ce qui part ; Annuler a le focus (revue Codex E11).
-  const [confirming, setConfirming] = useState<{ count: number; bytes: number } | null>(null);
+  const [confirming, setConfirming] = useState<{ count: number; bytes: number; ids: string[]; session: string } | null>(null);
+  const confirmed = useRef<string[] | null>(null);
 
   const drivers = useRef({ startScan, cleanApi, mode: deletion.mode });
   drivers.current = { startScan, cleanApi, mode: deletion.mode };
+  // Sélection figée tant que la confirmation est ouverte (clavier compris, revue Codex 3 E11).
+  const onSelection = (s: Set<string>) => {
+    if (!confirming) setSelection(s);
+  };
 
   useEffect(() => {
     const c = createCleanupController({
       feed,
       scanDriver: (onEvent) => drivers.current.startScan(onEvent),
-      cleanDriver: () => drivers.current.cleanApi(drivers.current.mode),
+      cleanDriver: () => {
+        // Suppression définitive : SEULS les ids confirmés partent, jamais la sélection du moment.
+        const ids = confirmed.current ?? undefined;
+        confirmed.current = null;
+        return drivers.current.cleanApi(drivers.current.mode, ids);
+      },
       onPhase: (p) => {
         setPhase(p);
         setKnown(false);
@@ -263,7 +273,13 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     if (phase === "results" && totalBytes > 0) {
       if (!deletion.ready) return;
       if (deletion.mode === "permanent") {
-        setConfirming({ count: totals.count, bytes: totals.bytes });
+        if (!report) return;
+        setConfirming({
+          count: totals.count,
+          bytes: totals.bytes,
+          ids: [...selection],
+          session: report.session_id,
+        });
         return;
       }
       void c.clean();
@@ -466,7 +482,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
                 catTitle={tr(cat.titleKey)}
                 groupsFiles={groupsFiles}
                 selection={selection}
-                onSelection={setSelection}
+                onSelection={onSelection}
                 tr={tr}
                 locale={locale}
               />
@@ -488,8 +504,14 @@ export function CleanupView(_props: CleanupViewProps = {}) {
                 onClick={() => {
                   const snap = confirming;
                   setConfirming(null);
-                  // Garde-fou : la sélection doit être exactement celle annoncée.
-                  if (snap.count !== totals.count || snap.bytes !== totals.bytes) return;
+                  // Garde-fous : même analyse, même mode, et exactement les mêmes fichiers.
+                  const same =
+                    report?.session_id === snap.session &&
+                    deletion.mode === "permanent" &&
+                    snap.ids.length === selection.size &&
+                    snap.ids.every((id) => selection.has(id));
+                  if (!same) return;
+                  confirmed.current = snap.ids;
                   void controller.current?.clean();
                 }}
               >

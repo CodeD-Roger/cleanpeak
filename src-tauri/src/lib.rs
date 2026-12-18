@@ -62,6 +62,11 @@ struct Prefs {
     /// en suppression programmée sans un choix explicite dans Réglages.
     #[serde(default)]
     auto_purge_days: Option<u32>,
+    /// Date (s) où l'utilisateur a activé la purge automatique : seules les opérations entrées
+    /// en quarantaine depuis cette date peuvent être purgées automatiquement. Absente = aucune
+    /// purge automatique, même si une durée est enregistrée (revue Codex 3, C2).
+    #[serde(default)]
+    auto_purge_since: Option<i64>,
 }
 
 /// Bornes de la purge automatique (jours). 0 n'est JAMAIS « tout » : c'est refusé.
@@ -75,6 +80,7 @@ impl Default for Prefs {
             theme: None,
             deletion_mode: DeletionMode::Quarantine,
             auto_purge_days: None,
+            auto_purge_since: None,
         }
     }
 }
@@ -456,26 +462,36 @@ fn auto_purge_set(state: State<AppState>, days: Option<u32>) -> Res<()> {
         return Err(err("invalid", "durée de conservation invalide"));
     }
     state.0.update_prefs(|p| {
+        // La date d'activation ne bouge pas si l'on change seulement de durée.
+        p.auto_purge_since = match (days, p.auto_purge_since) {
+            (None, _) => None,
+            (Some(_), Some(t)) => Some(t),
+            (Some(_), None) => Some(cleanpeak_core::model::now_secs()),
+        };
         p.auto_purge_days = days;
         Ok(())
     })
 }
 
-/// « Vider la quarantaine » : supprime définitivement les éléments en quarantaine des SEULES
-/// opérations affichées et confirmées (revue Codex C5) : un lot arrivé après l'affichage n'est
-/// jamais emporté.
+#[derive(Deserialize)]
+struct PurgeItem {
+    operation_id: String,
+    n: u32,
+}
+
+/// « Vider la quarantaine » : supprime définitivement les SEULS éléments affichés et confirmés
+/// (opération + numéro). Un élément arrivé après l'affichage n'est jamais emporté (revue
+/// Codex C5).
 #[tauri::command]
-async fn quarantine_purge(
-    state: State<'_, AppState>,
-    operations: Vec<String>,
-) -> Res<PurgeOutcome> {
-    if operations.is_empty() || operations.len() > 10_000 {
+async fn quarantine_purge(state: State<'_, AppState>, items: Vec<PurgeItem>) -> Res<PurgeOutcome> {
+    if items.is_empty() || items.len() > 2_000_000 {
         return Err(err("invalid", "sélection de purge invalide"));
     }
+    let items: Vec<(String, u32)> = items.into_iter().map(|i| (i.operation_id, i.n)).collect();
     let s = state.0.clone();
     blocking(move || {
         s.engine()?
-            .purge_operations(&operations)
+            .purge_items(&items)
             .map_err(|e| err(e.code(), e.to_string()))
     })
     .await
@@ -670,17 +686,16 @@ fn spawn_auto_purge(s: Arc<Inner>) {
         std::thread::sleep(std::time::Duration::from_secs(60));
         loop {
             let current = |s: &Inner| {
-                s.prefs
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .auto_purge_days
+                let p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
+                p.auto_purge_days
                     .and_then(std::num::NonZeroU32::new)
+                    .zip(p.auto_purge_since)
             };
-            if let (Some(days), Ok(engine)) = (current(&s), s.engine()) {
-                // La durée est relue avant chaque opération : « Jamais » ou une durée plus
-                // longue choisie pendant la purge arrête la suite (revue Codex E18).
-                let still = || current(&s) == Some(days);
-                let message = match engine.purge_expired(days, &still) {
+            if let (Some((days, since)), Ok(engine)) = (current(&s), s.engine()) {
+                // Le réglage est relu avant chaque fichier : « Jamais » ou une autre durée
+                // choisie pendant la purge arrête la suite (revue Codex E18).
+                let still = || current(&s) == Some((days, since));
+                let message = match engine.purge_expired(days, since, &still) {
                     Ok(out) if out.failed.is_empty() && out.warning.is_none() => None,
                     Ok(out) => Some(out.warning.unwrap_or_else(|| {
                         let n: u64 = out.failed.iter().map(|f| f.count).sum();

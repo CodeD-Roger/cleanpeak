@@ -285,6 +285,7 @@ export const fr = {
   "settings.autoPurge": "Vider automatiquement la quarantaine après",
   "settings.autoPurge.days": "{days} jours",
   "settings.autoPurge.never": "jamais",
+  "settings.autoPurge.scope": "Ne concerne que les fichiers mis en quarantaine depuis l'activation ; les plus anciens restent jusqu'à ce que vous vidiez la quarantaine.",
   "settings.autoPurge.error": "Dernière purge automatique incomplète : {message}",
   "settings.rules": "Règles de nettoyage",
   "settings.rulesHint": "Une règle désactivée n'est plus analysée.",

@@ -495,31 +495,54 @@ impl Engine {
         Ok(outcome)
     }
 
-    /// « Vider la quarantaine » : seulement les opérations affichées et confirmées ; un lot
-    /// arrivé après l'affichage n'est jamais emporté (revue Codex C5).
-    pub fn purge_operations(&self, operations: &[String]) -> Result<PurgeOutcome, EngineError> {
-        let wanted: HashSet<&str> = operations.iter().map(String::as_str).collect();
-        self.purge_with(&|m| wanted.contains(m.operation_id.as_str()), &|| true)
+    /// « Vider la quarantaine » : seulement les éléments affichés et confirmés (opération +
+    /// numéro) ; un élément arrivé après l'affichage, même dans une opération listée, n'est
+    /// jamais emporté (revue Codex C5).
+    pub fn purge_items(&self, items: &[(String, u32)]) -> Result<PurgeOutcome, EngineError> {
+        let wanted: HashSet<(&str, u32)> = items.iter().map(|(o, n)| (o.as_str(), *n)).collect();
+        self.purge_with(
+            &|m, it| wanted.contains(&(m.operation_id.as_str(), it.n)),
+            &|| true,
+        )
     }
 
     /// Purge automatique : opérations entrées en quarantaine depuis au moins `days` jours (jamais
-    /// zéro). Une date absente ou future bloque. `keep_going` est relu entre les opérations.
+    /// zéro) ET après `since`, date à laquelle l'utilisateur a activé la purge automatique : ce
+    /// qui était en quarantaine avant ce choix n'est jamais purgé automatiquement (revue Codex
+    /// 3, C2). Une date absente ou future bloque. `keep_going` est relu avant chaque fichier.
     pub fn purge_expired(
         &self,
         days: std::num::NonZeroU32,
+        since: i64,
         keep_going: &dyn Fn() -> bool,
     ) -> Result<PurgeOutcome, EngineError> {
-        let now = now_secs();
+        self.purge_expired_at(days, since, now_secs(), keep_going)
+    }
+
+    /// `purge_expired` avec une horloge donnée (tests).
+    pub fn purge_expired_at(
+        &self,
+        days: std::num::NonZeroU32,
+        since: i64,
+        now: i64,
+        keep_going: &dyn Fn() -> bool,
+    ) -> Result<PurgeOutcome, EngineError> {
         let min = i64::from(days.get()) * 86_400;
         self.purge_with(
-            &|m| m.created_at > 0 && m.created_at <= now && now - m.created_at >= min,
+            &|m, _| {
+                m.created_at > 0
+                    && since > 0
+                    && m.created_at >= since
+                    && m.created_at <= now
+                    && now - m.created_at >= min
+            },
             keep_going,
         )
     }
 
     fn purge_with(
         &self,
-        eligible: &dyn Fn(&crate::quarantine::Manifest) -> bool,
+        eligible: &dyn Fn(&crate::quarantine::Manifest, &Item) -> bool,
         keep_going: &dyn Fn() -> bool,
     ) -> Result<PurgeOutcome, EngineError> {
         if !self.mutation_enabled {

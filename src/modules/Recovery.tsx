@@ -23,12 +23,8 @@ export function Recovery() {
   const [limit, setLimit] = useState(300);
   const [result, setResult] = useState<RestoreOutcome | null>(null);
   // Opérations figées à l'ouverture du dialogue : seules elles seront purgées (revue Codex C5).
-  const [askPurge, setAskPurge] = useState<{ ops: string[]; count: number; bytes: number } | null>(null);
+  const [askPurge, setAskPurge] = useState<{ items: { operation_id: string; n: number }[]; count: number; bytes: number } | null>(null);
   const [purged, setPurged] = useState<PurgeOutcome | null>(null);
-  const total = (ops ?? []).reduce(
-    (a, o) => ({ count: a.count + o.in_quarantine, bytes: a.bytes + o.bytes_in_quarantine }),
-    { count: 0, bytes: 0 },
-  );
   const canRestore = info.capabilities.cleanup && !demo;
 
   const load = useCallback(() => {
@@ -52,11 +48,23 @@ export function Recovery() {
     }
   };
 
+  // Seuls les fichiers « en quarantaine » affichés, au fichier près (revue Codex 3, C5) : une
+  // restauration échouée ou un fichier arrivé après l'affichage n'est jamais emporté.
+  const purgeable = (ops ?? []).flatMap((o) =>
+    o.items.filter((i) => i.status === "moved").map((i) => ({ operation_id: o.operation_id, n: i.n, size: i.size })),
+  );
+  const openPurge = () =>
+    setAskPurge({
+      items: purgeable.map(({ operation_id, n }) => ({ operation_id, n })),
+      count: purgeable.length,
+      bytes: purgeable.reduce((a, i) => a + i.size, 0),
+    });
+
   const purge = async () => {
     setBusy(true);
     try {
       if (!askPurge) return;
-      setPurged(await api.quarantinePurge(askPurge.ops));
+      setPurged(await api.quarantinePurge(askPurge.items));
       load();
     } catch (e) {
       setError(e);
@@ -77,13 +85,7 @@ export function Recovery() {
             <button className="btn" disabled={!info.capabilities.panels || demo} onClick={() => api.quarantineReveal().catch(setError)}>
               <FolderOpen aria-hidden="true" /> {t("recovery.openFolder")}
             </button>
-            <button className="btn danger" disabled={!canRestore || total.count === 0 || busy} onClick={() =>
-                setAskPurge({
-                  ops: (ops ?? []).filter((o) => o.in_quarantine > 0).map((o) => o.operation_id),
-                  count: total.count,
-                  bytes: total.bytes,
-                })
-              }>
+            <button className="btn danger" disabled={!canRestore || purgeable.length === 0 || busy} onClick={openPurge}>
               <Trash2 aria-hidden="true" /> {t("recovery.purge")}
             </button>
           </>

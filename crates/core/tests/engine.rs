@@ -920,37 +920,53 @@ fn purge_empties_quarantine_and_respects_age() {
         DeletionMode::Quarantine,
     )
     .unwrap();
-    let now = cleanpeak_core::model::now_secs();
+    let created = eng.quarantine().list().unwrap().operations[0].created_at;
     let week = 7 * 86_400;
-    let aged = |m: &cleanpeak_core::quarantine::Manifest, at: i64| {
-        m.created_at > 0 && m.created_at <= at && at - m.created_at >= week
-    };
+    let days = std::num::NonZeroU32::new(7).unwrap();
+    let since = created - 1; // purge automatique activée juste avant ce nettoyage
     let yes = || true;
     // 6 j 23 h 59 min 59 s : conservé.
-    let at = now + week - 1;
-    let o = eng.quarantine().purge(&|m| aged(m, at), &yes, at).unwrap();
+    let o = eng
+        .purge_expired_at(days, since, created + week - 1, &yes)
+        .unwrap();
     assert_eq!(o.purged, 0);
     assert_eq!(
         eng.quarantine().list().unwrap().operations[0].in_quarantine,
         2
     );
     // Une date d'entrée dans le futur bloque la purge automatique.
-    let at = now - 10;
-    let o = eng.quarantine().purge(&|m| aged(m, at), &yes, at).unwrap();
-    assert_eq!(o.purged, 0);
-    // Réglage changé pendant la purge : rien n'est touché.
-    let at = now + week + 1;
     let o = eng
-        .quarantine()
-        .purge(&|m| aged(m, at), &|| false, at)
+        .purge_expired_at(days, since, created - 10, &yes)
         .unwrap();
     assert_eq!(o.purged, 0);
+    // Quarantaine antérieure à l'activation de la purge automatique : jamais purgée.
+    let o = eng
+        .purge_expired_at(days, created + 1, created + 30 * week, &yes)
+        .unwrap();
+    assert_eq!(o.purged, 0);
+    // Réglage changé pendant la purge : rien n'est touché, le lot reste restaurable.
+    let at = created + week + 1;
+    let o = eng.purge_expired_at(days, since, at, &|| false).unwrap();
+    assert_eq!(o.purged, 0);
     assert!(o.warning.is_some());
-    // 7 jours : purgé.
-    let o = eng.quarantine().purge(&|m| aged(m, at), &yes, at).unwrap();
-    assert_eq!((o.purged, o.bytes_purged), (2, 25));
+    assert_eq!(
+        eng.quarantine().list().unwrap().operations[0].in_quarantine,
+        2
+    );
+    // Arrêt demandé APRÈS le premier fichier : un seul purgé, l'autre conservé.
+    let calls = std::cell::Cell::new(0);
+    let once = || {
+        calls.set(calls.get() + 1);
+        calls.get() <= 2 // 1 appel avant l'opération + 1 avant le premier fichier
+    };
+    let o = eng.purge_expired_at(days, since, at, &once).unwrap();
+    assert_eq!(o.purged, 1);
+    // 7 jours : le reste est purgé.
+    let o = eng.purge_expired_at(days, since, at, &yes).unwrap();
+    assert_eq!(o.purged, 1);
     let op = &eng.quarantine().list().unwrap().operations[0];
     assert_eq!((op.in_quarantine, op.purged), (0, 2));
+    assert_eq!(op.items.iter().map(|i| i.size).sum::<u64>(), 25);
     // Plus rien à restaurer.
     let out = eng.restore(&op.operation_id, None).unwrap();
     assert_eq!(out.restored, 0);
@@ -972,9 +988,7 @@ fn manual_purge_never_touches_foreign_files() {
         .unwrap();
     let files = eng.quarantine().base().join(&o.operation_id).join("files");
     std::fs::write(files.join("intrus.txt"), b"x").unwrap();
-    let p = eng
-        .purge_operations(std::slice::from_ref(&o.operation_id))
-        .unwrap();
+    let p = eng.purge_items(&[(o.operation_id.clone(), 0)]).unwrap();
     assert_eq!(p.purged, 1);
     assert!(files.join("intrus.txt").exists());
 }
@@ -1004,9 +1018,16 @@ fn manual_purge_only_takes_the_confirmed_operations() {
             DeletionMode::Quarantine,
         )
         .unwrap();
-    let p = eng
-        .purge_operations(std::slice::from_ref(&first.operation_id))
-        .unwrap();
+    let shown: Vec<(String, u32)> = eng
+        .quarantine()
+        .list()
+        .unwrap()
+        .operations
+        .iter()
+        .filter(|o| o.operation_id == first.operation_id)
+        .flat_map(|o| o.items.iter().map(|i| (o.operation_id.clone(), i.n)))
+        .collect();
+    let p = eng.purge_items(&shown).unwrap();
     assert_eq!((p.purged, p.bytes_purged), (1, 10));
     let list = eng.quarantine().list().unwrap();
     let kept = list
@@ -1094,4 +1115,40 @@ fn recycle_bin_on_real_windows_writes_an_explorer_compatible_entry() {
         }
         Err(e) => panic!("échec inattendu : {e:?}"),
     }
+}
+
+#[test]
+fn an_interrupted_restore_is_never_purged() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let o = eng
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
+        .unwrap();
+    // Simule une coupure pendant la restauration : intention « restoring » journalisée.
+    let mf = eng
+        .quarantine()
+        .base()
+        .join(&o.operation_id)
+        .join("manifest.json");
+    let raw = std::fs::read_to_string(&mf).unwrap();
+    assert!(raw.contains(r#""kind": "moved""#), "{raw}");
+    std::fs::write(
+        &mf,
+        raw.replace(r#""kind": "moved""#, r#""kind": "restoring""#),
+    )
+    .unwrap();
+    drop(eng);
+    let eng = engine(&e); // la reprise au démarrage tranche
+    let p = eng.purge_items(&[(o.operation_id.clone(), 0)]).unwrap();
+    assert_eq!(p.purged, 0, "une restauration demandée protège le fichier");
+    let out = eng.restore(&o.operation_id, None).unwrap();
+    assert_eq!(out.restored, 1);
+    assert!(e.temp.join("a.tmp").exists());
 }
