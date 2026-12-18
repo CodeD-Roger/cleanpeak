@@ -40,6 +40,7 @@ import { useI18n } from "../../i18n";
 import { formatBytes, formatDate, formatNumber } from "../../lib/format";
 import type { CandidateView, DeletionMode } from "../../bridge/types";
 import { api } from "../../bridge/api";
+import { Dialog } from "../../components/ui";
 import {
   filesByGroup,
   groupState,
@@ -121,24 +122,35 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   // référence pour que le contrôleur (et sa phase) survive à ces changements.
   // Mode de suppression lu dans les Réglages à l'ouverture de la vue ; c'est CE mode, affiché
   // sous le bouton, qui est transmis au moteur (jamais relu au moment de l'exécution).
-  const [deletion, setDeletion] = useState<{ mode: DeletionMode; autoDays: number | null; error: string | null }>({
-    mode: "quarantine",
-    autoDays: null,
-    error: null,
-  });
+  // `ready` : tant que les Réglages ne sont pas lus, Nettoyer reste inactif (revue Codex M12).
+  const [deletion, setDeletion] = useState<{
+    mode: DeletionMode;
+    autoDays: number | null;
+    error: string | null;
+    ready: boolean;
+  }>({ mode: "quarantine", autoDays: null, error: null, ready: false });
   useEffect(() => {
     let live = true;
     api
       .settingsGet()
-      .then((s) => live && setDeletion({ mode: s.deletion_mode, autoDays: s.auto_purge_days, error: null }))
+      .then((s) => live && setDeletion({ mode: s.deletion_mode, autoDays: s.auto_purge_days, error: null, ready: true }))
+      // Réglages illisibles : repli sur la quarantaine (restaurable), affiché sous le bouton.
       .catch((e: unknown) =>
-        live && setDeletion({ mode: "quarantine", autoDays: null, error: e instanceof Error ? e.message : String(e) }),
+        live &&
+        setDeletion({
+          mode: "quarantine",
+          autoDays: null,
+          error: e instanceof Error ? e.message : String(e),
+          ready: true,
+        }),
       );
     return () => {
       live = false;
     };
   }, []);
-  const [confirming, setConfirming] = useState(false);
+  // Suppression définitive : dialogue modal (la sélection ne peut plus changer pendant qu'il est
+  // ouvert) avec l'instantané de ce qui part ; Annuler a le focus (revue Codex E11).
+  const [confirming, setConfirming] = useState<{ count: number; bytes: number } | null>(null);
 
   const drivers = useRef({ startScan, cleanApi, mode: deletion.mode });
   drivers.current = { startScan, cleanApi, mode: deletion.mode };
@@ -151,7 +163,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
       onPhase: (p) => {
         setPhase(p);
         setKnown(false);
-        setConfirming(false);
+        setConfirming(null);
       },
     });
     controller.current = c;
@@ -249,9 +261,9 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     const c = controller.current;
     if (!c || engineDown) return;
     if (phase === "results" && totalBytes > 0) {
-      // Suppression définitive : un second clic confirme (action irréversible).
-      if (deletion.mode === "permanent" && !confirming) {
-        setConfirming(true);
+      if (!deletion.ready) return;
+      if (deletion.mode === "permanent") {
+        setConfirming({ count: totals.count, bytes: totals.bytes });
         return;
       }
       void c.clean();
@@ -284,7 +296,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     text = totalBytes > 0 ? "" : tr("cc5.results.nothing.desc");
     cta =
       totalBytes > 0 && totals.count > 0
-        ? confirming
+        ? deletion.mode === "permanent"
           ? tr("cc5.confirm.permanent", { size: formatBytes(selectedBytes, locale) })
           : tr("cc5.results.cleanWithSize", { size: formatBytes(selectedBytes, locale) })
         : tr("cc5.results.restart");
@@ -339,7 +351,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
 
   const primaryDisabled =
     !!engineDown ||
-    (phase === "results" && totalBytes > 0 && (totals.count === 0 || !canClean || planExpired()));
+    (phase === "results" && totalBytes > 0 && (totals.count === 0 || !canClean || planExpired() || !deletion.ready));
 
   const cleanDisabledReason =
     phase === "results" && totalBytes > 0 && !canClean
@@ -423,22 +435,14 @@ export function CleanupView(_props: CleanupViewProps = {}) {
 
         {phase === "results" && totalBytes > 0 && !cleanDisabledReason && (
           <p className={`cc5-mode cc5-mode-${deletion.mode}`} role="note">
-            {confirming
-              ? tr("cc5.confirm.note")
-              : deletion.error
-                ? tr("cc5.mode.unknown", { message: deletion.error })
-                : deletion.mode === "quarantine" && deletion.autoDays
-                  ? tr("cc5.mode.quarantine.auto", { days: deletion.autoDays })
-                  : tr(`cc5.mode.${deletion.mode}`)}{" "}
-            {confirming ? (
-              <button type="button" className="cc5-link" onClick={() => setConfirming(false)}>
-                {tr("cc5.confirm.cancel")}
-              </button>
-            ) : (
-              <button type="button" className="cc5-link" onClick={() => go("settings")}>
-                {tr("cc5.mode.change")}
-              </button>
-            )}
+            {deletion.error
+              ? tr("cc5.mode.unknown", { message: deletion.error })
+              : deletion.mode === "quarantine" && deletion.autoDays
+                ? tr("cc5.mode.quarantine.auto", { days: deletion.autoDays })
+                : tr(`cc5.mode.${deletion.mode}`)}{" "}
+            <button type="button" className="cc5-link" onClick={() => go("settings")}>
+              {tr("cc5.mode.change")}
+            </button>
           </p>
         )}
 
@@ -470,6 +474,38 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           </div>
         )}
       </div>
+      {confirming && (
+        <Dialog
+          title={tr("cc5.confirm.title")}
+          onClose={() => setConfirming(null)}
+          actions={
+            <>
+              <button className="btn" onClick={() => setConfirming(null)}>
+                {tr("cc5.confirm.cancel")}
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  const snap = confirming;
+                  setConfirming(null);
+                  // Garde-fou : la sélection doit être exactement celle annoncée.
+                  if (snap.count !== totals.count || snap.bytes !== totals.bytes) return;
+                  void controller.current?.clean();
+                }}
+              >
+                {tr("cc5.confirm.go")}
+              </button>
+            </>
+          }
+        >
+          <p>
+            {tr("cc5.confirm.body", {
+              count: formatNumber(confirming.count, locale),
+              size: formatBytes(confirming.bytes, locale),
+            })}
+          </p>
+        </Dialog>
+      )}
     </section>
   );
 }

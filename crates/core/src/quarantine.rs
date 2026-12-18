@@ -349,7 +349,12 @@ impl Quarantine {
                     (ItemStatus::Purging, Ok(false)) => ItemStatus::Purged { at: now_secs() },
                     (ItemStatus::Purging, Err(_)) => ItemStatus::Unresolved,
                     (ItemStatus::Pending | ItemStatus::Unresolved, Ok(true)) => ItemStatus::Moved,
-                    (ItemStatus::Restoring, Ok(true)) => ItemStatus::Moved,
+                    // Restauration DEMANDÉE puis interrompue : le fichier reste restaurable mais
+                    // n'est plus « simplement en quarantaine » : `RestoreFailed` l'exclut de toute
+                    // purge (revue Codex C4).
+                    (ItemStatus::Restoring, Ok(true)) => ItemStatus::RestoreFailed {
+                        reason: SkipReason::Uncertain,
+                    },
                     // Jamais parti : toujours à sa place (ou disparu indépendamment de nous).
                     (ItemStatus::Pending, Ok(false)) => ItemStatus::Skipped {
                         reason: SkipReason::Vanished,
@@ -382,20 +387,31 @@ impl Quarantine {
         Ok(repaired)
     }
 
-    /// Supprime définitivement les éléments en quarantaine depuis au moins `min_age_secs`
-    /// (0 = tous). Seuls les éléments `moved` d'un manifeste valide sont concernés ; chaque
-    /// fichier est revérifié (identité, taille, dates) et supprimé par son handle. Les fichiers
-    /// étrangers au manifeste ne sont jamais touchés. Une date d'entrée future ou absente
-    /// bloque la purge automatique (`min_age_secs > 0`).
-    pub fn purge(&self, min_age_secs: i64, now: i64) -> std::io::Result<PurgeOutcome> {
-        let (ids, _) = self.op_ids()?;
+    /// Supprime définitivement les éléments `moved` des opérations retenues par `eligible`.
+    /// Chaque fichier est revérifié (identité, taille, dates) et supprimé par son handle ; les
+    /// fichiers étrangers au manifeste ne sont jamais touchés ; `keep_going` est consulté avant
+    /// chaque opération. Restauration en cours ou échouée, non résolu : jamais purgés.
+    pub fn purge(
+        &self,
+        eligible: &dyn Fn(&Manifest) -> bool,
+        keep_going: &dyn Fn() -> bool,
+        now: i64,
+    ) -> std::io::Result<PurgeOutcome> {
+        let (ids, invalid) = self.op_ids()?;
         let mut out = PurgeOutcome::default();
         let mut failures = vec![];
+        let mut unreadable = invalid;
         for id in ids {
-            let Ok(mut m) = self.load(&id) else { continue };
-            if min_age_secs > 0
-                && (m.created_at <= 0 || m.created_at > now || now - m.created_at < min_age_secs)
-            {
+            if !keep_going() {
+                out.warning =
+                    Some("purge interrompue : réglage modifié pendant l'opération".into());
+                break;
+            }
+            let Ok(mut m) = self.load(&id) else {
+                unreadable += 1;
+                continue;
+            };
+            if !eligible(&m) {
                 continue;
             }
             let targets: Vec<usize> = (0..m.items.len())
@@ -440,6 +456,11 @@ impl Quarantine {
             }
         }
         out.failed = crate::model::count_skips(failures);
+        if unreadable > 0 && out.warning.is_none() {
+            out.warning = Some(format!(
+                "{unreadable} entrée(s) de quarantaine illisible(s) ignorée(s) : leurs fichiers restent en place"
+            ));
+        }
         Ok(out)
     }
 

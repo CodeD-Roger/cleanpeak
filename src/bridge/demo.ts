@@ -250,7 +250,8 @@ export const demo = {
         throw refused("le nettoyage");
       case "quarantine_purge":
         throw refused("la purge de la quarantaine");
-      case "deletion_set":
+      case "deletion_mode_set":
+      case "auto_purge_set":
         throw refused("la modification des réglages");
       case "quarantine_restore":
         throw refused("la restauration");

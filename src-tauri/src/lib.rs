@@ -57,13 +57,15 @@ struct Prefs {
     #[serde(default)]
     deletion_mode: DeletionMode,
     /// Purge automatique de la quarantaine après ce nombre de jours ; absent = jamais.
-    #[serde(default = "default_auto_purge")]
+    /// OPT-IN (revue Codex C2/C3) : jamais activée par défaut, ni pour une préférence absente,
+    /// illisible ou hors bornes — une mise à jour ne transforme jamais une quarantaine existante
+    /// en suppression programmée sans un choix explicite dans Réglages.
+    #[serde(default)]
     auto_purge_days: Option<u32>,
 }
 
-fn default_auto_purge() -> Option<u32> {
-    Some(7)
-}
+/// Bornes de la purge automatique (jours). 0 n'est JAMAIS « tout » : c'est refusé.
+const AUTO_PURGE_RANGE: std::ops::RangeInclusive<u32> = 1..=365;
 
 impl Default for Prefs {
     fn default() -> Self {
@@ -72,7 +74,7 @@ impl Default for Prefs {
             locale: None,
             theme: None,
             deletion_mode: DeletionMode::Quarantine,
-            auto_purge_days: default_auto_purge(),
+            auto_purge_days: None,
         }
     }
 }
@@ -138,16 +140,30 @@ fn load_prefs(data_dir: &Option<PathBuf>) -> (Prefs, Option<String>) {
         return (Prefs::default(), None);
     };
     match std::fs::read(&path) {
-        Ok(raw) => match serde_json::from_slice(&raw) {
-            Ok(p) => (p, None),
-            // Réglages illisibles : on repart des défauts, mais on le signale.
-            Err(e) => (
-                Prefs::default(),
-                Some(format!(
-                    "réglages illisibles, valeurs par défaut utilisées : {e}"
-                )),
-            ),
-        },
+        Ok(raw) => {
+            match serde_json::from_slice::<Prefs>(&raw) {
+                Ok(mut p) => {
+                    // Une durée hors bornes désactive la purge automatique (jamais « tout purger »).
+                    if p.auto_purge_days
+                        .is_some_and(|d| !AUTO_PURGE_RANGE.contains(&d))
+                    {
+                        p.auto_purge_days = None;
+                        return (
+                        p,
+                        Some("durée de purge automatique invalide : purge automatique désactivée".into()),
+                    );
+                    }
+                    (p, None)
+                }
+                // Réglages illisibles : on repart des défauts, mais on le signale.
+                Err(e) => (
+                    Prefs::default(),
+                    Some(format!(
+                        "réglages illisibles, valeurs par défaut utilisées : {e}"
+                    )),
+                ),
+            }
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Prefs::default(), None),
         Err(e) => (Prefs::default(), Some(format!("réglages illisibles : {e}"))),
     }
@@ -420,33 +436,46 @@ async fn exclusion_add(app: AppHandle, state: State<'_, AppState>) -> Res<bool> 
     .await
 }
 
-/// Mode de suppression et purge automatique (jours, 1 à 365, ou `None` = jamais).
+/// Mode de suppression appliqué aux prochains nettoyages. Commande distincte de la durée de
+/// conservation : une valeur périmée de l'une ne peut pas réécrire l'autre (revue Codex E19).
 #[tauri::command]
-fn deletion_set(
-    state: State<AppState>,
-    mode: DeletionMode,
-    auto_purge_days: Option<u32>,
-) -> Res<()> {
-    if auto_purge_days.is_some_and(|d| d == 0 || d > 365) {
-        return Err(err("invalid", "durée de conservation invalide"));
-    }
+fn deletion_mode_set(state: State<AppState>, mode: DeletionMode) -> Res<()> {
     if mode == DeletionMode::RecycleBin && !cfg!(windows) {
         return Err(err("unsupported", "la Corbeille n'existe que sous Windows"));
     }
     state.0.update_prefs(|p| {
         p.deletion_mode = mode;
-        p.auto_purge_days = auto_purge_days;
         Ok(())
     })
 }
 
-/// « Vider la quarantaine » : supprime définitivement tout ce qu'elle contient.
+/// Purge automatique de la quarantaine : 1 à 365 jours, ou `None` = jamais.
 #[tauri::command]
-async fn quarantine_purge(state: State<'_, AppState>) -> Res<PurgeOutcome> {
+fn auto_purge_set(state: State<AppState>, days: Option<u32>) -> Res<()> {
+    if days.is_some_and(|d| !AUTO_PURGE_RANGE.contains(&d)) {
+        return Err(err("invalid", "durée de conservation invalide"));
+    }
+    state.0.update_prefs(|p| {
+        p.auto_purge_days = days;
+        Ok(())
+    })
+}
+
+/// « Vider la quarantaine » : supprime définitivement les éléments en quarantaine des SEULES
+/// opérations affichées et confirmées (revue Codex C5) : un lot arrivé après l'affichage n'est
+/// jamais emporté.
+#[tauri::command]
+async fn quarantine_purge(
+    state: State<'_, AppState>,
+    operations: Vec<String>,
+) -> Res<PurgeOutcome> {
+    if operations.is_empty() || operations.len() > 10_000 {
+        return Err(err("invalid", "sélection de purge invalide"));
+    }
     let s = state.0.clone();
     blocking(move || {
         s.engine()?
-            .purge(0)
+            .purge_operations(&operations)
             .map_err(|e| err(e.code(), e.to_string()))
     })
     .await
@@ -640,20 +669,28 @@ fn spawn_auto_purge(s: Arc<Inner>) {
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(60));
         loop {
-            let days = s
-                .prefs
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .auto_purge_days;
-            if let (Some(d), Ok(engine)) = (days, s.engine()) {
-                let result = engine.purge(i64::from(d) * 86_400);
-                let message = match result {
+            let current = |s: &Inner| {
+                s.prefs
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .auto_purge_days
+                    .and_then(std::num::NonZeroU32::new)
+            };
+            if let (Some(days), Ok(engine)) = (current(&s), s.engine()) {
+                // La durée est relue avant chaque opération : « Jamais » ou une durée plus
+                // longue choisie pendant la purge arrête la suite (revue Codex E18).
+                let still = || current(&s) == Some(days);
+                let message = match engine.purge_expired(days, &still) {
                     Ok(out) if out.failed.is_empty() && out.warning.is_none() => None,
                     Ok(out) => Some(out.warning.unwrap_or_else(|| {
                         let n: u64 = out.failed.iter().map(|f| f.count).sum();
                         format!("{n} élément(s) n'ont pas pu être supprimés de la quarantaine")
                     })),
-                    Err(cleanpeak_core::EngineError::Busy) => None,
+                    // Opération en cours : retentée au tour suivant, l'ancien message est gardé.
+                    Err(cleanpeak_core::EngineError::Busy) => {
+                        std::thread::sleep(std::time::Duration::from_secs(600));
+                        continue;
+                    }
                     Err(cleanpeak_core::EngineError::Unsupported) => None,
                     Err(e) => Some(e.to_string()),
                 };
@@ -703,7 +740,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             set_appearance,
-            deletion_set,
+            deletion_mode_set,
+            auto_purge_set,
             quarantine_purge,
             system_snapshot,
             scan_start,

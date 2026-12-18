@@ -3,7 +3,8 @@
 const COMMANDS: &[&str] = &[
     "app_info",
     "set_appearance",
-    "deletion_set",
+    "deletion_mode_set",
+    "auto_purge_set",
     "quarantine_purge",
     "system_snapshot",
     "scan_start",

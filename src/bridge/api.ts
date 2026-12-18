@@ -79,9 +79,10 @@ export const api = {
   onScanProgress: (cb: (p: ScanProgress) => void) => listen<ScanProgress>("scan-progress", cb),
   cleanupExecute: (sessionId: string, ids: string[], mode: DeletionMode) =>
     call<CleanupOutcome>("cleanup_execute", { sessionId, ids, mode }),
-  quarantinePurge: () => call<PurgeOutcome>("quarantine_purge"),
-  deletionSet: (mode: DeletionMode, autoPurgeDays: number | null) =>
-    call<void>("deletion_set", { mode, autoPurgeDays }),
+  /** Purge des seules opérations affichées et confirmées. */
+  quarantinePurge: (operations: string[]) => call<PurgeOutcome>("quarantine_purge", { operations }),
+  deletionModeSet: (mode: DeletionMode) => call<void>("deletion_mode_set", { mode }),
+  autoPurgeSet: (days: number | null) => call<void>("auto_purge_set", { days }),
   quarantineList: () => call<QuarantineList>("quarantine_list"),
   quarantineRestore: (operationId: string, items: number[] | null) =>
     call<RestoreOutcome>("quarantine_restore", { operationId, items }),

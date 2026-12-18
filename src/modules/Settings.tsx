@@ -68,7 +68,7 @@ export function Settings() {
                     className="check"
                     checked={s.deletion_mode === m}
                     disabled={off || demo}
-                    onChange={() => act(api.deletionSet(m, s.auto_purge_days))}
+                    onChange={() => act(api.deletionModeSet(m))}
                   />
                 </label>
               );
@@ -85,7 +85,7 @@ export function Settings() {
               disabled={demo}
               onChange={(e) => {
                 const d = Number(e.target.value);
-                act(api.deletionSet(s.deletion_mode, d > 0 ? d : null));
+                act(api.autoPurgeSet(d > 0 ? d : null));
               }}
             >
               {[1, 3, 7, 14, 30, 0].map((d) => (

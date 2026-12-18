@@ -22,7 +22,8 @@ export function Recovery() {
   const [busy, setBusy] = useState(false);
   const [limit, setLimit] = useState(300);
   const [result, setResult] = useState<RestoreOutcome | null>(null);
-  const [askPurge, setAskPurge] = useState(false);
+  // Opérations figées à l'ouverture du dialogue : seules elles seront purgées (revue Codex C5).
+  const [askPurge, setAskPurge] = useState<{ ops: string[]; count: number; bytes: number } | null>(null);
   const [purged, setPurged] = useState<PurgeOutcome | null>(null);
   const total = (ops ?? []).reduce(
     (a, o) => ({ count: a.count + o.in_quarantine, bytes: a.bytes + o.bytes_in_quarantine }),
@@ -54,13 +55,14 @@ export function Recovery() {
   const purge = async () => {
     setBusy(true);
     try {
-      setPurged(await api.quarantinePurge());
+      if (!askPurge) return;
+      setPurged(await api.quarantinePurge(askPurge.ops));
       load();
     } catch (e) {
       setError(e);
     } finally {
       setBusy(false);
-      setAskPurge(false);
+      setAskPurge(null);
     }
   };
 
@@ -75,7 +77,13 @@ export function Recovery() {
             <button className="btn" disabled={!info.capabilities.panels || demo} onClick={() => api.quarantineReveal().catch(setError)}>
               <FolderOpen aria-hidden="true" /> {t("recovery.openFolder")}
             </button>
-            <button className="btn danger" disabled={!canRestore || total.count === 0 || busy} onClick={() => setAskPurge(true)}>
+            <button className="btn danger" disabled={!canRestore || total.count === 0 || busy} onClick={() =>
+                setAskPurge({
+                  ops: (ops ?? []).filter((o) => o.in_quarantine > 0).map((o) => o.operation_id),
+                  count: total.count,
+                  bytes: total.bytes,
+                })
+              }>
               <Trash2 aria-hidden="true" /> {t("recovery.purge")}
             </button>
           </>
@@ -194,15 +202,15 @@ export function Recovery() {
       {askPurge && (
         <Dialog
           title={t("recovery.purge")}
-          onClose={() => !busy && setAskPurge(false)}
+          onClose={() => !busy && setAskPurge(null)}
           actions={
             <>
-              <button className="btn" onClick={() => setAskPurge(false)} disabled={busy}>{t("common.cancel")}</button>
+              <button className="btn" onClick={() => setAskPurge(null)} disabled={busy} autoFocus>{t("common.cancel")}</button>
               <button className="btn danger" onClick={purge} disabled={busy}>{t("recovery.purgeConfirm")}</button>
             </>
           }
         >
-          <p>{t("recovery.confirmPurge", { count: formatNumber(total.count, locale), size: formatBytes(total.bytes, locale) })}</p>
+          <p>{t("recovery.confirmPurge", { count: formatNumber(askPurge.count, locale), size: formatBytes(askPurge.bytes, locale) })}</p>
         </Dialog>
       )}
     </div>

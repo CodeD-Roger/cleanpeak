@@ -201,7 +201,11 @@ impl Engine {
     /// puis interdit d'en démarrer une nouvelle jusqu'à `unfreeze` (échec de l'installation).
     pub fn freeze(&self) -> Result<(), EngineError> {
         let _guard = self.op_lock.try_lock().map_err(|_| EngineError::Busy)?;
-        self.frozen.store(true, std::sync::atomic::Ordering::SeqCst);
+        // Déjà gelé par une installation en cours : un second gel (donc un second dégel qui
+        // lèverait le premier) est refusé (revue Codex E17).
+        if self.frozen.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return Err(EngineError::Busy);
+        }
         Ok(())
     }
 
@@ -230,7 +234,7 @@ impl Engine {
         let session_id = random_id();
         // Identifiants de fichiers propres à CE plan (préfixe aléatoire) : un identifiant d'une
         // analyse précédente ne peut jamais désigner un fichier de celle-ci (audit Codex E6).
-        let id_prefix = &random_id()[..8];
+        let id_prefix = random_id();
         let mut records = HashMap::new();
         let mut candidates = vec![];
         let mut views = vec![];
@@ -491,15 +495,40 @@ impl Engine {
         Ok(outcome)
     }
 
-    /// Vide la quarantaine : éléments entrés depuis au moins `min_age_secs` (0 = tous).
-    pub fn purge(&self, min_age_secs: i64) -> Result<PurgeOutcome, EngineError> {
+    /// « Vider la quarantaine » : seulement les opérations affichées et confirmées ; un lot
+    /// arrivé après l'affichage n'est jamais emporté (revue Codex C5).
+    pub fn purge_operations(&self, operations: &[String]) -> Result<PurgeOutcome, EngineError> {
+        let wanted: HashSet<&str> = operations.iter().map(String::as_str).collect();
+        self.purge_with(&|m| wanted.contains(m.operation_id.as_str()), &|| true)
+    }
+
+    /// Purge automatique : opérations entrées en quarantaine depuis au moins `days` jours (jamais
+    /// zéro). Une date absente ou future bloque. `keep_going` est relu entre les opérations.
+    pub fn purge_expired(
+        &self,
+        days: std::num::NonZeroU32,
+        keep_going: &dyn Fn() -> bool,
+    ) -> Result<PurgeOutcome, EngineError> {
+        let now = now_secs();
+        let min = i64::from(days.get()) * 86_400;
+        self.purge_with(
+            &|m| m.created_at > 0 && m.created_at <= now && now - m.created_at >= min,
+            keep_going,
+        )
+    }
+
+    fn purge_with(
+        &self,
+        eligible: &dyn Fn(&crate::quarantine::Manifest) -> bool,
+        keep_going: &dyn Fn() -> bool,
+    ) -> Result<PurgeOutcome, EngineError> {
         if !self.mutation_enabled {
             return Err(EngineError::Unsupported);
         }
         let _guard = self.begin_op()?;
         let out = self
             .quarantine
-            .purge(min_age_secs, now_secs())
+            .purge(eligible, keep_going, now_secs())
             .map_err(|e| EngineError::Io(e.to_string()))?;
         if out.purged > 0 || !out.failed.is_empty() || out.warning.is_some() {
             let failed: u64 = out.failed.iter().map(|f| f.count).sum();

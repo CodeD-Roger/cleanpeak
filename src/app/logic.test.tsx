@@ -48,8 +48,9 @@ describe("logique d'interface", () => {
     for (const call of [
       () => api.cleanupExecute("demo", ["c0"], "quarantine"),
       () => api.cleanupExecute("demo", ["c0"], "permanent"),
-      () => api.quarantinePurge(),
-      () => api.deletionSet("permanent", null),
+      () => api.quarantinePurge(["op"]),
+      () => api.deletionModeSet("permanent"),
+      () => api.autoPurgeSet(1),
       () => api.quarantineRestore("x", null),
       () => api.exclusionAdd(),
       () => api.openPanel("installed_apps"),

@@ -922,18 +922,32 @@ fn purge_empties_quarantine_and_respects_age() {
     .unwrap();
     let now = cleanpeak_core::model::now_secs();
     let week = 7 * 86_400;
+    let aged = |m: &cleanpeak_core::quarantine::Manifest, at: i64| {
+        m.created_at > 0 && m.created_at <= at && at - m.created_at >= week
+    };
+    let yes = || true;
     // 6 j 23 h 59 min 59 s : conservé.
-    let o = eng.quarantine().purge(week, now + week - 1).unwrap();
+    let at = now + week - 1;
+    let o = eng.quarantine().purge(&|m| aged(m, at), &yes, at).unwrap();
     assert_eq!(o.purged, 0);
     assert_eq!(
         eng.quarantine().list().unwrap().operations[0].in_quarantine,
         2
     );
     // Une date d'entrée dans le futur bloque la purge automatique.
-    let o = eng.quarantine().purge(week, now - 10).unwrap();
+    let at = now - 10;
+    let o = eng.quarantine().purge(&|m| aged(m, at), &yes, at).unwrap();
     assert_eq!(o.purged, 0);
+    // Réglage changé pendant la purge : rien n'est touché.
+    let at = now + week + 1;
+    let o = eng
+        .quarantine()
+        .purge(&|m| aged(m, at), &|| false, at)
+        .unwrap();
+    assert_eq!(o.purged, 0);
+    assert!(o.warning.is_some());
     // 7 jours : purgé.
-    let o = eng.quarantine().purge(week, now + week + 1).unwrap();
+    let o = eng.quarantine().purge(&|m| aged(m, at), &yes, at).unwrap();
     assert_eq!((o.purged, o.bytes_purged), (2, 25));
     let op = &eng.quarantine().list().unwrap().operations[0];
     assert_eq!((op.in_quarantine, op.purged), (0, 2));
@@ -958,9 +972,65 @@ fn manual_purge_never_touches_foreign_files() {
         .unwrap();
     let files = eng.quarantine().base().join(&o.operation_id).join("files");
     std::fs::write(files.join("intrus.txt"), b"x").unwrap();
-    let p = eng.purge(0).unwrap();
+    let p = eng
+        .purge_operations(std::slice::from_ref(&o.operation_id))
+        .unwrap();
     assert_eq!(p.purged, 1);
     assert!(files.join("intrus.txt").exists());
+}
+
+#[test]
+fn manual_purge_only_takes_the_confirmed_operations() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let first = eng
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
+        .unwrap();
+    // Un second lot arrive après l'affichage de la liste : il n'est pas emporté.
+    old_file(&e.temp.join("b.tmp"), 15, 30);
+    let r = scan(&eng, &Settings::default());
+    let second = eng
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
+        .unwrap();
+    let p = eng
+        .purge_operations(std::slice::from_ref(&first.operation_id))
+        .unwrap();
+    assert_eq!((p.purged, p.bytes_purged), (1, 10));
+    let list = eng.quarantine().list().unwrap();
+    let kept = list
+        .operations
+        .iter()
+        .find(|o| o.operation_id == second.operation_id)
+        .unwrap();
+    assert_eq!(kept.in_quarantine, 1);
+}
+
+#[test]
+fn engine_cannot_be_frozen_twice() {
+    let e = env();
+    let eng = engine(&e);
+    eng.freeze().unwrap();
+    // Une seconde installation ne gèle pas (donc ne dégèlera pas) le moteur.
+    assert!(matches!(eng.freeze(), Err(EngineError::Busy)));
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    assert!(matches!(
+        eng.scan(&Settings::default(), &cancel, &mut |_| {}),
+        Err(EngineError::Busy)
+    ));
+    eng.unfreeze();
+    eng.freeze().unwrap();
 }
 
 #[test]
