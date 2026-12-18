@@ -1012,6 +1012,8 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   intelligent sur 5 modules, Corbeille, journaux, raccourcis, registre).
 - Run 50319050792 (complet, sur `e5bf701`) : Linux et macOS verts, Windows arrêté par Clippy (`type_complexity`,
   `lib.rs`), corrigé et CI relancée le 18/12 ~15:30 UTC. src-tauri ne passe Clippy qu'en CI.
-- Prochaine étape : CI complète ; verte = fusion dans `main` + push (accord ci-dessus).
+- **Run 50326262475 tout vert, Windows 29/29** (Corbeille, journaux, Entretien intelligent compris ; aucun scénario
+  dédié aux raccourcis et clés de registre des restes). Fusion dans `main` + push le 18/12 = publication par la CI :
+  vérifier `gh release list -R CodeD-Roger/cleanpeak-releases -L 1`.
 - Après publication, à faire tester par CodeD-Roger (~15 min) : fluidité, 125 / 150 %, vraie désinstallation,
   analyse Defender complète, fichier mis à la Corbeille puis restauré.
