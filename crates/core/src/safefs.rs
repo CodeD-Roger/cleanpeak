@@ -485,6 +485,14 @@ mod imp {
         })
     }
 
+    fn raw_attributes(h: &Handle) -> Result<u32, u32> {
+        let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        if unsafe { GetFileInformationByHandle(h.0, &mut i) } == 0 {
+            return Err(unsafe { GetLastError() });
+        }
+        Ok(i.dwFileAttributes)
+    }
+
     fn final_path(h: &Handle) -> Result<PathBuf, u32> {
         let mut buf = vec![0u16; 1024];
         loop {
@@ -656,7 +664,10 @@ mod imp {
             SkipReason::Vanished => SkipReason::Unsupported,
             other => other,
         })?;
-        if info(&d).map_err(map_err)?.kind != FileKind::Directory {
+        // Le dossier de la Corbeille porte l'attribut SYSTÈME (normal) : on exige seulement un
+        // vrai dossier, sans reparse point (vu en CI Windows le 2026-12-18).
+        let a = raw_attributes(&d).map_err(map_err)?;
+        if a & attrs::DIRECTORY == 0 || a & attrs::REPARSE_POINT != 0 {
             return Err(SkipReason::Special);
         }
         let bin_real = final_path(&d).map_err(map_err)?;
