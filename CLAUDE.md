@@ -1010,6 +1010,8 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   droits administrateur, non faits.
 - **Run 50316357673 tout vert, Windows 27/27** (doublons et restes de dossiers compris ; avant Entretien
   intelligent sur 5 modules, Corbeille, journaux, raccourcis, registre).
+- Run 50319050792 (complet, sur `e5bf701`) : Linux et macOS verts, Windows arrêté par Clippy (`type_complexity`,
+  `lib.rs`), corrigé et CI relancée le 18/12 ~15:30 UTC. src-tauri ne passe Clippy qu'en CI.
 - Prochaine étape : CI complète ; verte = fusion dans `main` + push (accord ci-dessus).
 - Après publication, à faire tester par CodeD-Roger (~15 min) : fluidité, 125 / 150 %, vraie désinstallation,
   analyse Defender complète, fichier mis à la Corbeille puis restauré.

@@ -87,6 +87,9 @@ impl Default for Prefs {
     }
 }
 
+/// Dernière recherche de restes : identifiant, dossiers trouvés, clés de registre trouvées.
+type LeftoverSearch = (String, Vec<Leftover>, Vec<String>);
+
 struct Inner {
     engine: Result<Engine, String>,
     /// Une autre fenêtre de l'application tient déjà le moteur.
@@ -100,7 +103,7 @@ struct Inner {
     sampler: Mutex<Sampler>,
     storage: Mutex<Option<StorageTree>>,
     duplicates: Mutex<Option<Duplicates>>,
-    leftovers: Mutex<Option<(String, Vec<Leftover>, Vec<String>)>>,
+    leftovers: Mutex<Option<LeftoverSearch>>,
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
