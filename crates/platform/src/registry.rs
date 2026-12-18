@@ -98,6 +98,9 @@ mod win {
 
     pub(super) fn remove(key: &str, dir: &Path) -> Result<PathBuf, PlatformError> {
         std::fs::create_dir_all(dir).map_err(|e| failed("copie impossible", e))?;
+        // `reg.exe` ne comprend pas la forme `\\?\C:\…` des chemins canoniques.
+        let plain = dir.to_string_lossy();
+        let dir = Path::new(plain.strip_prefix(r"\\?\").unwrap_or(&plain));
         let at = cleanpeak_core::model::now_secs();
         let file = (0..1000)
             .map(|n| dir.join(file_name(key, at, n)))
@@ -163,7 +166,9 @@ mod win {
                 std::slice::from_ref(&name)
             );
             let dir = std::env::temp_dir().join(format!("cleanpeak-reg-{}", std::process::id()));
-            let file = super::super::remove(&name, &dir).unwrap();
+            std::fs::create_dir_all(&dir).unwrap();
+            // Forme canonique, comme le dossier de données de l'application.
+            let file = super::super::remove(&name, &std::fs::canonicalize(&dir).unwrap()).unwrap();
             assert!(hkcu.open_subkey(&path).is_err());
             let ok = Command::new("reg.exe")
                 .arg("import")
