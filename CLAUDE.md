@@ -1037,3 +1037,15 @@ barre latérale restent roses/violets.
   public le temps du chantier, repassage en privé sur sa demande.
 - **CI en lancement manuel seulement** : un push ne publie plus rien. Publier : `gh workflow run ci.yml --ref main`
   (macOS en plus : `-f macos=true`). **v0.2.43 publiée** (Windows, run 50343022108 vert).
+
+## Animations d'après la vidéo longue + Moonlock (2026-12-18 soir, branche `animations-video`)
+
+Demande de CodeD-Roger : reproduire le plus fidèlement possible les **animations** de CleanMyMac 5 d'après une
+vidéo de 20 min (utile à partir de 1 min 58), et la partie Protection d'après une vidéo Moonlock (visuel
+seulement, prévu au contrat). **Garder l'écran bleu** et l'acquis. Codex 6.3 a de nouveau des jetons ; un agent
+Sonnet 5.5 est permis pour l'analyse.
+- Vidéos : `~/atelier/projet-nettoyeur/videos/*.mkv` (1080p, 30 i/s) ; analyse, planches :
+  `~/atelier/projet-nettoyeur/2026-12-18-videos-youtube/` (`cmm.mkv`, `moonlock.mkv` = liens).
+- Téléchargeur : `~/atelier/youtube/youtube-downloader.sh` (lancé par CodeD-Roger, fonctionne sur le VPS).
+- « Mac Valve » = **ClamAV** (dictée vocale). Accord du 18/12 : Defender d'abord sous Windows, ClamAV en second
+  avis (programme séparé, GPL), YARA-X ensuite ; pas de temps réel maison.
