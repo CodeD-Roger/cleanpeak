@@ -644,3 +644,39 @@ fn interrupted_restore_is_reconciled() {
     assert_eq!(ops[0].restored, 1);
     assert_eq!(ops[0].unresolved, 0);
 }
+
+#[test]
+fn ids_from_a_previous_scan_never_match_the_next_plan() {
+    // Audit Codex E6 : chaque analyse recommençait à « c0 ».
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r1 = scan(&eng, &Settings::default());
+    let r2 = scan(&eng, &Settings::default());
+    assert!(ids(&r1).iter().all(|id| !ids(&r2).contains(id)));
+    assert_eq!(
+        eng.clean(&r2.session_id, &ids(&r1), &Settings::default()),
+        Err(EngineError::PlanInvalid)
+    );
+    assert!(e.temp.join("a.tmp").exists());
+}
+
+#[test]
+fn a_single_selected_file_is_the_only_one_moved() {
+    let e = env();
+    old_file(&e.temp.join("keep.tmp"), 10, 30);
+    old_file(&e.temp.join("go.tmp"), 20, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let go: Vec<String> = r
+        .candidates
+        .iter()
+        .filter(|c| c.display_path.ends_with("go.tmp"))
+        .map(|c| c.id.clone())
+        .collect();
+    assert_eq!(go.len(), 1);
+    let o = eng.clean(&r.session_id, &go, &Settings::default()).unwrap();
+    assert_eq!((o.requested, o.moved, o.bytes_moved), (1, 1, 20));
+    assert!(e.temp.join("keep.tmp").exists());
+    assert!(!e.temp.join("go.tmp").exists());
+}

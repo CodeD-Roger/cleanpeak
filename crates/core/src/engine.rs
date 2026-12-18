@@ -201,6 +201,9 @@ impl Engine {
             cancel,
         };
         let session_id = random_id();
+        // Identifiants de fichiers propres à CE plan (préfixe aléatoire) : un identifiant d'une
+        // analyse précédente ne peut jamais désigner un fichier de celle-ci (audit Codex E6).
+        let id_prefix = &random_id()[..8];
         let mut records = HashMap::new();
         let mut candidates = vec![];
         let mut views = vec![];
@@ -216,7 +219,7 @@ impl Engine {
             }
             let rs = scan_rule(rule, &ctx, progress, i, count);
             for rec in rs.records {
-                let id = format!("c{}", records.len());
+                let id = format!("c{id_prefix}-{}", records.len());
                 total += rec.expected.size;
                 candidates.push(CandidateView {
                     id: id.clone(),
