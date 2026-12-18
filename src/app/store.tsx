@@ -17,6 +17,8 @@ export type Route =
   | "optimization"
   | "cleanup"
   | "storage"
+  | "spacelens"
+  | "cloud"
   | "monitor"
   | "apps"
   | "startup"

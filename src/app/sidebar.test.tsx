@@ -34,14 +34,14 @@ function mount() {
 }
 
 describe("sidebar — reproduction CleanMyMac 5.6.1", () => {
-  it("affiche les 9 modules CMM 5 dans la sidebar, dans l'ordre exact", () => {
+  it("affiche les 8 modules du kit presse CMM 5 dans l'ordre, puis Mes outils et Mon activité en pied", () => {
     const { container } = mount();
-    const nav = container.querySelector("nav")!;
-    const labels = within(nav)
-      .getAllByRole("button")
-      .map((b) => b.querySelector(".cp-label")?.textContent?.trim())
-      .filter((s): s is string => !!s);
-    expect(labels).toEqual([
+    const labelsOf = (el: Element) =>
+      within(el as HTMLElement)
+        .getAllByRole("button")
+        .map((b) => b.querySelector(".cp-label")?.textContent?.trim())
+        .filter((s): s is string => !!s);
+    expect(labelsOf(container.querySelector("nav")!)).toEqual([
       "Entretien intelligent",
       "Nettoyage",
       "Protection",
@@ -50,15 +50,19 @@ describe("sidebar — reproduction CleanMyMac 5.6.1", () => {
       "Mes fichiers inutiles",
       "Télescope",
       "Nettoyage cloud",
-      "Mes outils",
     ]);
+    expect(labelsOf(container.querySelector(".cp-foot")!)).toEqual(["Mes outils", "Mon activité"]);
   });
 
-  it("n'affiche aucun titre de groupe (CMM 5 est à plat, pas de Protection/Speed/Files)", () => {
+  it("n'affiche ni titre de groupe ni logo (kit presse cmm.smartCare.intro.jpg)", () => {
     const { container } = mount();
-    const nav = container.querySelector("nav")!;
-    expect(nav.querySelectorAll(".cp-group-title").length).toBe(0);
-    // Un seul groupe conteneur, sans titre (filet visuel sous Smart Care).
-    expect(nav.querySelector(".cp-group-untitled")).not.toBeNull();
+    expect(container.querySelectorAll(".cp-group-title, .cp-group, .cp-brand").length).toBe(0);
+  });
+
+  it("Mes outils et Mon activité, sans moteur Windows, sont annoncés « Bientôt disponible » et inactifs", () => {
+    const { container } = mount();
+    for (const b of container.querySelectorAll(".cp-foot button")) {
+      expect(b.getAttribute("aria-disabled")).toBe("true");
+    }
   });
 });

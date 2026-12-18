@@ -27,6 +27,8 @@
 //   - entrée item résultats : ressort 500 ms damping 16 (CASpringAnimation, caItemIn),
 //     stagger 60 ms par ligne (mesure vidéo §1 seg 5-7 → paliers entrée successifs).
 
+import { ModuleIntro } from "../../cmm5/ModuleIntro";
+import { useChrome } from "../../cmm5/chrome";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ScanFeed,
@@ -117,6 +119,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const engineDown = info.engine_error;
   const canClean = info.capabilities.cleanup && !demo && !engineDown;
+  useChrome({ rail: false, bg: phase === "intro" ? "intro" : "results" });
 
   // Les pilotes changent d'identité à chaque nouveau rapport ou sélection : on les lit par
   // référence pour que le contrôleur (et sa phase) survive à ces changements.
@@ -375,6 +378,17 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         ? tr("cc5.unavailable.demo")
         : tr("cc5.unavailable.cleanup")
       : "";
+
+  // Accueil : gabarit CMM 5 commun (kit presse `cmm.cleanup.intro.jpg`), bouton réel.
+  if (phase === "intro" && !engineDown) {
+    return (
+      <ModuleIntro
+        module="cleanup"
+        demo={demo ? t("app.demo") : null}
+        button={{ label: t("cm.btn.scan"), onClick: onPrimary, disabled: primaryDisabled }}
+      />
+    );
+  }
 
   return (
     <section className={`cc5 cc5-${phase}`} aria-labelledby="cc5-heading">

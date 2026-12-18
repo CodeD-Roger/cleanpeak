@@ -29,6 +29,8 @@ import { createCareController, type CareController, type CareState } from "./con
 import { HERO_DIAMETER, paintHero } from "./hero";
 import { HeroImage, type HeroState } from "../components/HeroImage";
 import { CtaGlow } from "../components/CtaGlow";
+import { ModuleIntro } from "../cmm5/ModuleIntro";
+import { useChrome } from "../cmm5/chrome";
 import "./smart-care.css";
 
 /** Arc = `CABasicAnimation("strokeEnd")` de CMProgressIndicator, 0,389 s EaseInEaseOut. */
@@ -101,6 +103,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   const controller = useRef<CareController | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const engineDown = info.engine_error;
+  useChrome({ rail: false, bg: state === "intro" ? "intro" : "results" });
 
   useEffect(() => {
     const c = createCareController({
@@ -239,6 +242,18 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     : "";
 
   const tiles = state === "results" ? buildTiles(scan.report, t, locale) : [];
+
+  // Accueil : gabarit CMM 5 commun (kit presse `cmm.smartCare.intro.jpg`), bouton réel.
+  if (state === "intro" && !engineDown) {
+    return (
+      <ModuleIntro
+        module="smart-care"
+        signature
+        demo={demo ? t("app.demo") : null}
+        button={{ label: t("cm.btn.scan"), onClick: onPrimary }}
+      />
+    );
+  }
 
   return (
     <section className={`sc sc-${state}`} aria-labelledby="sc-heading">

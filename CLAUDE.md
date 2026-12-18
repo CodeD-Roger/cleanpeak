@@ -855,3 +855,27 @@ dans `~/atelier/projet-nettoyeur/2026-12-18-recherche-videos/` (rapport Codex : 
   (sidebar, anneau, bouton Scan…). Révèle un module **« My Activity »** absent de notre sidebar.
 - Reste impossible sans Mac : cadence 60 i/s native de l'UI, autres modules en mouvement
   (Cleanup, Protection, Space Lens…) hors Smart Care, hover/pointeur.
+
+## Fidélité visuelle d'après le kit presse (branche `fidelite-visuelle`, 2026-12-18)
+
+Chantier : (1) agent Sonnet mesure vidéo → TERMINÉ (`~/atelier/projet-nettoyeur/2026-12-18-recherche-videos/SYNTHESE.md`) ;
+(2) agent Opus code la fidélité → **mort vers 11:46 UTC sans commit** (coupure) ; repris par la session
+suivante (12:10 UTC) ; (3) audit Codex design → fonctionnel → sécurité, consigne et commande de lancement
+dans `~/atelier/projet-nettoyeur/2026-12-18-audit-final/REPRISE.md`, à lancer après (2).
+Travail d'Opus (non commité à la reprise) : `src/cmm5/` (chrome = barre latérale déployée / rail,
+en-têtes de module, bouton Scan, jetons `tokens.css`, fonds « aurora », pictogrammes du kit), police Inter,
+barre latérale = kit presse (8 modules + pied Mes outils / Mon activité, sans logo ni groupes) ;
+Réglages / Quarantaine / Surveillance déplacés en haut à droite (`cm-tools` dans `App.tsx`) ;
+Protection, Applications, Mes fichiers inutiles, Télescope, Cloud = `SoonIntroView` (bouton inactif).
+Captures avant / v1 : `~/atelier/projet-nettoyeur/2026-12-18-fidelite-visuelle/captures/`.
+**Reprise (2026-12-18 ~12:30 UTC)** : la boucle « Maximum update depth » était déjà corrigée par Opus
+(`useChrome` publie un rappel stable) — vérifié : aucune erreur console sur les 6 écrans. Ajouté :
+accueils Smart Care et Nettoyage sur le gabarit `ModuleIntro` (bouton Analyser réel), bandeau démo
+déplacé à gauche (il couvrait les raccourcis), tests de la barre latérale alignés sur le kit.
+131 tests ✓, tsc ✓, vite build ✓. Captures v3 dans le dossier ci-dessus.
+**Reste** : (a) écrans d'analyse / résultats de Smart Care et Nettoyage encore sur l'ancien design clair
+(le kit montre la grille de 5 cartes `cmm.smartCare.results.withThreats.jpg`, jetons mesurés dans
+SYNTHESE.md : cartes 300 ms `(0.4,0,0.2,1)`, grille 200 ms ease-out ; les clés i18n `cm.sc.results*`
+sont déjà prêtes) ; le mode rail (`useChrome({rail:true})`) n'est encore utilisé par aucune vue ;
+(b) `docs/motion-design/mesures-kit-presse.md`, cité dans le code, n'a jamais été écrit ;
+(c) audit Codex final.

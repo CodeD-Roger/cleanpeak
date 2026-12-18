@@ -1,6 +1,8 @@
-/* Shell de la maquette CleanPeak-UI-01 : menu latéral indigo + zone principale.
-   --u = 1 px maquette (fenêtre 1536 × 1024), borné pour rester lisible ; portée limitée au
-   shell : la taille de police racine du produit n'est pas modifiée. */
+/* Shell CleanMyMac 5 — reproduction du kit presse officiel (2026-12-18).
+   Référence : fenêtre 1256 × 754 pt (captures `presse/kit/Screenshots/*.jpg`, 2512 × 1508 px
+   Retina). Toutes les cotes sont en points de cette fenêtre, multipliés par --k : la mise en page
+   garde ses proportions de 980 × 640 à 2560 × 1440. Détail des mesures et coordonnées sources :
+   docs/motion-design/mesures-kit-presse.md. Jetons de mouvement : src/cmm5/tokens.css. */
 
 @font-face {
   font-family: "CP Inter";
@@ -14,271 +16,366 @@
   font-weight: 700;
   font-display: block;
 }
+/* Inter variable (OFL, src/assets/fonts/OFL-Inter.txt) : graisses 100..900 pour la typographie
+   CMM 5 (SF Pro Regular / Medium / Semibold : police Apple, non redistribuable sous Windows). */
+@font-face {
+  font-family: "CM Inter";
+  src: url(../assets/fonts/inter-latin-wght.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
 
 .cp-shell {
-  --u: clamp(0.75px, min(100vw / 1536, 100vh / 1024), 1.16px);
-  /* Phase 6 : largeur alignée sur CleanMyMac X 4.15.15 (ModulesListWindow 185 × 335 px, vue
-     interne 143 × 293 px — ui-specs.md §1). Source : jeton global `--sidebar-w`. */
-  /* 2026-12-18 : 185 px tronquait tous les libellés (« Entreti… », logo « CleanI… ») car polices et
-     marges suivent --u (maquette 1536 px). Largeur mesurée : libellé le plus long + logo = 290 u. */
-  --side-w: max(var(--sidebar-w, 185px), calc(290 * var(--u)));
+  /* 1 pt de la fenêtre de référence (longueur : 100vw / 1256 est une longueur, pas un nombre). */
+  --pt: clamp(0.72px, min(100vw / 1256, 100vh / 754), 2.2px);
+  /* Barre latérale déployée (accueil) / rail (analyse, résultats). mesures §2 */
+  --side-open: calc(263 * var(--pt));
+  --side-rail: calc(92 * var(--pt));
+  --side-w: var(--side-open);
+  position: relative;
   height: 100%;
   display: grid;
   grid-template-columns: var(--side-w) minmax(0, 1fr);
+  transition: grid-template-columns var(--cm-window-dur) var(--cm-window-ease);
+  overflow: hidden;
+  color: #fff;
+  color-scheme: dark;
+  font-family: "CM Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background: #1d0b47;
+}
+.cp-shell.cm-railed {
+  --side-w: var(--side-rail);
 }
 
-/* ---- Menu ---------------------------------------------------------------- */
+/* ---- Fond de fenêtre (dégradé du module, sous la barre latérale aussi) ---------------- */
+
+.cm-bgs {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.cm-bg {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--cm-window-dur) var(--cm-window-ease);
+}
+@starting-style {
+  .cm-bg {
+    opacity: 0;
+  }
+}
+.cm-bg.cm-bg-out {
+  opacity: 0;
+}
+
+/* ---- Barre latérale ------------------------------------------------------------------ */
 
 .cp-side {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 0 calc(11 * var(--u));
-  color: #fff;
-  font-family: "CP Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  border-right: 1px solid #ffffff24;
-  background:
-    radial-gradient(ellipse 110% 58% at 108% 51%, #703996, transparent),
-    linear-gradient(160deg, #392f75, #392d74 39%, #432b75 85%, #492d81);
-  color-scheme: dark;
-  -webkit-font-smoothing: antialiased;
+  min-width: 0;
+  overflow: hidden;
+}
+/* Filet vertical à droite : 1 px blanc ~12 %, estompé haut et bas (x = 642 px, y 290..1071 px). */
+.cp-side::after {
+  content: "";
+  position: absolute;
+  top: calc(110 * var(--pt));
+  bottom: calc(220 * var(--pt));
+  right: 0;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, #ffffff26 22%, #ffffff26 70%, transparent);
 }
 
-.cp-brand {
-  flex: none;
+.cp-nav,
+.cp-foot {
   display: flex;
-  align-items: center;
-  gap: calc(8 * var(--u));
-  height: calc(90 * var(--u));
-  padding-left: calc(24 * var(--u));
-  font-size: calc(30 * var(--u));
-  font-weight: 700;
-  letter-spacing: calc(-0.8 * var(--u));
+  flex-direction: column;
 }
-.cp-logo {
-  flex: none;
-  width: calc(55 * var(--u));
-  height: calc(49 * var(--u));
-}
-.cp-logo-sprite {
-  background: url(../smart-scan/art/maquette.png) no-repeat;
-  background-size: calc(1536 * var(--u)) calc(1024 * var(--u));
-  background-position: calc(-35 * var(--u)) calc(-20 * var(--u));
-  clip-path: polygon(2% 55%, 14% 33%, 33% 48%, 77% 3%, 100% 14%, 97% 35%, 45% 99%, 28% 98%);
-}
-
+/* Premier élément centré à 96,5 pt du haut, pas de 62,75 pt (bandes de texte 222 / 347 / 473…). */
 .cp-nav {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-top: calc(7 * var(--u));
-  scrollbar-width: thin;
-  scrollbar-color: #ffffff30 transparent;
+  padding-top: calc(65.1 * var(--pt));
+}
+/* My Tools centré à 110,5 pt du bas, My Activity à 47,5 pt (bandes 1314 / 1439 px). */
+.cp-foot {
+  margin-top: auto;
+  padding-bottom: calc(16.1 * var(--pt));
 }
 
 .cp-item {
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
-  gap: calc(16 * var(--u));
+  height: calc(62.75 * var(--pt));
   width: 100%;
-  height: calc(42.5 * var(--u));
-  padding: 0 0 0 calc(23 * var(--u));
+  padding: 0;
   border: 0;
-  border-radius: calc(11 * var(--u));
   background: none;
   color: #fff;
   font: inherit;
-  font-size: calc(19 * var(--u));
-  letter-spacing: calc(-0.45 * var(--u));
+  font-size: calc(15 * var(--pt));
+  font-weight: 500;
+  letter-spacing: calc(-0.1 * var(--pt));
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
-  /* Transition de sélection : 490 ms EaseInEaseOut (fabrique 4 × CABasicAnimation du binaire
-     CMM X, caEaseInOut). Même courbe que la transition de vue (shell.css §cp-view). */
-  transition: background-color 490ms cubic-bezier(0.42, 0, 0.58, 1);
 }
-.cp-nav > .cp-item:first-child {
-  height: calc(50 * var(--u));
-  font-size: calc(20 * var(--u));
+/* Pastille de l'élément actif : 228 × 52,5 pt à 18 pt du bord, rayon 14 pt ; liseré 1 pt
+   lilas ~35 %, remplissage lilas ~24 % (x 152..608 px, y 179..284 px). En rail : carré
+   55 × 55 pt centré à 49 pt (x 159..269 px, résultats Smart Care). */
+.cp-item::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(18 * var(--pt));
+  width: calc(228 * var(--pt));
+  height: calc(52.5 * var(--pt));
+  translate: 0 -50%;
+  border-radius: calc(14 * var(--pt));
+  border: 1px solid #ebc8ff00;
+  background: #d7a5ff00;
+  transition:
+    background-color var(--cm-window-dur) var(--cm-window-ease),
+    border-color var(--cm-window-dur) var(--cm-window-ease),
+    width var(--cm-window-dur) var(--cm-window-ease),
+    height var(--cm-window-dur) var(--cm-window-ease),
+    left var(--cm-window-dur) var(--cm-window-ease);
 }
-.cp-item:hover:not(.active):not(.soon) {
-  background: #ffffff17;
+.cp-item.active::before {
+  border-color: #ebc8ff59;
+  background: #d7a5ff3d;
+  box-shadow: 0 calc(1 * var(--pt)) calc(10 * var(--pt)) #12002a1f;
 }
-/* Fond actif : halo module CMM X (`moduleGlowColor`) quand l'item l'expose, sinon blanc opaque. */
-.cp-item.active {
-  background: color-mix(in srgb, var(--accent, #ffffff) 36%, transparent 64%);
-  box-shadow: inset 0 1px 0 #ffffff1f;
+.cp-item:hover:not(.active):not([aria-disabled="true"])::before {
+  background: #ffffff12;
 }
 .cp-item:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -2px;
+  outline: none;
 }
-.cp-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.cp-item:focus-visible::before {
+  border-color: #fff;
+}
+.cm-railed .cp-item::before {
+  left: calc(21.5 * var(--pt));
+  width: calc(55 * var(--pt));
+  height: calc(55 * var(--pt));
 }
 
-/* Module à venir : visible et annoncé, sans action. */
-.cp-item.soon {
+/* Icône 24 pt (PNG @2x 48 px du bundle) à 40 pt du bord ; en rail, centrée à 49 pt. */
+.cp-icon {
+  position: relative;
+  flex: none;
+  display: block;
+  width: calc(24 * var(--pt));
+  height: calc(24 * var(--pt));
+  margin-left: calc(40 * var(--pt));
+  object-fit: contain;
+  -webkit-user-drag: none;
+  transition: margin-left var(--cm-window-dur) var(--cm-window-ease);
+}
+.cm-railed .cp-icon {
+  margin-left: calc(37 * var(--pt));
+}
+/* Libellé : x = 82,5 pt (281 px), 15 pt Medium, blanc. */
+.cp-label {
+  position: relative;
+  margin-left: calc(18.5 * var(--pt));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity calc(var(--cm-window-dur) * 0.6) var(--cm-window-ease);
+}
+.cm-railed .cp-label,
+.cm-railed .cp-soon {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Module sans moteur Windows : visible, annoncé, sans action. */
+.cp-item[aria-disabled="true"] {
   cursor: default;
 }
-.cp-item.soon .cp-label {
-  color: #ffffffc4;
-}
-.cp-item.soon .cp-icon {
-  opacity: 0.88;
+.cp-item[aria-disabled="true"] .cp-label {
+  color: #ffffffb3;
 }
 .cp-soon {
   position: absolute;
-  right: calc(8 * var(--u));
-  padding: calc(2 * var(--u)) calc(8 * var(--u));
+  right: calc(24 * var(--pt));
+  padding: calc(2 * var(--pt)) calc(7 * var(--pt));
   border-radius: 999px;
   background: #ffffff1f;
-  font-size: calc(12 * var(--u));
-  letter-spacing: 0;
-  color: #ffffffd9;
+  font-size: calc(10.5 * var(--pt));
+  font-weight: 500;
+  color: #ffffffcc;
   opacity: 0;
-  transform: translateX(calc(-4 * var(--u)));
-  pointer-events: none;
-  background: #3d2d78;
-  box-shadow: 0 0 0 1px #ffffff26, -10px 0 12px #3b2d76;
+  translate: calc(-4 * var(--pt)) 0;
   transition:
     opacity 160ms ease,
-    transform 200ms cubic-bezier(0.2, 0, 0, 1);
+    translate 200ms cubic-bezier(0.2, 0, 0, 1);
 }
-.cp-item.soon:hover .cp-soon,
-.cp-item.soon:focus-visible .cp-soon {
+.cp-item[aria-disabled="true"]:hover .cp-soon,
+.cp-item[aria-disabled="true"]:focus-visible .cp-soon {
   opacity: 1;
-  transform: none;
+  translate: 0 0;
 }
 
-.cp-icon {
-  flex: none;
-  display: block;
-  width: calc(42 * var(--u));
-  height: calc(40 * var(--u));
-  object-fit: contain;
-}
-img.cp-icon {
-  padding: 0 calc(1 * var(--u));
-  -webkit-user-drag: none;
-}
-/* Icônes CMM X (PNG 512×512 extraites d'Assets.car) : laissées à leur ratio, sans rembourrage. */
-img.cp-icon-cmm {
-  padding: 0;
-  image-rendering: -webkit-optimize-contrast;
-}
-.cp-sprite {
-  background: url(../smart-scan/art/maquette.png) no-repeat;
-  background-size: calc(1536 * var(--u)) calc(1024 * var(--u));
-  background-position: calc(var(--x) * -1 * var(--u)) calc((20 - var(--y)) * var(--u));
-  -webkit-mask-image: radial-gradient(ellipse, #000 58%, transparent 77%);
-  mask-image: radial-gradient(ellipse, #000 58%, transparent 77%);
-}
-.cp-lucide {
-  padding: calc(8 * var(--u)) calc(9 * var(--u));
-  color: #e9e4ff;
-  stroke-width: 1.8;
-}
-
+/* Pastille d'état sur l'icône : progression (camembert blanc, analyse en cours), terminé (coche),
+   attention (point jaune, résultats). Kit : point jaune 229,158 (display) ; vidéo 3,5 s : camembert. */
 .cp-dot {
   position: absolute;
-  left: calc(58 * var(--u));
-  top: calc(8 * var(--u));
-  width: calc(9 * var(--u));
-  height: calc(9 * var(--u));
+  left: calc(58 * var(--pt));
+  top: calc(12 * var(--pt));
+  width: calc(12 * var(--pt));
+  height: calc(12 * var(--pt));
   border-radius: 50%;
-  background: #6ff0d6;
-  box-shadow: 0 0 0 calc(2 * var(--u)) #3b2e77;
+  background: radial-gradient(circle at 40% 35%, #ffe680, #f3b417);
+  box-shadow: 0 0 0 calc(2 * var(--pt)) #ffffff4d;
+  transition:
+    left var(--cm-window-dur) var(--cm-window-ease),
+    top var(--cm-window-dur) var(--cm-window-ease);
+}
+.cm-railed .cp-dot {
+  left: calc(64 * var(--pt));
+  top: calc(1 * var(--pt));
+}
+.cp-dot.cm-badge-progress {
+  background: conic-gradient(#fff calc(var(--p, 0.08) * 360deg), #ffffff59 0);
+}
+.cp-dot.cm-badge-done {
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--cm-check) center / contain no-repeat;
 }
 
 .cp-badge {
-  margin-left: calc(8 * var(--u));
-  padding: calc(2 * var(--u)) calc(8 * var(--u));
+  position: absolute;
+  right: calc(24 * var(--pt));
+  padding: calc(2 * var(--pt)) calc(7 * var(--pt));
   border-radius: 999px;
   background: linear-gradient(180deg, #7df3dc, #33c7ad);
   color: #0d3b36;
-  font-size: calc(12 * var(--u));
+  font-size: calc(10.5 * var(--pt));
   font-weight: 700;
-  letter-spacing: 0;
 }
 
-.cp-group-title {
-  margin: calc(17.75 * var(--u)) 0 calc(6.25 * var(--u)) calc(25 * var(--u));
-  font-size: calc(18 * var(--u));
-  line-height: calc(22 * var(--u));
-  letter-spacing: calc(-0.2 * var(--u));
-  color: #d9d3ef;
-}
-.cp-group:last-child .cp-group-title {
-  margin-top: calc(13.75 * var(--u));
-  margin-bottom: calc(3 * var(--u));
-}
-/* Premier groupe CMM X (Cleanup) : un simple espace sous Smart Scan, sans en-tête. */
-.cp-group.cp-group-untitled {
-  margin-top: calc(6 * var(--u));
-}
+/* ---- Barre de titre (en rail : « Recommencer » + titre du module) ---------------------- */
 
-.cp-foot {
-  flex: none;
+.cm-titlebar {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  left: var(--side-w);
+  right: 0;
+  height: calc(55 * var(--pt));
   display: flex;
   align-items: center;
-  gap: calc(4 * var(--u));
-  padding: calc(8 * var(--u)) 0 calc(31.75 * var(--u));
+  pointer-events: none;
+  transition: left var(--cm-window-dur) var(--cm-window-ease);
 }
-.cp-settings {
-  flex: 1;
-  min-width: 0;
+.cm-titlebar > * {
+  pointer-events: auto;
 }
-.cp-settings .cp-item {
-  padding-left: calc(12 * var(--u));
-  gap: calc(10 * var(--u));
+/* « Recommencer » : x = 125 pt (33 pt après le rail), y = 27,5 pt, 15 pt Semibold, chevron. */
+.cm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(9 * var(--pt));
+  margin-left: calc(27 * var(--pt));
+  padding: calc(4 * var(--pt)) calc(6 * var(--pt));
+  border: 0;
+  border-radius: calc(6 * var(--pt));
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: calc(15 * var(--pt));
+  font-weight: 600;
+  cursor: pointer;
+  animation: cm-fade-in var(--cm-window-dur) var(--cm-window-ease) both;
 }
-.cp-tools {
+.cm-back:hover {
+  background: #ffffff14;
+}
+.cm-back:focus-visible {
+  outline: 2px solid #fff;
+}
+.cm-back svg {
+  width: calc(10 * var(--pt));
+  height: calc(17 * var(--pt));
+}
+.cm-back-restart svg {
+  width: calc(16 * var(--pt));
+  height: calc(16 * var(--pt));
+}
+/* Titre de la fenêtre centré sur la zone de contenu (x = 1459 px), 15 pt Medium, lilas 72 %. */
+.cm-wtitle {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  font-size: calc(15 * var(--pt));
+  font-weight: 500;
+  color: #ffffffb8;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: cm-fade-in var(--cm-window-dur) var(--cm-window-ease) both;
+}
+/* Réglages et raccourcis Windows (sans équivalent CMM 5) : en haut à droite, discrets. */
+.cm-tools {
   display: flex;
-  gap: calc(2 * var(--u));
+  align-items: center;
+  gap: calc(2 * var(--pt));
+  margin-left: auto;
+  margin-right: calc(14 * var(--pt));
 }
-.cp-item.compact {
-  width: calc(37 * var(--u));
-  padding: 0;
-  justify-content: center;
+.cm-tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(32 * var(--pt));
+  height: calc(32 * var(--pt));
+  border: 0;
+  border-radius: calc(8 * var(--pt));
+  background: none;
+  color: #ffffffb3;
+  cursor: pointer;
 }
-.cp-item.compact .cp-icon {
-  width: calc(30 * var(--u));
-  height: calc(30 * var(--u));
+.cm-tool:hover,
+.cm-tool.active {
+  background: #ffffff1a;
+  color: #fff;
 }
-.cp-item.compact img.cp-icon {
-  padding: 0;
+.cm-tool:focus-visible {
+  outline: 2px solid #fff;
 }
-.cp-item.compact .cp-lucide {
-  padding: calc(4 * var(--u));
+.cm-tool svg {
+  width: calc(17 * var(--pt));
+  height: calc(17 * var(--pt));
+}
+.cm-tool .cp-badge {
+  right: calc(-6 * var(--pt));
+  top: calc(-4 * var(--pt));
+  padding: 0 calc(5 * var(--pt));
+  font-size: calc(9 * var(--pt));
 }
 
-@media (max-height: 775px) {
-  .cp-group-title {
-    margin-top: calc(11 * var(--u));
-  }
-  .cp-item {
-    height: calc(39 * var(--u));
-  }
-  .cp-foot {
-    padding: calc(4 * var(--u)) 0 calc(12 * var(--u));
+@keyframes cm-fade-in {
+  from {
+    opacity: 0;
   }
 }
 
-/* ---- Zone principale --------------------------------------------------------- */
+/* ---- Zone principale --------------------------------------------------------------- */
 
-/* Une couche par vue montée, empilées dans la même cellule : chaque vue garde son cadre et son
-   défilement (classe `main` des vues classiques). Changement de vue : la vue qui part reste
-   490 ms (fondu + légère réduction) pendant que la nouvelle entre (fondu + retour à l'échelle 1).
-   Fabrique 4 × CABasicAnimation 0,49 s EaseInEaseOut du binaire CMM : caEaseInOut
-   (src/motion-engine/easing.ts). App.tsx démonte la vue sortante à la fin de son fondu
-   (transitionend). Au repos, aucune transformation : les boîtes de dialogue en position fixe
-   restent relatives à la fenêtre. */
+/* Une couche par vue montée, empilées dans la même cellule : la vue qui part reste le temps du
+   fondu (léger recul) pendant que la nouvelle entre. App.tsx démonte la vue sortante à la fin
+   de son fondu (transitionend). */
 .cp-main {
   position: relative;
+  z-index: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -291,8 +388,8 @@ img.cp-icon-cmm {
   min-width: 0;
   min-height: 0;
   transition:
-    opacity 490ms cubic-bezier(0.42, 0, 0.58, 1),
-    transform 490ms cubic-bezier(0.42, 0, 0.58, 1);
+    opacity var(--cm-view-dur) var(--cm-view-ease),
+    transform var(--cm-view-dur) var(--cm-view-ease);
 }
 @starting-style {
   .cp-view-in {
@@ -305,28 +402,19 @@ img.cp-icon-cmm {
   transform: scale(0.97);
   pointer-events: none;
 }
-/* Vues plein cadre (fond dégradé, scène) : l'accueil et les modules en volume. */
 .cp-view-hero {
   overflow: hidden;
 }
-/* Vues classiques : fond opaque (celui de la page, identique au repos), pour sortir telles
-   quelles même quand la vue suivante est plein cadre. */
+/* Vues Windows sans équivalent CMM 5 (Réglages, Quarantaine, Surveillance) : page classique
+   sur son fond de thème, sous la barre de titre. */
 .cp-view.main {
+  margin-top: calc(55 * var(--pt));
+  border-top-left-radius: calc(12 * var(--pt));
   background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  overflow: auto;
 }
-/* Fond commun des vues plein cadre, visible seulement si la vue courante en est une : d'une vue
-   plein cadre à l'autre, le fond reste fixe et seul le contenu fait le fondu enchaîné. */
-.cp-backdrop {
-  grid-area: 1 / 1;
-  display: block;
-  width: 100%;
-  height: 100%;
-  visibility: hidden;
-}
-.cp-main-hero > .cp-backdrop {
-  visibility: visible;
-}
-/* Vues classiques : la transition de vue remplace l'entrée de page (page-in, app.css). */
 .cp-view > .page {
   animation: none;
 }
@@ -338,83 +426,23 @@ img.cp-icon-cmm {
   position: absolute;
   left: 16px;
   right: 16px;
-  top: 12px;
+  top: calc(60 * var(--pt));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-item,
+  .cp-shell,
+  .cp-item::before,
+  .cp-icon,
+  .cp-label,
   .cp-soon,
-  .cp-view {
+  .cp-dot,
+  .cp-view,
+  .cm-bg,
+  .cm-titlebar {
     transition: none;
   }
-}
-
-/* Menu étroit (fenêtre ≲ 1100 px) : « Réglages » garde son libellé entier à côté des raccourcis. */
-@media (max-width: 1100px) {
-  .cp-item {
-    padding-left: calc(14 * var(--u));
-    gap: calc(11 * var(--u));
-  }
-  .cp-settings .cp-item {
-    padding-left: calc(12 * var(--u));
-    gap: calc(9 * var(--u));
-  }
-  .cp-item.compact {
-    width: calc(36 * var(--u));
-  }
-  .cp-tools {
-    gap: 0;
-  }
-}
-
-/* Menu condensé (fenêtre ≲ 1040 px) : la colonne latérale passe à 72 px (app.css §adaptatif),
-   le menu bascule en icônes seules. Les libellés disparaissent, l'icône est centrée, le pied
-   empile Réglages et raccourcis dans la largeur étroite ; les titres de groupe cèdent la place
-   à un simple filet. Le titre complet reste accessible via `title=""` sur chaque bouton. */
-@media (max-width: 1040px) {
-  .cp-side {
-    padding: 0 calc(4 * var(--u));
-  }
-  .cp-brand {
-    justify-content: center;
-    padding-left: 0;
-    gap: 0;
-  }
-  .cp-brand > span {
-    display: none;
-  }
-  .cp-item,
-  .cp-settings .cp-item {
-    padding-left: 0;
-    gap: 0;
-    justify-content: center;
-  }
-  .cp-label,
-  .cp-group-title,
-  .cp-badge,
-  .cp-soon {
-    display: none;
-  }
-  .cp-group:not(.cp-group-untitled) {
-    border-top: 1px solid #ffffff1f;
-    margin-top: calc(8 * var(--u));
-    padding-top: calc(8 * var(--u));
-  }
-  .cp-foot {
-    flex-direction: column;
-    align-items: stretch;
-    gap: calc(4 * var(--u));
-  }
-  .cp-tools {
-    flex-direction: column;
-    align-items: center;
-  }
-  .cp-item.compact {
-    width: 100%;
-  }
-  .cp-dot {
-    left: auto;
-    right: calc(8 * var(--u));
-    top: calc(6 * var(--u));
+  .cm-back,
+  .cm-wtitle {
+    animation: none;
   }
 }

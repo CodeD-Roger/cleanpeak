@@ -53,7 +53,22 @@ import storageIntroAvif from "../assets/heroes/storage/intro.avif";
 import storageScanningWebp from "../assets/heroes/storage/scanning.webp";
 import storageScanningAvif from "../assets/heroes/storage/scanning.avif";
 
-export type HeroModule = "smart-care" | "cleanup" | "protection" | "performance" | "applications" | "storage";
+// Télescope et Nettoyage cloud : accueil seulement (pas d'analyse côté Windows), HEIF CMM 5
+// `SpaceLens_Intro.heif` / `CloudStorage_Intro.heif` convertis le 2026-12-18.
+import spaceLensIntroWebp from "../assets/heroes/spacelens/intro.webp";
+import spaceLensIntroAvif from "../assets/heroes/spacelens/intro.avif";
+import cloudIntroWebp from "../assets/heroes/cloud/intro.webp";
+import cloudIntroAvif from "../assets/heroes/cloud/intro.avif";
+
+export type HeroModule =
+  | "smart-care"
+  | "cleanup"
+  | "protection"
+  | "performance"
+  | "applications"
+  | "storage"
+  | "spacelens"
+  | "cloud";
 export type HeroState = "intro" | "scanning" | "results";
 
 interface HeroAsset {
@@ -85,6 +100,14 @@ const HEROES: Record<HeroModule, { intro: HeroAsset; scanning: HeroAsset }> = {
   storage: {
     intro: { avif: storageIntroAvif, webp: storageIntroWebp },
     scanning: { avif: storageScanningAvif, webp: storageScanningWebp },
+  },
+  spacelens: {
+    intro: { avif: spaceLensIntroAvif, webp: spaceLensIntroWebp },
+    scanning: { avif: spaceLensIntroAvif, webp: spaceLensIntroWebp },
+  },
+  cloud: {
+    intro: { avif: cloudIntroAvif, webp: cloudIntroWebp },
+    scanning: { avif: cloudIntroAvif, webp: cloudIntroWebp },
   },
 };
 

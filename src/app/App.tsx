@@ -1,6 +1,6 @@
 import "./shell.css";
-import { FlaskConical, TriangleAlert } from "lucide-react";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { Activity, Archive, FlaskConical, Settings2, TriangleAlert } from "lucide-react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type ReactElement } from "react";
 import { api, isTauri } from "../bridge/api";
 import type { AppInfo } from "../bridge/types";
 import { I18nProvider, detectLocale, translator, useI18n, type Locale } from "../i18n";
@@ -8,28 +8,26 @@ import { Skeleton } from "../components/ui";
 import { useReducedMotion } from "../motion-engine";
 import { StoreProvider, useStore, type Route } from "./store";
 import { SmartCareView } from "../smart-care";
-import { paintGradient } from "../smart-scan/gradient";
 import { ModuleHeroView } from "../modules-3d/ModuleHeroView";
 import { isModuleRoute, type ModuleId } from "../modules-3d/modules";
 import { ACCENTS, M3D_ACCENTS } from "../modules/accents";
 import { CleanupView } from "../modules/cleanup-cmm5";
-// Storage.tsx (explorateur par dossier via api.storageScan) conservé en place mais plus monté :
-// la route `storage` affiche désormais la vue My Clutter CMM 5 §6 (Vague 6).
-import { StorageView } from "../modules/storage-cmm5";
 import { Monitor } from "../modules/Monitor";
-// Apps.tsx conservé en place mais plus monté : la route `apps` affiche désormais
-// la vue Applications CMM 5 §5 (Vague 3). Apps.tsx reste pour d'éventuels composants
-// réutilisables (règle projet : ne pas supprimer sans accord).
-import { ApplicationsView } from "../modules/applications-cmm5";
-// Startup.tsx conservé en place (fonction `openPanel("startup_apps")` toujours exposée
-// par le repli de PerformanceView) mais plus monté : la route `startup` affiche désormais
-// la vue Performances CMM 5 §4 (Vague 3).
-import { PerformanceView } from "../modules/performance-cmm5";
-import { ProtectionView } from "../modules/protection-cmm5";
+// 2026-12-18 (fidélité kit presse) : Protection, Performances, Applications et Mes fichiers
+// inutiles affichent l'accueil CMM 5 commun (src/cmm5/SoonIntroView.tsx), bouton désactivé tant
+// qu'il n'y a pas de moteur Windows. Les vues précédentes (`*-cmm5/`, Storage.tsx, Apps.tsx,
+// Startup.tsx) restent sur disque, plus montées (règle projet : ne rien supprimer sans accord).
 import { Recovery } from "../modules/Recovery";
 import { Settings } from "../modules/Settings";
 import { Sidebar } from "./Sidebar";
-import { UpdateProvider } from "./update";
+import { UpdateProvider, useUpdate } from "./update";
+import { ChromeProvider, ViewRoute, useChromeOf } from "../cmm5/chrome";
+import { ROUTE_MODULE } from "../cmm5/modules";
+import { SoonIntroView } from "../cmm5/SoonIntroView";
+import { PerformanceIntroView } from "../cmm5/PerformanceIntroView";
+import badgeDone from "../cmm5/assets/misc/badge-done.png";
+import "../cmm5/tokens.css";
+import "../cmm5/cmm5.css";
 
 // ---- Appearance context ------------------------------------------------
 
@@ -111,28 +109,42 @@ export function App() {
   );
 }
 
-// ---- Shell (maquette CleanPeak-UI-01) -----------------------------------
+// ---- Shell CleanMyMac 5 ------------------------------------------------
 
 /** Filet de démontage d'une vue sortante si `transitionend` ne vient pas. La transition elle-même
- *  (490 ms EaseInEaseOut, fabrique 4 × CABasicAnimation 0,49 s du binaire CMM) est dans shell.css. */
+ *  (jeton --cm-view-dur, fabrique 4 × CABasicAnimation 0,49 s du binaire CMM) est dans shell.css. */
 const VIEW_FALLBACK_MS = 3000;
 
-/** Vues plein cadre (fond dégradé, scène) : l'accueil et les modules en volume. */
-const isHero = (r: Route) => r === "home" || isModuleRoute(r);
+/** Vues plein cadre CMM 5 (fond dégradé du module) ; les autres sont des pages Windows classiques. */
+const isHero = (r: Route) => r !== "settings" && r !== "recovery" && r !== "monitor";
 
-function Shell() {
-  const { route, demo, info } = useStore();
+/** Raccourcis Windows sans équivalent CMM 5 : en haut à droite de la fenêtre. */
+const TOOLS: { route: Route; key: string; Icon: typeof Settings2 }[] = [
+  { route: "recovery", key: "menu.quarantine", Icon: Archive },
+  { route: "monitor", key: "menu.monitor", Icon: Activity },
+  { route: "settings", key: "cm.settings", Icon: Settings2 },
+];
+
+export function Shell() {
+  return (
+    <ChromeProvider>
+      <ShellInner />
+    </ChromeProvider>
+  );
+}
+
+function ShellInner() {
+  const { route, demo, info, go } = useStore();
   const { t } = useI18n();
   const reduced = useReducedMotion();
+  const chrome = useChromeOf(route);
+  const { status: updateStatus } = useUpdate();
   // Vues montées, dans l'ordre d'insertion : la vue courante et celles qui sortent. Une vue qui
   // sort reste le temps du fondu enchaîné, puis est démontée ; y revenir pendant ce temps la
   // reprend telle quelle. `enter` : insérée par une navigation (pas d'entrée au démarrage).
   const [views, setViews] = useState(() => [{ route, enter: false }]);
   if (!views.some((v) => v.route === route)) setViews([...views, { route, enter: true }]);
-  // Démontage à la fin réelle du fondu (`transitionend`) : la transition CSS ne part qu'à la
-  // première image après le commit, parfois bien plus tard qu'un minuteur (montage d'une scène
-  // WebGL). Filet si l'événement ne vient pas (transition annulée, déjà invisible) : 3 s ;
-  // mouvement réduit : tout de suite. Effet de mise en page : réarmé dans le même commit que la route.
+  // Démontage à la fin réelle du fondu (`transitionend`) ; filet si l'événement ne vient pas.
   const drop = (r: Route) => setViews((vs) => vs.filter((v) => v.route !== r));
   useLayoutEffect(() => {
     if (views.length < 2) return;
@@ -142,12 +154,17 @@ function Shell() {
     );
     return () => window.clearTimeout(id);
   }, [views, route, reduced]);
-  // Fond commun des vues plein cadre (le même que .ss-bg), peint une fois : c'est lui que
-  // découvrent le fondu enchaîné et la réduction quand la vue courante est plein cadre.
-  const backdrop = useRef<HTMLCanvasElement>(null);
+
+  // Fond de fenêtre : dégradé du module courant, variante accueil ou résultats. Le précédent
+  // reste le temps du fondu (jeton --cm-window-dur), puis est retiré.
+  const bgKey = `${ROUTE_MODULE[route]}-${chrome.bg ?? "intro"}`;
+  const [bgs, setBgs] = useState<string[]>([bgKey]);
+  if (bgs[bgs.length - 1] !== bgKey) setBgs([...bgs.filter((k) => k !== bgKey), bgKey]);
   useEffect(() => {
-    if (backdrop.current) paintGradient(backdrop.current);
-  }, []);
+    if (bgs.length < 2) return;
+    const id = window.setTimeout(() => setBgs((b) => b.slice(-1)), reduced ? 0 : 700);
+    return () => window.clearTimeout(id);
+  }, [bgs, reduced]);
 
   const pages: Record<Route, ReactElement> = {
     home: <SmartCareView />,
@@ -158,26 +175,70 @@ function Shell() {
     maintenance: <ModuleHeroView id="maintenance" />,
     optimization: <ModuleHeroView id="optimization" />,
     cleanup: <CleanupView />,
-    storage: <StorageView />,
+    storage: <SoonIntroView module="myclutter" />,
+    spacelens: <SoonIntroView module="spacelens" />,
+    cloud: <SoonIntroView module="cloud" />,
     monitor: <Monitor />,
-    apps: <ApplicationsView />,
-    startup: <PerformanceView />,
-    security: <ProtectionView />,
+    apps: <SoonIntroView module="applications" />,
+    startup: <PerformanceIntroView />,
+    security: <SoonIntroView module="protection" />,
     recovery: <Recovery />,
     settings: <Settings />,
   };
 
+  const railed = !!chrome.rail || !isHero(route);
+  const shellStyle = { "--cm-check": `url(${badgeDone})` } as CSSProperties;
+
   return (
-    <div className="cp-shell">
+    <div className={`cp-shell${railed ? " cm-railed" : ""}`} style={shellStyle}>
+      <div className="cm-bgs" aria-hidden="true">
+        {bgs.map((k, i) => (
+          <div key={k} className={`cm-bg cm-bg-${k}${i < bgs.length - 1 ? " cm-bg-out" : ""}`} />
+        ))}
+      </div>
       <Sidebar />
+      <header className="cm-titlebar">
+        {chrome.back && (
+          <button
+            type="button"
+            className={`cm-back${chrome.back.icon === "restart" ? " cm-back-restart" : ""}`}
+            onClick={chrome.back.onClick}
+          >
+            {chrome.back.icon === "restart" ? (
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3.2 6.2A5.2 5.2 0 1 1 2.8 9.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                <path d="M2.6 2.6v3.9h3.9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 10 17" aria-hidden="true">
+                <path d="M8 1.5 1.8 8.5 8 15.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+            {chrome.back.label}
+          </button>
+        )}
+        {chrome.title && <span className="cm-wtitle">{chrome.title}</span>}
+        <nav className="cm-tools" aria-label={t("cm.settings")}>
+          {TOOLS.map(({ route: r, key, Icon }) => (
+            <button
+              key={r}
+              type="button"
+              className={`cm-tool${route === r ? " active" : ""}`}
+              aria-current={route === r ? "page" : undefined}
+              title={t(key)}
+              aria-label={t(key)}
+              onClick={() => go(r)}
+            >
+              <Icon aria-hidden />
+              {r === "settings" && updateStatus === "available" && <span className="cp-badge">{t("update.badge")}</span>}
+            </button>
+          ))}
+        </nav>
+      </header>
       <main className={`cp-main${isHero(route) ? " cp-main-hero" : ""}`}>
-        <canvas ref={backdrop} className="cp-backdrop" aria-hidden="true" />
         {views.map(({ route: r, enter }) => {
           const hero = isHero(r);
           const leaving = r !== route;
-          // Phase 6, Tâche 7 : accent CMM X (`moduleGlowColor`) exposé à la vue en variable CSS.
-          // Boutons, barres et pastilles de la page lisent `--accent` pour prendre la teinte
-          // du module (System Junk bleu, LAOF orange, Trash rouge…).
           const accent = isModuleRoute(r) ? M3D_ACCENTS[r as ModuleId] : ACCENTS[r];
           const style = accent ? ({ "--accent": accent } as CSSProperties) : undefined;
           return (
@@ -206,7 +267,7 @@ function Shell() {
                   <TriangleAlert aria-hidden /> {info.prefs_warning}
                 </div>
               )}
-              {pages[r]}
+              <ViewRoute route={r}>{pages[r]}</ViewRoute>
             </div>
           );
         })}

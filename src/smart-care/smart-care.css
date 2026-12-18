@@ -34,7 +34,7 @@
 .sc-demo {
   position: absolute;
   top: var(--space-4);
-  right: var(--space-4);
+  left: var(--space-4);
   padding: 4px 10px;
   font-size: var(--fs-xs);
   color: var(--text-muted);

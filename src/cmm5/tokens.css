@@ -1,0 +1,93 @@
+/* Jetons CMM 5 : mouvement et fonds de fenêtre par module.
+   Chaque valeur cite sa source. « vidéo » = macpaw/main-topper-en.mp4 (2240 × 1440, 30 i/s,
+   ±33 ms), mesures de l'agent de mesure dans 2026-12-18-recherche-videos/SYNTHESE.md ;
+   « binaire » = docs/motion-design/timing-analysis.md ; « kit » = captures presse,
+   docs/motion-design/mesures-kit-presse.md. */
+
+:root {
+  /* Changement de vue (module → module) : fabrique 4 × CABasicAnimation 0,49 s EaseInEaseOut
+     (binaire) ; toujours valable hors Smart Care (SYNTHESE §1.1). */
+  --cm-view-dur: 490ms;
+  --cm-view-ease: cubic-bezier(0.42, 0, 0.58, 1);
+  /* Barre latérale déployée ↔ rail, fond accueil ↔ résultats : non mesuré (aucune vidéo de
+     changement de module). Même fabrique 0,49 s que le changement de vue, en attendant. */
+  --cm-window-dur: 490ms;
+  --cm-window-ease: cubic-bezier(0.42, 0, 0.58, 1);
+  /* Smart Care, redimensionnement des cartes (carte active qui s'agrandit, voisines poussées) :
+     280..370 ms, Bézier (0.4, 0, 0.2, 1), sans rebond, deux rangées synchrones, aucun décalage
+     entre tuiles (vidéo, SYNTHESE §1.1, 8 séries EN + 4 FR). ease-in-out exclu (pire ajustement). */
+  --cm-card-dur: 300ms;
+  --cm-card-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Entrée de la grille de 5 cartes : opacité 0 → 1 en ≈ 200 ms ease-out (vidéo 1,86 s, §1.2). */
+  --cm-grid-in-dur: 200ms;
+  --cm-grid-in-ease: cubic-bezier(0, 0, 0.58, 1);
+  /* Fond saturé de la carte active : ≈ 200 ms ease-out « quart » (vidéo 2,17 s, §1.2, faible). */
+  --cm-card-fill-dur: 200ms;
+  --cm-card-fill-ease: cubic-bezier(0.25, 1, 0.5, 1);
+  /* Passage au bilan (cartes en grille 3 + 2, coches, « Examiner », titre qui glisse) : ≈ 300 ms
+     (vidéo 14,43 → 14,70 s, §1.4). Même courbe que le redimensionnement. */
+  --cm-results-dur: 300ms;
+  /* Arc du bouton Stop / Exécuter : palier ≈ 400 ms ease-out quand un module finit (vidéo
+     10,6 → 11,0 s, §1.3) ; avancée continue lente entre deux paliers (suit la progression réelle). */
+  --cm-ring-step-dur: 400ms;
+  --cm-ring-step-ease: cubic-bezier(0, 0, 0.2, 1);
+  /* Lignes cochées de la phase de nettoyage : non ajusté (SYNTHESE §4) → ease-out 250 ms,
+     binaire « micro-animations 0,25 s » (timing-analysis.md). */
+  --cm-row-dur: 250ms;
+  --cm-row-ease: cubic-bezier(0, 0, 0.58, 1);
+  /* Halo « aurora » du bouton : rotation lente. Binaire : CABasicAnimation(rotation) 20 s × ∞. */
+  --cm-aurora-turn: 20s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --cm-view-dur: 0ms;
+    --cm-window-dur: 0ms;
+    --cm-card-dur: 0ms;
+    --cm-grid-in-dur: 0ms;
+    --cm-card-fill-dur: 0ms;
+    --cm-results-dur: 0ms;
+    --cm-ring-step-dur: 0ms;
+    --cm-row-dur: 0ms;
+  }
+}
+
+/* ---- Fonds de fenêtre -------------------------------------------------------------------
+   Grille 6 × 4 de médianes 24 × 24 px relevée dans chaque capture (outil fond.py), hors
+   illustration et texte. Modèle : dégradé vertical gauche (haut → bas) + trois halos
+   (milieu gauche, coin haut droit, coin bas droit). */
+
+.cm-bg {
+  background:
+    radial-gradient(80% 95% at 100% 100%, var(--br), transparent 72%),
+    radial-gradient(75% 85% at 100% 0%, var(--tr), transparent 75%),
+    radial-gradient(60% 70% at 0% 42%, var(--ml), transparent 78%),
+    linear-gradient(180deg, var(--tl), var(--bl));
+}
+
+/* Accueils (kit `cmm.<module>.intro.jpg`). */
+.cm-bg-smart-care-intro { --tl: #391477; --tr: #74259f; --ml: #5a219d; --bl: #2a0b52; --br: #080245; }
+.cm-bg-cleanup-intro { --tl: #4c770e; --tr: #0b2d0a; --ml: #50831d; --bl: #1c4e14; --br: #0f330f; }
+.cm-bg-protection-intro { --tl: #560e2b; --tr: #7a1965; --ml: #7e304b; --bl: #9f3789; --br: #661444; }
+.cm-bg-performance-intro { --tl: #8c390c; --tr: #662306; --ml: #b05819; --bl: #84330a; --br: #9a360e; }
+.cm-bg-applications-intro { --tl: #232b80; --tr: #2348aa; --ml: #40279c; --bl: #1b206b; --br: #0b255d; }
+.cm-bg-myclutter-intro { --tl: #27645f; --tr: #164441; --ml: #3a8b82; --bl: #215b58; --br: #276676; }
+.cm-bg-spacelens-intro { --tl: #421894; --tr: #100a32; --ml: #43189a; --bl: #280f5d; --br: #16093d; }
+.cm-bg-cloud-intro { --tl: #3178b3; --tr: #0e2d66; --ml: #357ab7; --bl: #1a4884; --br: #0b2a58; }
+.cm-bg-tools-intro,
+.cm-bg-tools-results { --tl: #2c2160; --tr: #1b1640; --ml: #3a2a78; --bl: #241b4e; --br: #120d30; }
+
+/* Analyse / résultats (kit `cmm.<module>.scan.results.jpg`, vidéo main-topper). */
+.cm-bg-smart-care-results { --tl: #7a17a4; --tr: #0c0149; --ml: #4b0f7c; --bl: #45108a; --br: #1f0244; }
+.cm-bg-cleanup-results { --tl: #1b4d0e; --tr: #2e5f0e; --ml: #035417; --bl: #014b14; --br: #002d0b; }
+.cm-bg-protection-results { --tl: #58012c; --tr: #8a016f; --ml: #741a3a; --bl: #8e1a66; --br: #7c1251; }
+.cm-bg-performance-results { --tl: #751b00; --tr: #8f2400; --ml: #7c1f00; --bl: #b04401; --br: #962b02; }
+.cm-bg-applications-results { --tl: #031e55; --tr: #36208e; --ml: #01245c; --bl: #022e70; --br: #0a3c8f; }
+.cm-bg-myclutter-results { --tl: #01625f; --tr: #028580; --ml: #006d79; --bl: #01565b; --br: #004a46; }
+.cm-bg-spacelens-results { --tl: #3b1690; --tr: #160b3f; --ml: #3a168a; --bl: #2a0f62; --br: #130838; }
+.cm-bg-cloud-results { --tl: #2b6aa6; --tr: #0f2e67; --ml: #2f72ad; --bl: #1a4783; --br: #0c2b59; }
+
+/* Vues Windows sans équivalent (Réglages, Quarantaine, Surveillance) : fond « My Activity »
+   (kit `cmm.myActivity.dashboard.excellent.jpg`). */
+.cm-bg-neutral-intro,
+.cm-bg-neutral-results { --tl: #191337; --tr: #2d2757; --ml: #1c1737; --bl: #2b2950; --br: #1e183a; }
