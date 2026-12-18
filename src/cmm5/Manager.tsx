@@ -8,7 +8,8 @@ import { useI18n } from "../i18n";
 import { formatBytes, formatDay, formatNumber } from "../lib/format";
 import "./manager.css";
 
-export type SortKey = "size" | "name" | "date";
+/** `given` : ordre fourni par le module (recommandés d'abord). */
+export type SortKey = "size" | "name" | "date" | "given";
 
 export interface MItem {
   id: string;
@@ -66,7 +67,8 @@ export const leaves = (l: readonly MItem[]): MItem[] => l.flatMap((i) => (i.chil
 const pickable = (l: readonly MItem[]) => leaves(l).filter((i) => !i.blocked);
 
 export function sortItems(items: readonly MItem[], key: SortKey, locale: string): MItem[] {
-  const by: Record<SortKey, (a: MItem, b: MItem) => number> = {
+  if (key === "given") return [...items];
+  const by: Record<Exclude<SortKey, "given">, (a: MItem, b: MItem) => number> = {
     size: (a, b) => (b.size ?? -1) - (a.size ?? -1),
     date: (a, b) => (b.date ?? -1) - (a.date ?? -1),
     name: () => 0,

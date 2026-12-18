@@ -803,7 +803,7 @@ export const en: Dict = {
   "cm.pf.runAll": "Run tasks",
   "cm.pf.card": "{count} maintenance tasks available",
   "cm.pf.card.one": "1 maintenance task available",
-  "cm.pf.cardText": "We recommend two short, safe ones to keep your PC responsive.",
+  "cm.pf.cardText": "We recommend two safe ones to keep your PC responsive.",
   "cm.pf.running": "Running maintenance tasks…",
   "cm.pf.runningText": "Accept the Windows prompt for each task. You can keep using your PC.",
   "cm.pf.doneTitle": "Your maintenance tasks are done",

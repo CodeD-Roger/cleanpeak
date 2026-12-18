@@ -82,7 +82,9 @@ fn select_arg(path: &str) -> Result<String, PlatformError> {
 }
 
 #[cfg(windows)]
-fn spawn_explorer(f: impl FnOnce(&mut std::process::Command)) -> Result<(), PlatformError> {
+pub(super) fn spawn_explorer(
+    f: impl FnOnce(&mut std::process::Command),
+) -> Result<(), PlatformError> {
     let exe = std::env::var_os("SystemRoot")
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_absolute())

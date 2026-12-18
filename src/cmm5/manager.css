@@ -428,10 +428,10 @@
   }
 }
 
-/* Bandeau de démonstration : sous la colonne de groupes, jamais sur le pied ni la barre de titre. */
+/* Bandeau de démonstration : dans la barre de titre, avant la loupe ; jamais sur la liste ni le pied. */
 .sw:has(.mg) :is(.cm-demo, .cc5-demo) {
-  inset: auto auto calc(20 * var(--pt, 1px)) calc(14 * var(--pt, 1px));
-  width: calc(288 * var(--pt, 1px));
+  inset: calc(11 * var(--pt, 1px)) calc(64 * var(--pt, 1px)) auto auto;
+  width: calc(290 * var(--pt, 1px));
   max-width: none;
   box-sizing: border-box;
   border-radius: calc(8 * var(--pt, 1px));

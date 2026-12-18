@@ -14,8 +14,8 @@ use cleanpeak_core::personal::{find_duplicates, DuplicateReport, Duplicates};
 use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
-use cleanpeak_platform::clamav;
 use cleanpeak_platform::system::Sampler;
+use cleanpeak_platform::{clamav, maintenance};
 use cleanpeak_platform::{
     Capabilities, InstalledApp, PlatformError, RecycleBin, SecurityStatus, StartupEntry,
     SystemPanel, SystemSnapshot,
@@ -111,6 +111,7 @@ struct Inner {
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
     clam: ClamState,
+    maintenance: Mutex<std::sync::Weak<AtomicBool>>,
     defender_running: AtomicBool,
     defender_cancel: AtomicBool,
 }
@@ -1028,6 +1029,19 @@ async fn security_status() -> Res<SecurityStatus> {
     blocking(|| cleanpeak_platform::security::status().map_err(platform_err)).await
 }
 
+#[tauri::command]
+async fn hardening_check() -> Res<Vec<cleanpeak_platform::hardening::Setting>> {
+    if !cfg!(windows) {
+        return Err(platform_err(PlatformError::Unsupported));
+    }
+    blocking(|| Ok(cleanpeak_platform::hardening::check())).await
+}
+
+#[tauri::command]
+fn hardening_open(id: String) -> Res<()> {
+    cleanpeak_platform::hardening::open(&id).map_err(platform_err)
+}
+
 type ClamSelection =
     std::collections::HashMap<String, (cleanpeak_core::personal::PersonalFile, String)>;
 
@@ -1191,6 +1205,79 @@ async fn clamav_quarantine(state: State<'_, AppState>, ids: Vec<String>) -> Res<
     .await
 }
 
+fn maintenance_supported() -> Res<()> {
+    if cfg!(windows) {
+        Ok(())
+    } else {
+        Err(err("unsupported", "entretien Windows indisponible"))
+    }
+}
+
+#[tauri::command]
+async fn maintenance_list() -> Res<Vec<maintenance::Task>> {
+    maintenance_supported()?;
+    blocking(|| Ok(maintenance::list())).await
+}
+
+#[tauri::command]
+async fn maintenance_run(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Res<maintenance::Outcome> {
+    maintenance_supported()?;
+    // Réserver avant spawn_blocking. Le dernier Arc libère la place même en cas de panique.
+    let cancel = {
+        let mut active = state
+            .0
+            .maintenance
+            .lock()
+            .map_err(|_| err("internal", "verrou"))?;
+        if active.upgrade().is_some() {
+            return Err(err("busy", "entretien en cours"));
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        *active = Arc::downgrade(&cancel);
+        cancel
+    };
+    blocking(move || {
+        let mut event_error = None;
+        let result = maintenance::run(&id, &cancel, |p| {
+            if let Err(e) = app.emit("maintenance-progress", p) {
+                event_error = Some(err("event", e.to_string()));
+                cancel.store(true, Ordering::Release);
+            }
+        });
+        if let Some(e) = event_error {
+            return Err(e);
+        }
+        result.map_err(|e| {
+            let code = match e.kind() {
+                std::io::ErrorKind::Unsupported => "unsupported",
+                std::io::ErrorKind::WouldBlock => "busy",
+                std::io::ErrorKind::InvalidInput => "plan_invalid",
+                _ => "maintenance",
+            };
+            err(code, e.to_string())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn maintenance_cancel(state: State<AppState>) -> Res<()> {
+    maintenance_supported()?;
+    let active = state
+        .0
+        .maintenance
+        .lock()
+        .map_err(|_| err("internal", "verrou"))?;
+    if let Some(cancel) = active.upgrade() {
+        cancel.store(true, Ordering::Release);
+    }
+    Ok(())
+}
+
 /// Analyse antivirus rapide par Microsoft Defender ; rend la main à la fin.
 #[tauri::command]
 async fn defender_scan(state: State<'_, AppState>) -> Res<cleanpeak_platform::DefenderScan> {
@@ -1345,6 +1432,7 @@ pub fn run() {
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
         clam: ClamState::default(),
+        maintenance: Mutex::default(),
         defender_running: AtomicBool::new(false),
         defender_cancel: AtomicBool::new(false),
     }));
@@ -1389,9 +1477,14 @@ pub fn run() {
             registry_backups_reveal,
             startup_list,
             startup_set_enabled,
+            hardening_check,
+            hardening_open,
             security_status,
             defender_scan,
             defender_cancel,
+            maintenance_list,
+            maintenance_run,
+            maintenance_cancel,
             clamav_status,
             clamav_install,
             clamav_update,

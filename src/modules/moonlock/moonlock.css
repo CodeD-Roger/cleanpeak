@@ -410,13 +410,13 @@
 .ml-indigo::before {
   background: radial-gradient(closest-side, #7f86f066, transparent);
 }
-.ml-btn-olive {
+.cm-scan.ml-btn-olive {
   --btn-ring: #f3f5a8;
   --btn-top: #d9dd4a;
   --btn-mid: #8d9012;
   --btn-edge: #b3b82a;
 }
-.ml-btn-indigo {
+.cm-scan.ml-btn-indigo {
   --btn-ring: #d8daff;
   --btn-top: #8f94ee;
   --btn-mid: #3c4094;

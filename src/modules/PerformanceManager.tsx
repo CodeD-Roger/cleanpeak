@@ -21,6 +21,7 @@ export interface PerformanceData {
 }
 /** Courtes et sans effet durable : cochées d'avance, les longues jamais. */
 const RECOMMENDED: MaintenanceId[] = ["dns", "optimize"];
+const ORDER: MaintenanceId[] = ["dns", "optimize", "components", "repair"];
 export const recommended = (l: MaintenanceTask[]) => l.filter((x) => x.available && RECOMMENDED.includes(x.id));
 const mine = (e: StartupEntry) => e.source === "run_user" || e.source === "startup_folder_user";
 const icon = (n: string) => BULLET_ICONS(`${n}.png`);
@@ -89,7 +90,9 @@ export function PerformanceManager({ data, active, onActive, run, onChange }: { 
   ];
   const items: MItem[] =
     group === "tasks"
-      ? data.tasks.map((x) => ({
+      ? [...data.tasks]
+          .sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id))
+          .map((x) => ({
           id: x.id,
           name: t(`cm.pf.${x.id}`),
           icon: icon("maintenance-tasks"),
@@ -123,11 +126,12 @@ export function PerformanceManager({ data, active, onActive, run, onChange }: { 
   const chosen = data.tasks.filter((x) => picked.has(x.id));
   return (
     <Manager
+      key={group}
       title={t(`cm.pf.${group}`)}
       text={t(`cm.pf.${group}Text`)}
       groups={{ title: t("cm.pf.mgr"), text: t("cm.pf.mgrText"), list: groups, active: group, onActive }}
       items={items}
-      sorts={["name"]}
+      sorts={[group === "tasks" ? "given" : "name"]}
       selected={group === "tasks" ? picked : undefined}
       onSelected={setPicked}
       empty={t("cm.live.pf.none")}

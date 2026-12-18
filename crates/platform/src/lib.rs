@@ -7,6 +7,8 @@
 pub mod apps;
 pub mod clamav;
 pub mod defender;
+pub mod hardening;
+pub mod maintenance;
 pub mod panels;
 pub mod recycle;
 pub mod registry;
