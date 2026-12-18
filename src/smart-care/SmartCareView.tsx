@@ -1,116 +1,105 @@
-// Smart Care — hero CMM 5 (équivalent du Smart Scan de CMM X). Trois vues : intro, scanning,
-// results. Implémentation Vague 2 fidélité CMM 5.
+// Smart Care — CleanMyMac 5 (kit presse 2026-12-18, vidéo macpaw/main-topper).
 //
-// Important :
-//   - Les 10 modules CMM 5 sont fusionnés (ex. SystemJunk+MailAttachments+TrashBins = Cleanup) ;
-//     Smart Care AGRÈGE Junk Cleanup, Applications, Performance, Protection (spec §1.7).
-//   - Vue intro CMM 5 : hero HEIF `SmartCare_Intro.heif` (bascule hiver via `ScheduledContent`),
-//     CTA `ubiquitous_button_scan` = « Analyser ». Hors scope Vague 2 pour le HEIF binaire :
-//     on affiche un halo + anneau en attendant.
-//   - Vue progression : arc circulaire 280×280 déterminé, 389 ms EaseInEaseOut par événement
-//     (CMProgressIndicator, confirmé statique + dynamique §1.8). Sous-titre dynamique = texte
-//     scan_progress_* du module courant (visible via `feed.last.rule_id`).
-//   - Vue résultats : cartes par sous-module (SmartCare tiles §1.6). CTA pied « Exécuter »
-//     (`ubiquitous_button_run`). Règle projet « bouton actif = fonction réelle » → chaque tuile
-//     a un bouton « Examiner » qui navigue vers le module ciblé, pas de « Nettoyer » simulé.
+//   - Accueil : gabarit commun `ModuleIntro` (cmm.smartCare.intro.jpg), bouton Analyser réel.
+//   - Analyse : barre latérale en rail, « Entretien intelligent » dans la barre de titre, grille de
+//     5 cartes (Nettoyage, Protection, Performances, Applications, Mes fichiers inutiles). La carte du
+//     module analysé s'agrandit (vidéo, 3 s : « Looking for junk… », fichier courant en bas).
+//   - Résultats : grille 3 + 2 (cmm.smartCare.results.withThreats.jpg), titre « Vos tâches sont
+//     prêtes… », coche + valeur + « Examiner » par carte, bouton Exécuter.
+//   - Exécution : la carte Nettoyage repasse au premier plan, puis bilan.
 //
-// Branchement : ce composant utilise `useStore().startScan()` et `go()` du store existant.
-// L'agent C importera ce composant depuis `App.tsx`. i18n : préférence aux clés `ss.*`
-// existantes (Smart Care remplace Smart Scan côté hero), et clés `sc.*` nouvelles listées
-// dans le rapport final (à ajouter par l'agent C dans fr.ts/en.ts).
+// Sous Windows, seul le nettoyage a un moteur : les quatre autres cartes restent visibles (la mise
+// en page est celle de CMM 5) mais disent « Pas encore analysé sous Windows », sans coche ni
+// bouton (règles « aucune donnée simulée » et « bouton actif = fonction réelle »).
+//
+// Mouvement (src/cmm5/tokens.css, mesures SYNTHESE.md) : redimensionnement des cartes 300 ms
+// (0.4, 0, 0.2, 1), deux rangées synchrones ; entrée de la grille 200 ms ease-out ; passage au
+// bilan 300 ms. Tout en CSS, à 0 ms en mouvement réduit.
+//
+// Exécuter = vrai nettoyage de la sélection du rapport, avec le mode choisi dans Réglages, lu à
+// l'arrivée des résultats et affiché sous le bouton. Suppression définitive : confirmation sur un
+// instantané des identifiants (même garde-fou que la vue Nettoyage, revue Codex E11).
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ScanFeed, curves, strictScanFraction, useFrame, useReducedMotion } from "../motion-engine";
-import type { ScanReport } from "../bridge/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ScanFeed, curves, strictScanFraction, useFrame } from "../motion-engine";
+import { api } from "../bridge/api";
+import type { CleanupOutcome, DeletionMode } from "../bridge/types";
 import { useStore } from "../app/store";
 import { useI18n, type T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { createCareController, type CareController, type CareState } from "./controller";
-import { HERO_DIAMETER, paintHero } from "./hero";
-import { HeroImage, type HeroState } from "../components/HeroImage";
-import { CtaGlow } from "../components/CtaGlow";
+import { HeroImage, type HeroModule } from "../components/HeroImage";
+import { Dialog } from "../components/ui";
 import { ModuleIntro } from "../cmm5/ModuleIntro";
+import { ScanButton } from "../cmm5/ScanButton";
 import { useChrome } from "../cmm5/chrome";
 import "./smart-care.css";
 
 /** Arc = `CABasicAnimation("strokeEnd")` de CMProgressIndicator, 0,389 s EaseInEaseOut. */
 const STROKE_END_MS = 389;
 
-/** Ramène les 5 états Smart Care à l'un des 3 états visuels du hero CMM 5. */
-function toHeroState(s: CareState): HeroState {
-  if (s === "scanning") return "scanning";
-  if (s === "results") return "results";
-  // intro / cancelled / error : illustration d'intro (état calme).
-  return "intro";
-}
+export type CardId = "cleanup" | "protection" | "performance" | "applications" | "myclutter";
+export const CARDS: CardId[] = ["cleanup", "protection", "performance", "applications", "myclutter"];
+const ART: Record<CardId, HeroModule> = {
+  cleanup: "cleanup",
+  protection: "protection",
+  performance: "performance",
+  applications: "applications",
+  myclutter: "storage",
+};
 
-interface CareTile {
-  id: string;
-  title: string;
-  verdict: string;
-  /** Route à ouvrir au clic « Examiner ». Garantit la règle « bouton actif = fonction réelle ». */
-  route: "cleanup" | "apps" | "security" | "optimization" | "storage";
-}
+/** Exécution du nettoyage depuis Smart Care. */
+type Run =
+  | { status: "idle" }
+  | { status: "cleaning"; count: number }
+  | { status: "done"; outcome: CleanupOutcome }
+  | { status: "failed"; message: string };
 
-/**
- * Catégories agrégées par Smart Care — mapping sous-module → route réelle du shell. Chiffres tirés
- * du RAPPORT FINAL (complet), pas des événements de progression (limités à un toutes les 100 ms :
- * le dernier d'une règle peut manquer — audit Codex E2, 2026-12-18).
- */
-function buildTiles(report: ScanReport | null, t: T, locale: "fr" | "en"): CareTile[] {
-  const tiles: CareTile[] = [];
-  if (!report) return tiles;
-  const totalCandidates = report.candidates.length;
-  const cleanBytes = report.candidates.reduce((n, c) => n + c.size, 0);
-  if (totalCandidates > 0) {
-    tiles.push({
-      id: "cleanup",
-      title: t("sc.card.cleanup.title"),
-      verdict: t("sc.card.cleanup.verdict", {
-        count: formatNumber(totalCandidates, locale),
-        size: formatBytes(cleanBytes, locale),
-      }),
-      route: "cleanup",
-    });
-  }
-  // Catégories CMM 5 agrégées (visibles dans la vidéo 03 §1) : Applications / Performance /
-  // Protection. Sans backend dédié on les n'affiche que s'il y a de la matière : ici, rien de
-  // réel à montrer en alpha → tuile « placeholder » désactivée explicitement. Aucune donnée
-  // simulée présentée comme réelle (règle projet).
-  return tiles;
+/** Pourquoi Exécuter est inactif ; `null` = actif. Fonction pure (testée). */
+export function runBlocker(o: {
+  demo: boolean;
+  canClean: boolean;
+  expired: boolean;
+  included: boolean;
+  selected: number;
+  modeReady: boolean;
+}): "demo" | "cap" | "expired" | "nothing" | "mode" | null {
+  if (o.demo) return "demo";
+  if (!o.canClean) return "cap";
+  if (o.expired) return "expired";
+  if (!o.included || o.selected === 0) return "nothing";
+  if (!o.modeReady) return "mode";
+  return null;
 }
 
 export interface SmartCareViewProps {
-  /** Classe optionnelle appliquée au conteneur racine (pour tests, intégration). */
   className?: string;
 }
 
 export function SmartCareView(_props: SmartCareViewProps = {}) {
   const { t, locale } = useI18n();
-  const { startScan, cancelScan, go, info, demo, scan } = useStore();
-  const reduced = useReducedMotion();
+  const { startScan, cancelScan, go, info, demo, scan, clean, planExpired } = useStore();
 
   const feed = useMemo(() => {
     const f = new ScanFeed();
     f.fraction = (ev) => strictScanFraction(ev) ?? 0;
-    // Chaque palier réel est rejoint en 389 ms EaseInEaseOut depuis la valeur affichée.
     f.follower.setTween({ durationMs: STROKE_END_MS, easing: curves.inOut });
     return f;
   }, []);
 
   const [state, setState] = useState<CareState>("intro");
-  const [known, setKnown] = useState(false);
+  const [run, setRun] = useState<Run>({ status: "idle" });
+  const [included, setIncluded] = useState(true);
   const controller = useRef<CareController | null>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
   const engineDown = info.engine_error;
-  useChrome({ rail: false, bg: state === "intro" ? "intro" : "results" });
 
   useEffect(() => {
     const c = createCareController({
       feed,
       onState: (s) => {
         setState(s);
-        setKnown(false);
+        setRun({ status: "idle" });
+        setIncluded(true);
       },
       driver: (onEvent) => startScan(onEvent),
     });
@@ -127,212 +116,360 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     if (resumeRunning) void controller.current?.run();
   }, [resumeRunning]);
 
-  // Peinture canvas : UNE SEULE lecture par image, valeur lissée (feed.display). L'horloge ne
-  // tourne qu'en « scanning » (pas de rAF au repos : règle projet).
-  useFrame((_dt, now) => {
-    const c = canvas.current;
-    if (!c) return;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    const reliable = !!feed.last && strictScanFraction(feed.last) !== null;
-    if (reliable && !known) setKnown(true);
-    const styles = getComputedStyle(c.parentElement ?? c);
-    paintHero(
-      ctx,
-      {
-        progress: feed.display,
-        tMs: now,
-        indeterminate: !reliable,
-        reduced,
-        accent: styles.getPropertyValue("--accent").trim() || "#2dd4bf",
-        accentSoft: styles.getPropertyValue("--accent-soft").trim() || "rgba(45,212,191,0.12)",
-        text: styles.getPropertyValue("--text").trim() || "#e8edf5",
-        textMuted: styles.getPropertyValue("--text-muted").trim() || "#9aa6ba",
-      },
-      HERO_DIAMETER,
-    );
-  }, state === "scanning");
-
-  // Peinture intro / results : une fois (pas d'horloge).
+  // Mode de suppression : lu à l'arrivée des résultats (Réglages a pu changer entre-temps) ; c'est
+  // CE mode, affiché sous le bouton, qui part avec Exécuter.
+  const [deletion, setDeletion] = useState<{ mode: DeletionMode; error: string | null; ready: boolean }>({
+    mode: "quarantine",
+    error: null,
+    ready: false,
+  });
   useEffect(() => {
-    if (state === "scanning") return;
-    const c = canvas.current;
-    if (!c) return;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    const styles = getComputedStyle(c.parentElement ?? c);
-    paintHero(
-      ctx,
-      {
-        progress: state === "results" ? 1 : 0,
-        tMs: 0,
-        indeterminate: false,
-        reduced: true,
-        accent: styles.getPropertyValue("--accent").trim() || "#2dd4bf",
-        accentSoft: styles.getPropertyValue("--accent-soft").trim() || "rgba(45,212,191,0.12)",
-        text: styles.getPropertyValue("--text").trim() || "#e8edf5",
-        textMuted: styles.getPropertyValue("--text-muted").trim() || "#9aa6ba",
-      },
-      HERO_DIAMETER,
-    );
+    if (state !== "results") return;
+    let live = true;
+    setDeletion((d) => ({ ...d, ready: false }));
+    api
+      .settingsGet()
+      .then((s) => live && setDeletion({ mode: s.deletion_mode, error: null, ready: true }))
+      // Réglages illisibles : repli sur la quarantaine (restaurable), et on le dit.
+      .catch((e: unknown) =>
+        live && setDeletion({ mode: "quarantine", error: e instanceof Error ? e.message : String(e), ready: true }),
+      );
+    return () => {
+      live = false;
+    };
   }, [state]);
 
-  // Textes (mêmes clés que le shell existant quand elles existent ; sc.* à créer par l'agent C).
-  const totals = useMemo(() => {
-    let seen = 0;
-    let found = 0;
-    for (const r of Object.values(feed.results)) {
-      seen += r.files;
-      found += r.candidates;
-    }
-    return { seen, found };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feed, scan.progress]);
+  // Progression lissée : une lecture par image, quantifiée pour la pastille du rail (2 %).
+  const scanning = state === "scanning";
+  const [badgeP, setBadgeP] = useState<number | null>(null);
+  useFrame(() => {
+    const reliable = !!feed.last && strictScanFraction(feed.last) !== null;
+    const q = reliable ? Math.round(Math.min(0.99, feed.display) * 50) / 50 : null;
+    if (q !== badgeP) setBadgeP(q);
+  }, scanning);
 
-  let heading = t("ss.welcome");
-  let text = t("ss.intro");
-  let cta = t("ss.analyse");
-  if (engineDown) {
-    heading = t("ss.unavailable");
-    text = t("ss.unavailableText", { message: engineDown });
-    cta = "";
-  } else if (state === "scanning") {
-    heading = t("ss.scanning");
-    text = demo
-      ? t("ss.demoLive")
-      : feed.last
-        ? t("ss.live", { seen: formatNumber(totals.seen, locale), found: formatNumber(totals.found, locale) })
-        : t("ss.starting");
-    cta = "";
-  } else if (state === "results") {
-    heading = t("sc.resultsTitle");
-    text = t("sc.resultsText");
-    cta = t("sc.startOver");
-  } else if (state === "cancelled") {
-    heading = t("ss.cancelled");
-    text = t("ss.cancelledText");
-    cta = t("ss.retry");
-  } else if (state === "error") {
-    heading = t("ss.error");
-    text = controller.current?.busy
-      ? t("ss.busy")
-      : t("ss.errorText", { message: scan.error instanceof Error ? scan.error.message : String(scan.error ?? "") });
-    cta = t("ss.retry");
-  }
+  const report = scan.report;
+  const selectedIds = useMemo(() => [...scan.selection], [scan.selection]);
+  const selectedBytes = useMemo(() => {
+    if (!report) return 0;
+    const by = new Map(report.candidates.map((c) => [c.id, c.size]));
+    return selectedIds.reduce((n, id) => n + (by.get(id) ?? 0), 0);
+  }, [report, selectedIds]);
 
-  const onPrimary = () => {
-    const c = controller.current;
-    if (!c || engineDown) return;
-    if (state === "results") c.reset();
-    else void c.run();
+  const [confirming, setConfirming] = useConfirm();
+  const cleaning = run.status === "cleaning";
+  const finished = run.status === "done" || run.status === "failed";
+
+  const reset = () => {
+    setRun({ status: "idle" });
+    controller.current?.reset();
   };
 
-  const percent = state === "scanning"
-    ? known
-      ? `${Math.floor(Math.min(0.99, feed.display) * 100)} %`
-      : "—"
-    : state === "results"
-      ? "100 %"
-      : "";
+  useChrome(
+    state === "intro" || state === "cancelled" || state === "error"
+      ? { rail: false, bg: "intro" }
+      : {
+          rail: true,
+          bg: "results",
+          title: t("cm.sc.title"),
+          back: state === "results" && !cleaning ? { label: t("cm.startOver"), onClick: reset, icon: "chevron" } : undefined,
+          badge: scanning || cleaning ? "progress" : "done",
+          badgeProgress: scanning ? badgeP : null,
+        },
+  );
 
-  // Sous-titre dynamique sous l'anneau : règle courante CMM 5 (spec §1.5 ; les strings
-  // scan_progress_* appartiennent au module courant — ici on affiche juste le rule_id lisible).
-  const subLabel = state === "scanning"
-    ? feed.last?.current ?? feed.last?.rule_id ?? ""
-    : "";
-
-  const tiles = state === "results" ? buildTiles(scan.report, t, locale) : [];
-
-  // Accueil : gabarit CMM 5 commun (kit presse `cmm.smartCare.intro.jpg`), bouton réel.
-  if (state === "intro" && !engineDown) {
+  // ---- Accueil, arrêt, erreur, moteur absent : gabarit commun ----------------------------
+  if (engineDown) {
     return (
       <ModuleIntro
         module="smart-care"
-        signature
+        title={t("ss.unavailable")}
+        subtitle={t("ss.unavailableText", { message: engineDown })}
+        button={{ label: t("cm.btn.scan"), disabled: true, reason: t("app.engineError", { message: engineDown }) }}
+      />
+    );
+  }
+  if (state === "intro" || state === "cancelled" || state === "error") {
+    const err =
+      state === "error"
+        ? controller.current?.busy
+          ? t("ss.busy")
+          : t("ss.errorText", { message: scan.error instanceof Error ? scan.error.message : String(scan.error ?? "") })
+        : undefined;
+    return (
+      <ModuleIntro
+        module="smart-care"
+        signature={state === "intro"}
         demo={demo ? t("app.demo") : null}
-        button={{ label: t("cm.btn.scan"), onClick: onPrimary }}
+        title={state === "cancelled" ? t("cm.sc.cancelledTitle") : state === "error" ? t("cm.sc.errorTitle") : undefined}
+        subtitle={state === "cancelled" ? t("ss.cancelledText") : err}
+        button={{ label: t("cm.btn.scan"), onClick: () => void controller.current?.run() }}
       />
     );
   }
 
+  // ---- Analyse, résultats, exécution ----------------------------------------------------
+  const blocker = runBlocker({
+    demo,
+    canClean: !!info.capabilities.cleanup,
+    expired: planExpired(),
+    included,
+    selected: selectedIds.length,
+    modeReady: deletion.ready,
+  });
+
+  const execute = async (ids: string[], mode: DeletionMode) => {
+    setRun({ status: "cleaning", count: ids.length });
+    try {
+      const outcome = await clean(mode, ids);
+      setRun({ status: "done", outcome });
+    } catch (e) {
+      setRun({ status: "failed", message: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const onRun = () => {
+    if (blocker || !report) return;
+    const ids = [...selectedIds];
+    if (deletion.mode === "permanent") {
+      setConfirming({ ids, bytes: selectedBytes, session: report.session_id });
+      return;
+    }
+    void execute(ids, deletion.mode);
+  };
+
+  // Disposition : « focus » = carte Nettoyage agrandie (analyse, exécution) ; « grid » = 3 + 2.
+  const layout = scanning || cleaning ? "focus" : "grid";
+  let heading = "";
+  if (state === "results" && run.status === "idle") heading = t("cm.sc.resultsTitle");
+  else if (run.status === "done")
+    heading = run.outcome.moved < run.outcome.requested ? t("cm.sc.partialTitle") : t("cm.sc.doneTitle");
+  else if (run.status === "failed") heading = t("cm.sc.failedTitle");
+
+  const reason =
+    blocker === "demo"
+      ? t("cm.sc.runDisabledDemo")
+      : blocker === "cap"
+        ? t("cm.sc.runDisabledCap")
+        : blocker === "expired"
+          ? t("cm.sc.runDisabledExpired")
+          : blocker === "nothing"
+            ? t("cm.sc.runDisabledNothing")
+            : undefined;
+
   return (
-    <section className={`sc sc-${state}`} aria-labelledby="sc-heading">
-      <div className="sc-bg" aria-hidden="true" />
-      {demo && <div className="sc-demo" title={t("app.demo")}>{t("app.demo")}</div>}
-      <div className="sc-stage">
-        <div className="sc-caption" key={state}>
-          <h1 id="sc-heading">{heading}</h1>
-          <p>{text}</p>
-        </div>
-        <p className="sc-sr" aria-live="polite">{state === "intro" ? "" : heading}</p>
-        <div className="sc-ring">
-          <HeroImage module="smart-care" state={toHeroState(state)} size={HERO_DIAMETER} />
-          <canvas ref={canvas} className="sc-canvas" aria-hidden="true" />
-          <div className="sc-center">
-            {percent && <span className="sc-percent">{percent}</span>}
-            {subLabel && <span className="sc-sublabel">{subLabel}</span>}
-          </div>
-        </div>
-        <div className="sc-actions">
-          {state === "scanning" ? (
-            <button type="button" className="sc-cta sc-cta-secondary" onClick={cancelScan}>
-              {t("ss.stop")}
-            </button>
-          ) : (
-            cta && (
-              <CtaGlow active={state === "intro"}>
-                <button
-                  type="button"
-                  className="sc-cta"
-                  onClick={onPrimary}
-                  disabled={!!engineDown}
-                  aria-busy={false}
-                >
-                  {cta}
-                </button>
-              </CtaGlow>
-            )
-          )}
-          {state === "results" && (
-            <button
-              type="button"
-              className="sc-cta sc-cta-secondary"
-              onClick={() => go("cleanup")}
-            >
-              {t("sc.openCleanup")}
-            </button>
-          )}
-        </div>
-        {state === "results" && (
-          <div className="sc-tiles" role="list">
-            {tiles.length === 0 ? (
-              <div className="sc-nothing">{t("sc.nothingFound")}</div>
-            ) : (
-              tiles.map((tile, i) => (
-                <article
-                  key={tile.id}
-                  className="sc-tile"
-                  role="listitem"
-                  style={{ "--sc-tile-i": String(i) } as CSSProperties}
-                >
-                  <div className="sc-tile-icon" aria-hidden="true">●</div>
-                  <div className="sc-tile-body">
-                    <span className="sc-tile-title">{tile.title}</span>
-                    <span className="sc-tile-verdict">{tile.verdict}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="sc-tile-action"
-                    onClick={() => go(tile.route)}
-                  >
-                    {t("sc.review")}
-                  </button>
-                </article>
-              ))
-            )}
-          </div>
-        )}
+    <section className={`scg scg-l-${layout}${heading ? " scg-titled" : ""}`} aria-labelledby="scg-heading">
+      {demo && (
+        <p className="cm-demo" role="status">
+          {t("app.demo")}
+        </p>
+      )}
+      <h1 id="scg-heading" className={`scg-heading${heading ? "" : " scg-sr"}`} key={heading || "none"}>
+        {heading || t("cm.sc.title")}
+      </h1>
+      <p className="scg-sr" aria-live="polite">
+        {scanning ? t("cm.card.cleanup.scanning") : cleaning ? t("cm.card.cleanup.cleaning") : heading}
+      </p>
+      <div className="scg-grid">
+        {CARDS.map((id) => (
+          <Card
+            key={id}
+            id={id}
+            t={t}
+            active={id === "cleanup" && layout === "focus"}
+            phase={scanning ? "scan" : cleaning ? "clean" : finished ? "done" : "results"}
+            current={id === "cleanup" && scanning ? (feed.last?.current ?? "") : ""}
+            value={id === "cleanup" ? cleanupValue(t, locale, { state, run, bytes: selectedBytes, report: !!report }) : null}
+            checked={id === "cleanup" ? included : undefined}
+            onCheck={id === "cleanup" && state === "results" && run.status === "idle" && selectedIds.length > 0 ? setIncluded : undefined}
+            onReview={id === "cleanup" && state === "results" && run.status === "idle" && report ? () => go("cleanup") : undefined}
+          />
+        ))}
       </div>
+
+      {scanning ? (
+        <LiveButton feed={feed} label={t("cm.btn.stop")} onClick={cancelScan} />
+      ) : cleaning ? (
+        <ScanButton module="smart-care" label={t("cm.btn.run")} disabled progress={null} />
+      ) : finished ? (
+        <ScanButton module="smart-care" label={t("cm.startOver")} onClick={reset} live={false} />
+      ) : (
+        <ScanButton module="smart-care" label={t("cm.btn.run")} onClick={onRun} disabled={!!blocker} reason={reason} live={!blocker} />
+      )}
+
+      {state === "results" && run.status === "idle" && !blocker && (
+        <p className="scg-mode" role="note">
+          {t("settings.deletion")} : {t(`settings.deletion.${deletion.mode}`)}
+          {deletion.error ? ` — ${deletion.error}` : ""}{" "}
+          <button type="button" className="cm-link" onClick={() => go("settings")}>
+            {t("cm.settings")}
+          </button>
+        </p>
+      )}
+      {run.status === "done" && (
+        <p className="scg-mode" role="status">
+          <button type="button" className="cm-link" onClick={() => go("recovery")}>
+            {t("nav.recovery")}
+          </button>
+        </p>
+      )}
+      {run.status === "failed" && (
+        <p className="scg-mode scg-error" role="alert">
+          {run.message}
+        </p>
+      )}
+
+      {confirming && (
+        <Dialog
+          title={t("cm.sc.confirm.title")}
+          onClose={() => setConfirming(null)}
+          actions={
+            <>
+              <button className="btn" autoFocus onClick={() => setConfirming(null)}>
+                {t("common.cancel")}
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  const snap = confirming;
+                  setConfirming(null);
+                  // Même analyse, même mode, exactement les mêmes fichiers qu'à l'ouverture.
+                  const same =
+                    report?.session_id === snap.session &&
+                    deletion.mode === "permanent" &&
+                    snap.ids.length === selectedIds.length &&
+                    snap.ids.every((id) => scan.selection.has(id));
+                  if (same) void execute(snap.ids, "permanent");
+                }}
+              >
+                {t("cm.sc.confirm.go")}
+              </button>
+            </>
+          }
+        >
+          <p>
+            {t("cm.sc.confirm.body", {
+              count: formatNumber(confirming.ids.length, locale),
+              size: formatBytes(confirming.bytes, locale),
+            })}
+          </p>
+        </Dialog>
+      )}
     </section>
   );
 }
+
+/** État du dialogue de confirmation (hook séparé : appelé à chaque rendu, avant tout retour). */
+function useConfirm() {
+  return useState<{ ids: string[]; bytes: number; session: string } | null>(null);
+}
+
+/** Valeur affichée par la carte Nettoyage (seule carte qui a des données réelles). */
+function cleanupValue(
+  t: T,
+  locale: "fr" | "en",
+  o: { state: CareState; run: Run; bytes: number; report: boolean },
+): { big: string; sub: string } | null {
+  if (o.run.status === "done") {
+    const out = o.run.outcome;
+    return {
+      big: t("cm.card.cleanup.value", { size: formatBytes(out.bytes_moved, locale) }),
+      sub:
+        out.moved < out.requested
+          ? t("cm.card.cleanup.partial", { count: formatNumber(out.requested - out.moved, locale) })
+          : t("cm.card.cleanup.cleaned"),
+    };
+  }
+  if (o.run.status === "failed") return { big: t("cm.card.cleanup.failed"), sub: "" };
+  if (o.state !== "results") return null;
+  if (!o.report || o.bytes === 0) return { big: t("cm.card.cleanup.none"), sub: t("cm.card.cleanup.noneSub") };
+  return { big: t("cm.card.cleanup.value", { size: formatBytes(o.bytes, locale) }), sub: t("cm.card.cleanup.todo") };
+}
+
+function Card({
+  id,
+  t,
+  active,
+  phase,
+  current,
+  value,
+  checked,
+  onCheck,
+  onReview,
+}: {
+  id: CardId;
+  t: T;
+  active: boolean;
+  phase: "scan" | "clean" | "results" | "done";
+  current: string;
+  value: { big: string; sub: string } | null;
+  checked?: boolean;
+  onCheck?: (v: boolean) => void;
+  onReview?: () => void;
+}) {
+  const real = id === "cleanup";
+  const settled = phase === "results" || phase === "done";
+  return (
+    <article
+      className={`scg-card scg-${id}${active ? " scg-active" : ""}${!real && settled ? " scg-off" : ""}`}
+      aria-label={t(`cm.card.${id}`)}
+    >
+      <div className="scg-fill" aria-hidden="true" />
+      <div className="scg-art" aria-hidden="true">
+        <HeroImage module={ART[id]} state="intro" size={200} />
+      </div>
+      <header className="scg-head">
+        {settled && real && onCheck ? (
+          <label className="scg-check">
+            <input type="checkbox" checked={!!checked} onChange={(e) => onCheck(e.target.checked)} />
+            <span aria-hidden="true" />
+            {t(`cm.card.${id}`)}
+          </label>
+        ) : (
+          <span className={`scg-title${settled && real && checked ? " scg-ticked" : ""}`}>{t(`cm.card.${id}`)}</span>
+        )}
+      </header>
+      {active && (
+        <div className="scg-live">
+          <p className="scg-live-title">{t(phase === "clean" ? "cm.card.cleanup.cleaning" : "cm.card.cleanup.scanning")}</p>
+          <p className="scg-live-file" title={current}>
+            {current}
+          </p>
+        </div>
+      )}
+      {settled && (
+        <div className="scg-value">
+          {real && value ? (
+            <>
+              <strong>{value.big}</strong>
+              {value.sub && <span>{value.sub}</span>}
+            </>
+          ) : (
+            <>
+              <strong className="scg-value-off">{t("cm.card.unavailable")}</strong>
+              <span>{t("cm.card.unavailableSub")}</span>
+            </>
+          )}
+        </div>
+      )}
+      {settled && onReview && (
+        <button type="button" className="scg-review" onClick={onReview}>
+          {t("cm.card.review")}
+        </button>
+      )}
+    </article>
+  );
+}
+
+/** Bouton Stop : l'arc suit la progression réelle, une lecture par image (seul ce bouton se
+ *  redessine, pas toute la vue). Indéterminé tant qu'aucune fraction fiable n'est connue. */
+function LiveButton({ feed, label, onClick }: { feed: ScanFeed; label: string; onClick: () => void }) {
+  const [p, setP] = useState<number | null>(null);
+  useFrame(() => {
+    const reliable = !!feed.last && strictScanFraction(feed.last) !== null;
+    const v = reliable ? Math.min(0.99, feed.display) : null;
+    if (v !== p) setP(v);
+  });
+  return <ScanButton module="smart-care" label={label} onClick={onClick} progress={p} />;
+}
+

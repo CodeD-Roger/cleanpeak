@@ -1,324 +1,394 @@
-/* Smart Care (hero CMM 5) — Vague 2 fidélité CMM 5.
-   Palette strictement issue de tokens.css : fond = var(--bg), texte = var(--text),
-   accent = var(--accent) (menthe CMM). Aucune référence à l'identité ardoise (débranchée).
+/* Smart Care CMM 5 — analyse, résultats, exécution (l'accueil est dans src/cmm5/cmm5.css).
+   Unité : --pt (1 point de la fenêtre CMM 5 de 1256 × 754, shell.css).
+   Mesures :
+   - résultats, kit `cmm.smartCare.results.withThreats.jpg` (fenêtre 2202 px pour 1256 pt) :
+     grille à 28 pt du rail et 32 pt du bord droit, haut à 173 pt, bas à 84 pt ; deux rangées
+     égales, écart 17 pt ; rangée haute en tiers, rangée basse en moitiés ; rayon ≈ 16 pt ;
+   - analyse, vidéo main-topper 3 s (fenêtre 971 px pour 1256 pt) : haut à 75 pt, bas à 72 pt ;
+     rangée haute 70 %, basse 30 % ; carte active 57 % de la largeur, voisines 21,5 % ; la
+     rangée basse s'aligne sur la carte active.
+   Mouvement : jetons de src/cmm5/tokens.css (cartes 300 ms (0.4,0,0.2,1), bilan 300 ms,
+   entrée 200 ms ease-out). */
 
-   Dimensions :
-     - cercle central 280 × 280 (CMM X SmartScanProgressViewController, conservé en CMM 5),
-     - vue interne 143 × 293 réservée aux contrôles sous l'anneau (CMM X).
-
-   Mouvements (timings-dynamiques-cmm5.md + timing-analysis.md) :
-     - transition vue intro ↔ scanning ↔ results : 490 ms EaseInEaseOut, fade + scale 0,97↔1 ;
-     - démontage à `transitionend` (pas un timer, piège Phase 4) ;
-     - arc progression : 389 ms EaseInEaseOut par événement, assuré par feed.follower.setTween.
-*/
-
-.sc {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-height: 100%;
-  padding: var(--space-6) var(--space-5);
-  color: var(--text);
-  background: var(--bg);
-  overflow: hidden;
-}
-
-.sc-bg {
+.scg {
   position: absolute;
   inset: 0;
-  background: var(--hero-glow);
-  pointer-events: none;
+  color: #fff;
+  --g: calc(17 * var(--pt, 1px));
 }
 
-.sc-demo {
-  position: absolute;
-  top: var(--space-4);
-  left: var(--space-4);
-  padding: 4px 10px;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  z-index: 2;
-}
-
-.sc-stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-6);
-  max-width: 640px;
-  text-align: center;
-  z-index: 1;
-}
-
-.sc-caption h1 {
-  margin: 0 0 var(--space-3) 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-2xl);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text);
-}
-
-.sc-caption p {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-md);
-  line-height: 1.5;
-  white-space: pre-line;
-  min-height: 2.4em;
-}
-
-/* Transitions entre les 3 vues (intro / scanning / results) : 490 ms EaseInEaseOut.
-   Le changement de `key` sur .sc-caption re-monte le bloc — React joue le fade naturellement
-   via l'animation CSS ci-dessous. */
-.sc-caption {
-  animation: sc-fade-in 490ms var(--ease-in-out) both;
-}
-
-@keyframes sc-fade-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97) translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-/* Anneau — canvas 280 × 280, overlay bouton/pourcentage centré. */
-.sc-ring {
-  position: relative;
-  width: 280px;
-  height: 280px;
-  display: grid;
-  place-items: center;
-}
-
-.sc-canvas {
-  position: absolute;
-  inset: 0;
-  width: 280px;
-  height: 280px;
-}
-
-.sc-center {
-  position: relative;
-  display: grid;
-  place-items: center;
-  gap: 2px;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.sc-percent {
-  font-family: var(--font-display);
-  font-size: var(--fs-2xl);
-  font-weight: 500;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.sc-sublabel {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  max-width: 180px;
-  line-height: 1.3;
-}
-
-/* Boutons sous l'anneau — bouton métal CMM `UbiquitousButton` (flou radial Metal hors scope
-   Vague 2, cf. shaders-cmm5.md §1) : équivalent CSS box-shadow + transition propre. */
-.sc-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 160px;
-  padding: 10px 24px;
-  font-family: var(--font-sans);
-  font-size: var(--fs-md);
-  font-weight: 500;
-  color: var(--accent-ink);
-  background: var(--accent);
-  border: 1px solid var(--accent-strong);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  transition:
-    transform 150ms var(--ease-out),
-    box-shadow 260ms var(--ease-out),
-    background 200ms var(--ease-out);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.15) inset,
-    0 2px 8px rgba(0, 0, 0, 0.2),
-    0 0 0 0 var(--accent-soft);
-  pointer-events: auto;
-}
-
-.sc-cta:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.18) inset,
-    0 6px 16px rgba(0, 0, 0, 0.25),
-    0 0 0 6px var(--accent-soft);
-}
-
-.sc-cta:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-.sc-cta:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.sc-cta:focus-visible {
-  outline: none;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.18) inset,
-    0 2px 8px rgba(0, 0, 0, 0.2),
-    var(--focus);
-}
-
-.sc-cta-secondary {
-  background: transparent;
-  color: var(--text);
-  border-color: var(--line-strong);
-  box-shadow: none;
-}
-
-.sc-cta-secondary:hover:not(:disabled) {
-  background: var(--surface);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-}
-
-.sc-actions {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-/* Tuiles résultats (SmartCare tiles — spec §1.6, cartes par sous-module). */
-.sc-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--space-3);
-  width: 100%;
-  max-width: 720px;
-  margin-top: var(--space-4);
-}
-
-.sc-tile {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  text-align: left;
-  /* Entrée item : `CASpringAnimation("transform.scale")` 500 ms damping 16 EaseInEaseOut
-     (timing-analysis.md §3, caItemIn). Jouée au montage. */
-  animation: sc-tile-in 500ms var(--ease-in-out) both;
-  animation-delay: calc(var(--sc-tile-i, 0) * 60ms);
-}
-
-@keyframes sc-tile-in {
-  from {
-    opacity: 0;
-    transform: scale(0);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.sc-tile-icon {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 18px;
-  flex-shrink: 0;
-}
-
-.sc-tile-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.sc-tile-title {
-  font-size: var(--fs-md);
-  font-weight: 500;
-  color: var(--text);
-}
-
-.sc-tile-verdict {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-}
-
-.sc-tile-action {
-  padding: 6px 14px;
-  font-size: var(--fs-sm);
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  transition: background 150ms var(--ease-out);
-}
-
-.sc-tile-action:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-
-.sc-tile-action:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.sc-nothing {
-  padding: var(--space-5);
-  color: var(--text-muted);
-  text-align: center;
-  font-size: var(--fs-md);
-}
-
-.sc-sr {
+.scg-sr {
   position: absolute;
   width: 1px;
   height: 1px;
-  padding: 0;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
-  border: 0;
 }
 
-/* Reduced motion : pas de rotation, pas de pulsation ; transitions 150 ms (règle projet). */
+.scg-heading {
+  position: absolute;
+  left: calc(28 * var(--pt, 1px));
+  right: calc(32 * var(--pt, 1px));
+  top: calc(84 * var(--pt, 1px));
+  margin: 0;
+  text-align: center;
+  font-size: calc(28 * var(--pt, 1px));
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  animation: scg-heading-in var(--cm-results-dur) var(--cm-card-ease) both;
+}
+.scg-heading.scg-sr {
+  animation: none;
+}
+@keyframes scg-heading-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-10 * var(--pt, 1px)));
+  }
+}
+
+/* ---- Grille ------------------------------------------------------------------------- */
+
+.scg-grid {
+  position: absolute;
+  left: calc(28 * var(--pt, 1px));
+  right: calc(32 * var(--pt, 1px));
+  top: calc(75 * var(--pt, 1px));
+  /* CMM 5 : bas à 72 pt (analyse) / 84 pt (résultats), le bouton débordant sous la fenêtre. Ici
+     le bouton reste entier (bas à 14 pt, Ø 100 pt) : la grille s'arrête 12 pt au-dessus. */
+  bottom: calc(126 * var(--pt, 1px));
+  transition:
+    top var(--cm-results-dur) var(--cm-card-ease),
+    bottom var(--cm-results-dur) var(--cm-card-ease);
+  animation: scg-grid-in var(--cm-grid-in-dur) var(--cm-grid-in-ease) both;
+}
+.scg-titled .scg-grid {
+  top: calc(150 * var(--pt, 1px));
+}
+@keyframes scg-grid-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.scg-card {
+  position: absolute;
+  overflow: hidden;
+  border-radius: calc(16 * var(--pt, 1px));
+  background: linear-gradient(160deg, #ffffff1f, #ffffff0a 60%);
+  box-shadow:
+    inset 0 0 0 1px #ffffff26,
+    0 calc(8 * var(--pt, 1px)) calc(24 * var(--pt, 1px)) #0000001f;
+  transition:
+    left var(--cm-card-dur) var(--cm-card-ease),
+    top var(--cm-card-dur) var(--cm-card-ease),
+    width var(--cm-card-dur) var(--cm-card-ease),
+    height var(--cm-card-dur) var(--cm-card-ease),
+    opacity var(--cm-card-dur) var(--cm-card-ease);
+}
+
+/* Disposition « grille » (résultats, bilan) : 3 + 2. */
+
+.scg-grid .scg-card {
+  --w3: calc((100% - 2 * var(--g)) / 3);
+  --wh: calc((100% - var(--g)) / 2);
+  --hr: calc((100% - var(--g)) / 2);
+}
+.scg .scg-cleanup,
+.scg .scg-protection,
+.scg .scg-performance {
+  top: 0;
+  height: var(--hr);
+  width: var(--w3);
+}
+.scg .scg-cleanup { left: 0; }
+.scg .scg-protection { left: calc(var(--w3) + var(--g)); }
+.scg .scg-performance { left: calc(2 * var(--w3) + 2 * var(--g)); }
+.scg .scg-applications,
+.scg .scg-myclutter {
+  top: calc(var(--hr) + var(--g));
+  height: var(--hr);
+  width: var(--wh);
+}
+.scg .scg-applications { left: 0; }
+.scg .scg-myclutter { left: calc(var(--wh) + var(--g)); }
+
+/* Disposition « focus » (analyse, exécution) : Nettoyage agrandi. */
+.scg-l-focus .scg-card {
+  --wa: calc((100% - 2 * var(--g)) * 0.57);
+  --wn: calc((100% - 2 * var(--g)) * 0.215);
+  --ht: calc((100% - var(--g)) * 0.7);
+  --hb: calc((100% - var(--g)) * 0.3);
+}
+.scg-l-focus .scg-cleanup,
+.scg-l-focus .scg-protection,
+.scg-l-focus .scg-performance {
+  height: var(--ht);
+}
+.scg-l-focus .scg-cleanup { width: var(--wa); }
+.scg-l-focus .scg-protection { left: calc(var(--wa) + var(--g)); width: var(--wn); }
+.scg-l-focus .scg-performance { left: calc(var(--wa) + var(--wn) + 2 * var(--g)); width: var(--wn); }
+.scg-l-focus .scg-applications,
+.scg-l-focus .scg-myclutter {
+  top: calc(var(--ht) + var(--g));
+  height: var(--hb);
+}
+.scg-l-focus .scg-applications { width: var(--wa); }
+.scg-l-focus .scg-myclutter { left: calc(var(--wa) + var(--g)); width: calc(100% - var(--wa) - var(--g)); }
+
+/* Fond saturé de la carte active (vidéo 3 s : du translucide en haut au vert vif en bas). */
+.scg-fill {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--cm-card-fill-dur) var(--cm-card-fill-ease);
+}
+.scg-cleanup .scg-fill {
+  background: linear-gradient(180deg, #ffffff14 0%, #5fd39a99 55%, #4fe08cf2 100%);
+}
+.scg-active .scg-fill {
+  opacity: 1;
+}
+
+/* ---- Illustration --------------------------------------------------------------------- */
+
+/* Résultats : coin haut droit, débordante (kit : ≈ 140 pt, rognée par la carte). */
+.scg-art {
+  position: absolute;
+  top: calc(-22 * var(--pt, 1px));
+  right: calc(-22 * var(--pt, 1px));
+  width: calc(140 * var(--pt, 1px));
+  height: calc(140 * var(--pt, 1px));
+  transition:
+    top var(--cm-card-dur) var(--cm-card-ease),
+    right var(--cm-card-dur) var(--cm-card-ease),
+    width var(--cm-card-dur) var(--cm-card-ease),
+    height var(--cm-card-dur) var(--cm-card-ease),
+    opacity var(--cm-card-dur) var(--cm-card-ease),
+    transform var(--cm-card-dur) var(--cm-card-ease);
+}
+.scg-art picture,
+.scg-art img {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+}
+
+/* Analyse : voisines = illustration centrée, grande, voilée ; active = au centre. */
+.scg-l-focus .scg-art {
+  top: 50%;
+  right: 50%;
+  width: calc(150 * var(--pt, 1px));
+  height: calc(150 * var(--pt, 1px));
+  transform: translate(50%, -38%);
+  opacity: 0.45;
+}
+.scg-l-focus .scg-active .scg-art {
+  width: calc(130 * var(--pt, 1px));
+  height: calc(130 * var(--pt, 1px));
+  transform: translate(50%, -50%);
+  opacity: 1;
+}
+.scg-l-focus .scg-applications .scg-art,
+.scg-l-focus .scg-myclutter .scg-art {
+  transform: translate(50%, -10%);
+}
+
+/* ---- Textes --------------------------------------------------------------------------- */
+
+.scg-head {
+  position: absolute;
+  top: calc(14 * var(--pt, 1px));
+  left: calc(16 * var(--pt, 1px));
+  right: calc(16 * var(--pt, 1px));
+  font-size: calc(13 * var(--pt, 1px));
+  font-weight: 500;
+  color: #ffffffd9;
+}
+.scg-l-focus .scg-active .scg-head {
+  opacity: 0;
+}
+.scg-title.scg-ticked::before {
+  content: "";
+  display: inline-block;
+  width: calc(16 * var(--pt, 1px));
+  height: calc(16 * var(--pt, 1px));
+  margin-right: calc(8 * var(--pt, 1px));
+  vertical-align: -0.2em;
+  background: var(--cm-check) center / contain no-repeat;
+}
+
+.scg-check {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--pt, 1px));
+  cursor: pointer;
+}
+.scg-check input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.scg-check span {
+  display: inline-grid;
+  place-items: center;
+  width: calc(18 * var(--pt, 1px));
+  height: calc(18 * var(--pt, 1px));
+  border-radius: calc(5 * var(--pt, 1px));
+  background: #ffffff1f;
+  box-shadow: inset 0 0 0 1px #ffffff40;
+  transition: background var(--cm-row-dur) var(--cm-row-ease);
+}
+.scg-check input:checked + span::after {
+  content: "";
+  width: 62%;
+  height: 34%;
+  margin-top: -18%;
+  border: solid #fff;
+  border-width: 0 0 calc(2 * var(--pt, 1px)) calc(2 * var(--pt, 1px));
+  transform: rotate(-45deg);
+}
+.scg-check input:focus-visible + span {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.scg-live {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(22 * var(--pt, 1px)) calc(20 * var(--pt, 1px)) calc(18 * var(--pt, 1px));
+  pointer-events: none;
+  animation: scg-grid-in var(--cm-card-fill-dur) var(--cm-card-fill-ease) both;
+}
+.scg-live-title {
+  margin: 0;
+  font-size: calc(24 * var(--pt, 1px));
+  font-weight: 600;
+  text-align: center;
+}
+.scg-live-file {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: calc(11 * var(--pt, 1px));
+  color: #0f3a24cc;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scg-value {
+  position: absolute;
+  left: calc(20 * var(--pt, 1px));
+  right: calc(96 * var(--pt, 1px));
+  bottom: calc(18 * var(--pt, 1px));
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--pt, 1px));
+  animation: scg-grid-in var(--cm-results-dur) var(--cm-card-ease) both;
+}
+.scg-value strong {
+  font-size: calc(26 * var(--pt, 1px));
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.scg-value strong.scg-value-off {
+  font-size: calc(17 * var(--pt, 1px));
+  font-weight: 500;
+}
+.scg-value span {
+  font-size: calc(14 * var(--pt, 1px));
+  color: #ffffffb3;
+}
+.scg-off .scg-art {
+  opacity: 0.55;
+  filter: saturate(0.6);
+}
+.scg-off .scg-value {
+  color: #ffffffb3;
+}
+
+.scg-review {
+  position: absolute;
+  right: calc(12 * var(--pt, 1px));
+  bottom: calc(12 * var(--pt, 1px));
+  padding: calc(6 * var(--pt, 1px)) calc(12 * var(--pt, 1px));
+  border: 0;
+  border-radius: calc(7 * var(--pt, 1px));
+  background: #ffffff26;
+  box-shadow: inset 0 0 0 1px #ffffff33;
+  color: #fff;
+  font: inherit;
+  font-size: calc(13 * var(--pt, 1px));
+  font-weight: 600;
+  cursor: pointer;
+  animation: scg-grid-in var(--cm-results-dur) var(--cm-card-ease) both;
+}
+.scg-review:hover {
+  background: #ffffff38;
+}
+.scg-review:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Mode de suppression / lien Récupération, sous la grille à droite du bouton. */
+.scg-mode {
+  position: absolute;
+  left: calc(50% + 70 * var(--pt, 1px));
+  right: calc(32 * var(--pt, 1px));
+  bottom: calc(30 * var(--pt, 1px));
+  margin: 0;
+  font-size: calc(11 * var(--pt, 1px));
+  color: #ffffffb3;
+}
+.scg-error {
+  color: #ffd2d2;
+}
+
+/* Motif d'inactivité du bouton : à gauche du bouton, pas au-dessus (il couvrirait la grille). */
+.scg .cm-scan-reason {
+  left: auto;
+  right: calc(100% + 20 * var(--pt, 1px));
+  bottom: 50%;
+  translate: 0 50%;
+  max-width: calc(300 * var(--pt, 1px));
+  text-align: right;
+}
+
+/* Fenêtre basse : la rangée basse se resserre, les textes aussi. */
+@media (max-height: 680px) {
+  .scg-value strong {
+    font-size: calc(21 * var(--pt, 1px));
+  }
+  .scg-heading {
+    top: calc(90 * var(--pt, 1px));
+    font-size: calc(24 * var(--pt, 1px));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .sc-caption {
-    animation-duration: 150ms;
+  .scg-heading,
+  .scg-grid,
+  .scg-live,
+  .scg-value,
+  .scg-review {
+    animation: none;
   }
-  .sc-tile {
-    animation-duration: 150ms;
-    animation-delay: 0ms;
-  }
-  .sc-cta {
-    transition-duration: 150ms;
-  }
+}
+
+/* Mention démo : en mode rail, le haut porte « Recommencer » et le titre → en bas à gauche. */
+.scg .cm-demo {
+  top: auto;
+  bottom: calc(8 * var(--pt, 1px));
+  left: calc(28 * var(--pt, 1px));
+  max-width: calc(50% - 90 * var(--pt, 1px));
 }

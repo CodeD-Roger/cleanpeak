@@ -879,3 +879,13 @@ SYNTHESE.md : cartes 300 ms `(0.4,0,0.2,1)`, grille 200 ms ease-out ; les clés 
 sont déjà prêtes) ; le mode rail (`useChrome({rail:true})`) n'est encore utilisé par aucune vue ;
 (b) `docs/motion-design/mesures-kit-presse.md`, cité dans le code, n'a jamais été écrit ;
 (c) audit Codex final.
+**En cours (12:45 UTC)** : agent Opus sur les écrans analyse/résultats de Nettoyage (zone
+`src/modules/cleanup-cmm5/` seulement, il ne commite pas) ; l'orchestrateur fait Smart Care
+(`src/smart-care/`) : grille de 5 cartes (analyse : carte Nettoyage agrandie ; résultats : 3 + 2),
+seule la carte Nettoyage a des données réelles, les 4 autres « Pas encore analysé sous Windows » ;
+bouton Exécuter = vrai nettoyage (mode des Réglages, confirmation si suppression définitive).
+**Smart Care FAIT (13:20 UTC, non commité au moment d'écrire)** : `SmartCareView.tsx` réécrit (accueil /
+arrêt / erreur / moteur absent = `ModuleIntro` ; analyse + résultats + exécution = grille `.scg`),
+`smart-care.css` réécrit, `run.test.ts` (`runBlocker`), 3 clés `cm.sc.confirm.*`. Piège : ne pas
+nommer la classe de disposition `scg-grid` (collision avec la grille intérieure → marges en double).
+Captures `captures/sc5-*`. `hero.ts` reste (utilisé par les autres vues `*-cmm5`).
