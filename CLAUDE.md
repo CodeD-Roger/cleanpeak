@@ -988,3 +988,18 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   bout Windows sur un installateur déjà construit (~5 min au lieu de ~25).
 - **Reste sur Windows** : registre et raccourcis des restes, Store, corbeille/journaux dans
   Nettoyage, suppression depuis Mes fichiers inutiles / Télescope, Entretien intelligent sur 5 modules.
+
+### POINT DE REPRISE (2026-12-18, CodeD-Roger en pause, session peut-être coupée)
+- **Accord de publication donné d'avance par CodeD-Roger (18/12)**, en réponse à : « quand la CI sera verte avec
+  tout ça, je te demanderai ton accord pour publier une version à tester ». « Tout ça » = doublons, restes
+  d'applications, Entretien intelligent sur 5 modules, Corbeille et journaux dans Nettoyage, registre et
+  raccourcis des restes. Donc : CI complète verte sur `audit-fonctionnel` (bout en bout Windows compris) →
+  fusion dans `main` + push, sans redemander. CI rouge = on ne publie pas.
+- Tout est commité et poussé sur `audit-fonctionnel`. Lire d'abord le dernier run :
+  `gh run list --branch audit-fonctionnel -L 3`, puis `gh run download <id> -n e2e-windows` (`rapport.md`).
+- Jamais passés sous Windows au moment d'écrire : doublons, restes d'applications, Defender reconnu sans
+  Centre de sécurité. Scénarios prêts dans `tests/e2e/run.mjs` pour les deux premiers.
+- Prochain travail de code : Entretien intelligent sur 5 modules (`src/smart-care/SmartCareView.tsx`, 4
+  cartes encore « Analyse à part »), puis Corbeille / journaux, puis registre / raccourcis des restes.
+- Après publication, à faire tester par CodeD-Roger (~15 min) : fluidité, 125 / 150 %, vraie désinstallation,
+  analyse Defender complète, fichier mis à la Corbeille puis restauré.
