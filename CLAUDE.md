@@ -819,3 +819,12 @@ Nettoyage, Récupération (quarantaine/restauration), Réglages, Surveillance, m
   CI Windows : Corbeille initialisée par PowerShell puis test réel (`CLEANPEAK_REQUIRE_RECYCLE`).
 - Demande CodeD-Roger (2026-12-18) : faire relire TOUT par Codex 6.3 + « aller plus loin », et
   analyser sa réponse → lancé (`revue-codex-2.md`).
+- **Revue Codex 2 reçue** (`~/atelier/projet-nettoyeur/2026-12-18-audit/revue-codex-2.md`) : audit
+  C1/E1/E2/E5/E6 corrigés ; E3/E7/E8/E10 partiels. Nouveaux : C2-C5, E11-E20, M12-M21, F5-F8.
+  **Corrigés (commit `b9ca3c2`)** : C2 (purge auto **opt-in**, défaut « jamais » — protège la
+  quarantaine existante de CodeD-Roger), C3, C4, C5, E11, E17, E18, E19, M12, E6.
+  Contrats : `deletion_set` remplacé par `deletion_mode_set` + `auto_purge_set` ;
+  `quarantine_purge(operations)` ; core `purge_operations` / `purge_expired(NonZeroU32)`.
+  **Restent** : E12 (exclusions revérifiées sur le chemin réel), E13/E16 (journal commun aux 3
+  modes, `$I` gardé par handle), E14 (aller-retour Corbeille ↔ Explorateur non prouvé → mode
+  Corbeille à considérer expérimental), E15, E20 (= ancien E4), M13-M21, F5-F8.
