@@ -211,8 +211,11 @@ function CtaGlowInner({
     // Observateur de taille, optionnel (jsdom n'a pas ResizeObserver).
     const RO = (window as unknown as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
     if (!glRes) {
-      // Fallback CSS : marque le canvas pour que le gradient radial du .css prenne la main.
+      // Fallback CSS : marque le canvas pour que le gradient radial du .css prenne la main. Le
+      // canevas est masqué (un contexte né perdu y affiche une vignette grise du navigateur).
       canvas.dataset.fallback = "1";
+      canvas.dataset.lost = "1";
+      root.dataset.fallback = "1";
       const ro = RO ? new RO(resize) : null;
       ro?.observe(root);
       return () => ro?.disconnect();
@@ -256,6 +259,12 @@ function CtaGlowInner({
     // Image statique : on dessine une fois à t=0 et basta.
     let acc = 0;
     render(0);
+    // Perte survenue pendant la compilation, avant l'abonnement à `webglcontextlost`.
+    if (gl.isContextLost()) {
+      canvas.dataset.fallback = "1";
+      canvas.dataset.lost = "1";
+      root.dataset.fallback = "1";
+    }
 
     let unsub: (() => void) | null = null;
     if (motionOn) {
@@ -277,6 +286,10 @@ function CtaGlowInner({
       e.preventDefault();
       unsub?.();
       canvas.dataset.fallback = "1";
+      // Chromium dessine une vignette grise « contexte perdu » DANS le canevas : on le masque et
+      // le halo de repli passe sur le conteneur (vu en capture le 2026-12-18).
+      canvas.dataset.lost = "1";
+      root.dataset.fallback = "1";
     };
     canvas.addEventListener("webglcontextlost", onLost);
 

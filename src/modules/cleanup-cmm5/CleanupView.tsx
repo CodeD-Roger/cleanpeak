@@ -116,11 +116,16 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const engineDown = info.engine_error;
   const canClean = info.capabilities.cleanup && !demo && !engineDown;
 
+  // Les pilotes changent d'identité à chaque nouveau rapport ou sélection : on les lit par
+  // référence pour que le contrôleur (et sa phase) survive à ces changements.
+  const drivers = useRef({ startScan, cleanApi });
+  drivers.current = { startScan, cleanApi };
+
   useEffect(() => {
     const c = createCleanupController({
       feed,
-      scanDriver: (onEvent) => startScan(onEvent),
-      cleanDriver: () => cleanApi(),
+      scanDriver: (onEvent) => drivers.current.startScan(onEvent),
+      cleanDriver: () => drivers.current.cleanApi(),
       onPhase: (p) => {
         setPhase(p);
         setKnown(false);
@@ -131,7 +136,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
       c.dispose();
       controller.current = null;
     };
-  }, [feed, startScan, cleanApi]);
+  }, [feed]);
 
   // Reprise si une analyse d'un autre module tourne déjà au montage.
   const resuming = scan.status === "running" && phase === "intro";
@@ -220,7 +225,11 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const onPrimary = () => {
     const c = controller.current;
     if (!c || engineDown) return;
-    if (phase === "results") void c.clean();
+    if (phase === "results" && totalBytes > 0) void c.clean();
+    else if (phase === "results") {
+      c.reset();
+      void c.scan();
+    }
     else if (phase === "done" || phase === "cancelled" || phase === "error") c.reset();
     else void c.scan();
   };
@@ -252,10 +261,22 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     text = tr("cc5.cleaning.subtitle");
     cta = "";
   } else if (phase === "done") {
-    heading = tr("cc5.done.title");
     const o = controller.current?.outcome;
+    heading = !o || o.moved === o.requested ? tr("cc5.done.title") : o.moved === 0 ? tr("cc5.done.none") : tr("cc5.done.partial");
     text = o
-      ? `${tr("cc5.done.moved", { count: formatNumber(o.moved, locale), size: formatBytes(o.bytes_moved, locale) })} ${tr("cc5.done.freed", { size: formatBytes(o.bytes_freed, locale) })}`
+      ? [
+          tr("cc5.done.moved", { count: formatNumber(o.moved, locale), size: formatBytes(o.bytes_moved, locale) }),
+          tr("cc5.done.freed", { size: formatBytes(o.bytes_freed, locale) }),
+          o.moved < o.requested
+            ? tr("cc5.done.skipped", {
+                count: formatNumber(o.requested - o.moved, locale),
+                reasons: o.skipped.map((k) => `${formatNumber(k.count, locale)} ${t(`skip.${k.reason}`)}`).join(", "),
+              })
+            : "",
+          o.warning ? tr("cc5.done.warning", { message: o.warning }) : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
       : "";
     cta = tr("cc5.done.restart");
   } else if (phase === "cancelled") {

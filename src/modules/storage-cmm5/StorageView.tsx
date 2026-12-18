@@ -13,7 +13,7 @@
 //     spec §6.5). 389 ms EaseInEaseOut par événement (CMProgressIndicator). CMM 5 enchaîne
 //     4 passes (large / duplicates / similar / downloads).
 //   - Vue résultats : zéro-state §6.6 avec la punchline « Comment faites-vous pour
-//     entretenir si bien votre Mac ? ». Aucune tuile de fichier simulée : règle projet
+//     entretenir si bien votre PC ? ». Aucune tuile de fichier simulée : règle projet
 //     « aucune donnée fictive présentée comme réelle ». Le CTA « Examiner tous les
 //     fichiers » est DÉSACTIVÉ en alpha (pas de Data Manager côté bridge).
 //   - Pas de verdict simulé SANS vrai scan : si aucun pilote n'est câblé (`driver` prop
@@ -217,7 +217,7 @@ export function StorageView(props: StorageViewProps = {}) {
     // Spec §6.6 zéro-state. Punchline ton personnel conservée.
     heading = text(
       "sl.zeroTitle",
-      "Comment faites-vous pour entretenir si bien votre Mac ?",
+      "Comment faites-vous pour entretenir si bien votre PC ?",
     );
     subtitle = text("sl.zeroText", "Aucun fichier inutile détecté.");
     cta = text("sl.openAll", "Examiner tous les fichiers");

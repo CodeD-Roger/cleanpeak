@@ -362,7 +362,7 @@ export const fr = {
   "sc.resultsText": "Choisissez une catégorie à examiner.",
   "sc.startOver": "Recommencer",
   "sc.openCleanup": "Examiner tous les fichiers inutiles",
-  "sc.nothingFound": "Votre Mac est impeccable !",
+  "sc.nothingFound": "Votre PC est impeccable !",
   "sc.review": "Examiner",
   "sc.card.cleanup.title": "Nettoyage",
   "sc.card.cleanup.verdict": "{count} éléments · {size} à libérer",

@@ -14,7 +14,7 @@
 //   - Vue résultats : bandeau zéro-menace (strings §3.6) + CTA « Gérer les éléments
 //     confidentiels ». Aucune tuile de menace simulée : règle projet « aucune donnée
 //     fictive présentée comme réelle ».
-//   - Pas de verdict simulé « Votre Mac est sain » SANS vrai scan : si aucun pilote
+//   - Pas de verdict simulé « Votre PC est sain » SANS vrai scan : si aucun pilote
 //     n'est câblé (`driver` prop absent), l'intro affiche un message d'indisponibilité
 //     et le CTA est DÉSACTIVÉ. Règle projet « bouton actif = fonction réelle ».
 //
@@ -182,7 +182,7 @@ export function ProtectionView(props: ProtectionViewProps = {}) {
   let heading = text("pc.welcome", "Protection");
   let subtitle = text(
     "pc.intro",
-    "Analysez votre Mac pour détecter toutes sortes de menaces et de failles.",
+    "Analysez votre PC pour détecter toutes sortes de menaces et de failles.",
   );
   let cta = text("pc.analyse", "Analyser");
   const unavailableMsg = text(
@@ -207,7 +207,7 @@ export function ProtectionView(props: ProtectionViewProps = {}) {
     cta = "";
   } else if (state === "results") {
     // CMM 5 §3.6 zéro-menace. Pas de tuile de menace fabriquée en alpha.
-    heading = text("pc.zeroThreatsTitle", "Votre Mac est protégé contre les menaces.");
+    heading = text("pc.zeroThreatsTitle", "Votre PC est protégé contre les menaces.");
     subtitle = text(
       "pc.zeroThreatsText",
       "CleanMyMac n'a pas détecté d'élément malveillant ni de faille.",

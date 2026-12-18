@@ -43,3 +43,23 @@
   position: relative;
   z-index: 1;
 }
+
+/* Contexte WebGL perdu : le canevas affiche une vignette grise du navigateur → masqué ; le halo
+   de repli est porté par le conteneur. */
+.cta-glow-canvas[data-lost="1"] {
+  visibility: hidden;
+}
+.cta-glow-root[data-fallback="1"]::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--cta-glow-spread, 56px));
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse closest-side at center,
+    color-mix(in srgb, var(--accent) 22%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 6%, transparent) 55%,
+    transparent 100%
+  );
+  opacity: 0.55;
+}

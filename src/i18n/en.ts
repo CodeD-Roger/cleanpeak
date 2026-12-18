@@ -364,7 +364,7 @@ export const en: Dict = {
   "sc.resultsText": "Pick a category to review.",
   "sc.startOver": "Start Over",
   "sc.openCleanup": "Review All Junk Files",
-  "sc.nothingFound": "Your Mac is spotless!",
+  "sc.nothingFound": "Your PC is spotless!",
   "sc.review": "Review",
   "sc.card.cleanup.title": "Cleanup",
   "sc.card.cleanup.verdict": "{count} items · {size} to free",

@@ -12,7 +12,7 @@
 //     déterminé, court »), 389 ms EaseInEaseOut par événement (CMProgressIndicator).
 //   - Vue résultats : header §4.6 (`scan_results_header_title`) + CTA
 //     « Voir toutes les tâches » (`scan_results_open_data_manager_button`) OU bandeau
-//     zéro-state (« Aucune tâche recommandée. Votre Mac est en pleine forme. »). Aucune
+//     zéro-state (« Aucune tâche recommandée. Votre PC est en pleine forme. »). Aucune
 //     tuile « Exécuter » n'est générée en alpha : règle projet « aucune donnée fictive
 //     présentée comme réelle ».
 //   - Spec §4.7 : les login / background items se togglent SANS SUPPRESSION ; les tâches
@@ -194,7 +194,7 @@ export function PerformanceView(props: PerformanceViewProps = {}) {
   // Spec §4.4 : `intro_subtitle`, saut de ligne conservé (CMM 5 l'affiche explicitement).
   let subtitle = text(
     "pf.intro",
-    "Exécutez les tâches d'entretien recommandées pour optimiser\nles performances de votre Mac.",
+    "Exécutez les tâches d'entretien recommandées pour optimiser\nles performances de votre PC.",
   );
   let cta = text("pf.analyse", "Analyser");
   const unavailableMsg = text(
@@ -224,7 +224,7 @@ export function PerformanceView(props: PerformanceViewProps = {}) {
       "Suivez nos recommandations\nou exécutez manuellement des tâches d'optimisation des performances.",
     );
     // Aucun backend d'exécution de tâches → zero-state uniquement (spec §4.6).
-    subtitle = text("pf.zeroTasksNote", "Aucune tâche recommandée.\nVotre Mac est en pleine forme.");
+    subtitle = text("pf.zeroTasksNote", "Aucune tâche recommandée.\nVotre PC est en pleine forme.");
     // CTA §4.6 : `scan_results_open_data_manager_button`. Désactivé en alpha (pas de Data Manager).
     cta = text("pf.openAllTasks", "Voir toutes les tâches");
   } else if (state === "cancelled") {

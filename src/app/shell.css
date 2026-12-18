@@ -19,7 +19,9 @@
   --u: clamp(0.75px, min(100vw / 1536, 100vh / 1024), 1.16px);
   /* Phase 6 : largeur alignée sur CleanMyMac X 4.15.15 (ModulesListWindow 185 × 335 px, vue
      interne 143 × 293 px — ui-specs.md §1). Source : jeton global `--sidebar-w`. */
-  --side-w: var(--sidebar-w, 185px);
+  /* 2026-12-18 : 185 px tronquait tous les libellés (« Entreti… », logo « CleanI… ») car polices et
+     marges suivent --u (maquette 1536 px). Largeur mesurée : libellé le plus long + logo = 290 u. */
+  --side-w: max(var(--sidebar-w, 185px), calc(290 * var(--u)));
   height: 100%;
   display: grid;
   grid-template-columns: var(--side-w) minmax(0, 1fr);
@@ -231,15 +233,15 @@ img.cp-icon-cmm {
   min-width: 0;
 }
 .cp-settings .cp-item {
-  padding-left: calc(20 * var(--u));
-  gap: calc(13 * var(--u));
+  padding-left: calc(12 * var(--u));
+  gap: calc(10 * var(--u));
 }
 .cp-tools {
   display: flex;
   gap: calc(2 * var(--u));
 }
 .cp-item.compact {
-  width: calc(42.5 * var(--u));
+  width: calc(37 * var(--u));
   padding: 0;
   justify-content: center;
 }
