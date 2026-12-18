@@ -1123,3 +1123,8 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - Run 50391716846 (avant ces ajouts) : Linux 11/12, seul échec = le test attendait 10 entrées de menu au lieu de 11, corrigé.
 - **Suite** : lire la CI de la branche (`gh run list --branch animations-video -L 1`), corriger ; relecture Codex ; CI complète verte ;
   fusion dans `main`, push, `gh workflow run ci.yml --ref main`, vérifier `gh release list -R CodeD-Roger/cleanpeak-releases -L 1`.
+
+### Reprise après revue Codex du 18 décembre 2026 à 22 h 13 UTC
+- Sur `animations-video`, le commit `5175a07` corrige le retour depuis l’antivirus, la reprise du rapport partagé dans le test de la Corbeille, les arrêts entre fichiers, la vérification des aperçus et l’expiration des recherches de restes. Le menu garde les lectures et la navigation. Quitter reste dans le menu natif du clic droit.
+- Dernier run vert [50397297690](https://github.com/CodeD-Roger/cleanpeak/actions/runs/50397297690), Windows 37/37 et Linux 12/12. Contrôles locaux réussis, dont 216 tests Vitest et 146 tests Rust.
+- Restent à vérifier manuellement le clic sur l’icône, les écrans à DPI différents et la fidélité des transitions en mouvement. macOS non demandé. Aucune fusion ni publication. La décision de fusion revient à Claude après vérification.
