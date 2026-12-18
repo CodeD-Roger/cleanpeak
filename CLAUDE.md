@@ -763,3 +763,17 @@ par motif (dossier CleanMyMac ou CleanPeak, tout `.exe` hors désinstalleur ; `*
 Les fichiers publiés gardent le nom `CleanPeak_<v>_…` (URLs de `latest.json` inchangées).
 **À vérifier sur Windows** : la mise à jour depuis une install `%LOCALAPPDATA%\CleanPeak`
 installe-t-elle dans `%LOCALAPPDATA%\CleanMyMac` (deux apps côte à côte) ?
+
+## Inventaire fonctionnel (2026-12-18, après test de v0.2.24 par CodeD-Roger)
+
+Retour de CodeD-Roger : Smart Scan réel OK (4,3 Go trouvés, tout mis en quarantaine), mais il veut
+(1) une **vraie suppression** comme CMM, (2) **cocher/décocher élément par élément** (même un seul),
+(3) un **réaudit complet indépendant** de chaque fonction et bouton.
+Constat code : `ScanReport.candidates` porte déjà un `id` par fichier et `cleanup_execute` accepte une
+liste d'ids → la sélection fine est un travail **front seul** (`CleanupView` ne coche que par groupe).
+Aucune purge dans `crates/core` (seule action = déplacement en quarantaine).
+Vues sans backend (pilote absent → « Aperçu », bouton inactif) : Protection, Performances (sauf lien
+panneau Windows), Applications, Mes fichiers inutiles (`apps_list`, `startup_list`, `security_status`,
+`storage_*` existent côté Rust mais ne sont plus branchés depuis le passage aux vues CMM 5).
+Télescope, Nettoyage cloud, Mes outils : « Bientôt disponible ». Branchés réellement : Smart Care,
+Nettoyage, Récupération (quarantaine/restauration), Réglages, Surveillance, mise à jour.
