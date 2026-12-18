@@ -156,12 +156,10 @@
   align-items: center;
   gap: calc(9 * var(--u));
 }
-.ml-work i {
-  width: calc(14 * var(--u));
-  height: calc(14 * var(--u));
-  border-radius: 50%;
-  background: conic-gradient(#fff 30%, #ffffff40 0);
-  animation: cm-spin 1.2s linear infinite;
+.ml-work .cp-spin {
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+  color: #fff;
 }
 .ml-warn.ml-warn {
   color: #ffdf9e;

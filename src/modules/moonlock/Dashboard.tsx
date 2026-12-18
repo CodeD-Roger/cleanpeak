@@ -2,6 +2,7 @@
 // recommandations) et colonne de faits. Chaque ligne vient d'une lecture réelle de ce PC ; pas de VPN,
 // d'inspecteur réseau ni de planificateur : rien ne les fournit ici.
 
+import { Spin } from "../../components/Spin";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { BrickWall, Database, History, Zap } from "lucide-react";
 import { api } from "../../bridge/api";
@@ -95,7 +96,7 @@ export function Dashboard({
                 </p>
                 {mine && clam.busy && (
                   <p className="ml-work" role="status">
-                    <i aria-hidden="true" />
+                    <Spin />
                     {t(clam.busy === "update" ? "ml.clam.updating" : `ml.clam.${clam.progress?.current === "verify" || clam.progress?.current === "extract" ? clam.progress.current : "download"}`)}
                   </p>
                 )}
@@ -143,7 +144,7 @@ export function Dashboard({
           <p className={`ml-note ${clam.error ? "ml-warn" : "ml-work"}`} role={clam.error ? "alert" : "status"}>
             {clam.error ?? (
               <>
-                <i aria-hidden="true" />
+                <Spin />
                 {t("ml.clam.updating")}
                 <button type="button" className="ml-flat" onClick={clam.stop}>
                   {t("cm.btn.stop")}

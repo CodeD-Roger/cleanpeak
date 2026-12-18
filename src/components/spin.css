@@ -1,0 +1,22 @@
+.cp-spin {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  /* Anneau : un arc plein qui s'efface en dégradé, découpé au centre. */
+  background: conic-gradient(from 0deg, transparent 0 8%, currentColor 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  will-change: transform;
+  animation: cp-spin 1000ms linear infinite;
+  animation-delay: var(--spin-phase, 0ms);
+}
+@keyframes cp-spin {
+  from { transform: rotate(0turn); }
+  to { transform: rotate(1turn); }
+}
+/* Mouvement réduit : il tourne encore (c'est le seul signe que le travail avance), mais lentement. */
+@media (prefers-reduced-motion: reduce) {
+  .cp-spin { animation-duration: 3000ms; }
+}
