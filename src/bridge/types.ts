@@ -137,7 +137,7 @@ export interface QuarantineList {
 export interface HistoryEntry {
   id: string;
   at: number;
-  kind: "scan" | "cleanup" | "restore" | "recovery" | "purge" | "empty_bin";
+  kind: "scan" | "cleanup" | "restore" | "recovery" | "purge" | "empty_bin" | "registry";
   status: "ok" | "partial" | "failed" | "cancelled";
   files: number;
   bytes_selected: number;
@@ -230,7 +230,15 @@ export interface AppRemoval {
   removed: boolean;
   scan_id: string | null;
   leftovers: { id: number; display_path: string; bytes: number; files: number }[];
+  /** Clés laissées dans `HKCU\Software` ; désignées par leur rang. */
+  registry: string[];
   leftovers_error: string | null;
+}
+
+export interface LeftoversDone {
+  outcome: CleanupOutcome | null;
+  registry_removed: number;
+  registry_failed: string[];
 }
 
 /** Corbeille de Windows, tous les lecteurs. */

@@ -235,11 +235,11 @@ describe("restes d'une application désinstallée", () => {
     cleanup();
     vi.restoreAllMocks();
   });
-  const removal = { removed: true, scan_id: "l1", leftovers: [{ id: 0, display_path: "C:\\A", bytes: 10, files: 1 }, { id: 1, display_path: "C:\\B", bytes: 5, files: 2 }], leftovers_error: null };
+  const removal = { removed: true, scan_id: "l1", leftovers: [{ id: 0, display_path: "C:\\A", bytes: 10, files: 1 }, { id: 1, display_path: "C:\\B", bytes: 5, files: 2 }], registry: ["Truc", "Acme\\Truc"], leftovers_error: null };
   it("rien n'est coché ; le mode des Réglages est relu et confirmé ; seuls les dossiers choisis partent", async () => {
     vi.spyOn(api, "settingsGet").mockResolvedValue({ deletion_mode: "permanent" } as Awaited<ReturnType<typeof api.settingsGet>>);
     const outcome = { contract: 3, operation_id: "x", mode: "permanent", requested: 2, moved: 2, bytes_selected: 5, bytes_moved: 5, bytes_freed: 5, skipped: [], warning: null } as CleanupOutcome;
-    const call = vi.spyOn(api, "leftoversClean").mockResolvedValue({ outcome, gone: [1] });
+    const call = vi.spyOn(api, "leftoversClean").mockResolvedValue({ outcome, registry_removed: 0, registry_failed: [] });
     mount(<Leftovers name="Truc" removal={removal} onClose={() => {}} />);
     const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
     expect(boxes.some((b) => b.checked)).toBe(false);
@@ -249,7 +249,20 @@ describe("restes d'une application désinstallée", () => {
     expect(call).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByText("Retirer les restes").at(-1)!);
     expect(await screen.findByText(/2 fichier\(s\) supprimés/)).toBeTruthy();
-    expect(call).toHaveBeenCalledWith("l1", [1], "permanent");
+    expect(call).toHaveBeenCalledWith("l1", [1], [], "permanent");
+  });
+  it("registre seul : copie annoncée avant, échec affiché après", async () => {
+    vi.spyOn(api, "settingsGet").mockResolvedValue({ deletion_mode: "permanent" } as Awaited<ReturnType<typeof api.settingsGet>>);
+    const call = vi.spyOn(api, "leftoversClean").mockResolvedValue({ outcome: null, registry_removed: 1, registry_failed: ["Truc laissée en place"] });
+    mount(<Leftovers name="Truc" removal={removal} onClose={() => {}} />);
+    for (const i of [2, 3]) fireEvent.click(screen.getAllByRole("checkbox")[i]);
+    fireEvent.click(screen.getByText("Retirer les restes"));
+    expect(await screen.findByText(/une copie de chaque clé est gardée/)).toBeTruthy();
+    expect(screen.queryByText("Suppression définitive")).toBeNull();
+    fireEvent.click(screen.getAllByText("Retirer les restes").at(-1)!);
+    expect(await screen.findByText(/1 clé\(s\) de registre/)).toBeTruthy();
+    expect(screen.getByText("Truc laissée en place")).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("l1", [], [0, 1], "permanent");
   });
 });
 

@@ -16,6 +16,8 @@ pub enum OpKind {
     Purge,
     /// Corbeille de Windows vidée.
     EmptyBin,
+    /// Clés de registre laissées par une application désinstallée, retirées après copie.
+    Registry,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

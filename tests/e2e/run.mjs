@@ -331,6 +331,15 @@ async function windows() {
       fs.mkdirSync(d);
       fs.writeFileSync(path.join(d, "reglages.ini"), "x");
     }
+    // Raccourci mort et réglages à son nom ; un raccourci qui marche encore ne doit pas être proposé.
+    const menu = path.join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs");
+    const lnk = path.join(menu, `Appli ${tag}`, `Appli ${tag}.lnk`);
+    fs.mkdirSync(path.dirname(lnk));
+    ps(`$w = New-Object -ComObject WScript.Shell
+      foreach ($x in @(@('${lnk}', 'C:\\cp-e2e-absent\\appli.exe'), @('${path.join(menu, `Vivant ${tag}.lnk`)}', 'C:\\Windows\\notepad.exe'))) { $s = $w.CreateShortcut($x[0]); $s.TargetPath = $x[1]; $s.Save() }
+      New-Item 'HKCU:\\Software\\Appli ${tag}\\sous' -Force | Out-Null
+      Set-ItemProperty 'HKCU:\\Software\\Appli ${tag}\\sous' langue 'fr'`);
+    const key = () => ps(`Test-Path 'HKCU:\\Software\\Appli ${tag}'`);
     const left = async () => (await invoke("apps_list")).some((x) => x.name === `Appli ${tag}`);
     await until("le bouton", `const b = [...document.querySelectorAll('${VIEW} button')].find(b => b.getAttribute("aria-label") === arguments[0]); if (!b || b.disabled) return false; b.click(); return true;`, [`Désinstaller : Appli ${tag}`]);
     await until("la confirmation", "return !!document.querySelector('dialog[open]')");
@@ -342,14 +351,25 @@ async function windows() {
     // Ses restes : proposés, non cochés ; seul celui qu'on coche part, en quarantaine.
     await seen(`Restes de « Appli ${tag} »`);
     await shot("restes");
-    await js("[...document.querySelectorAll('.left-box label')].find(l => l.innerText.includes('Roaming')).querySelector('input').click()");
+    const offered = await js("return [...document.querySelectorAll('.left-box label')].map(l => l.innerText.replace(/\\s+/g, ' '))");
+    assert(offered.length === 4 && !offered.some((x) => x.includes("Vivant")), `proposés : ${offered.join(" | ")}`);
+    await js("[...document.querySelectorAll('.left-box label')].filter(l => /Roaming|HKCU/.test(l.innerText)).forEach(l => l.querySelector('input').click())");
     await click("Retirer les restes", VIEW);
     await click("Retirer les restes", "dialog");
-    await seen("1 fichier(s) mis en quarantaine");
+    await seen("2 fichier(s) mis en quarantaine");
+    await seen("1 clé(s) de registre");
+    await shot("restes-retires");
+    assert(!fs.existsSync(path.dirname(lnk)), "raccourci ou son dossier resté");
+    assert(key() === "False", "clé de registre restée");
+    const backups = path.join(process.env.LOCALAPPDATA, "CleanPeakData", "registry-backups");
+    const copy = fs.readdirSync(backups).filter((f) => f.includes(tag));
+    assert(copy.length === 1, `copies : ${copy}`);
+    execFileSync("reg.exe", ["import", path.join(backups, copy[0])], { stdio: "ignore" });
+    assert(ps(`(Get-ItemProperty 'HKCU:\\Software\\Appli ${tag}\\sous').langue`) === "fr", "la copie ne restaure pas la clé");
     assert(!fs.existsSync(rest[0]) && fs.existsSync(rest[1]), "mauvais dossier retiré");
     const op = (await invoke("quarantine_list")).operations[0];
     const back = await invoke("quarantine_restore", { operationId: op.operation_id, items: null });
-    assert(back.restored === 1 && fs.existsSync(path.join(rest[0], "reglages.ini")), `non restauré : ${JSON.stringify(back)}`);
+    assert(back.restored === 2 && fs.existsSync(lnk) && fs.existsSync(path.join(rest[0], "reglages.ini")), `non restauré : ${JSON.stringify(back)}`);
     await refused("app_uninstall", { id: "user:..\\..\\x" }, "platform");
   });
   await test("Performances : état activé / désactivé exact", async () => {

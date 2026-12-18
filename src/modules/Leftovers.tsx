@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useStore } from "../app/store";
 import { outcomeComplete } from "../app/scanHealth";
 import { api } from "../bridge/api";
-import type { AppRemoval, CleanupOutcome, DeletionMode } from "../bridge/types";
+import type { AppRemoval, DeletionMode, LeftoversDone } from "../bridge/types";
 import { Dialog, ErrorNote, Note } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
@@ -16,18 +16,20 @@ export function Leftovers({ name, removal, onClose }: { name: string; removal: A
   const { t, locale } = useI18n();
   const { freshDeletionMode } = useStore();
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const [keys, setKeys] = useState<ReadonlySet<number>>(new Set());
   const [mode, setMode] = useState<DeletionMode | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [done, setDone] = useState<CleanupOutcome | null>(null);
+  const [done, setDone] = useState<LeftoversDone | null>(null);
   const chosen = removal.leftovers.filter((l) => picked.has(l.id));
   const size = formatBytes(chosen.reduce((a, l) => a + l.bytes, 0), locale);
-  const toggle = (id: number) =>
-    setPicked((p) => {
-      const n = new Set(p);
-      if (!n.delete(id)) n.add(id);
-      return n;
-    });
+  const total = chosen.length + keys.size;
+  const flip = (id: number) => (p: ReadonlySet<number>) => {
+    const n = new Set(p);
+    if (!n.delete(id)) n.add(id);
+    return n;
+  };
+  const out = done?.outcome;
   const ask = () => {
     setError(null);
     freshDeletionMode().then(setMode).catch(setError);
@@ -36,8 +38,8 @@ export function Leftovers({ name, removal, onClose }: { name: string; removal: A
     setMode(null);
     setBusy(true);
     api
-      .leftoversClean(removal.scan_id ?? "", chosen.map((l) => l.id), m)
-      .then((r) => setDone(r.outcome))
+      .leftoversClean(removal.scan_id ?? "", chosen.map((l) => l.id), [...keys], m)
+      .then(setDone)
       .catch(setError)
       .finally(() => setBusy(false));
   };
@@ -56,7 +58,7 @@ export function Leftovers({ name, removal, onClose }: { name: string; removal: A
         removal.leftovers.map((l) => (
           <label key={l.id} className="list-row">
             <span className="row" style={{ minWidth: 0, flexWrap: "nowrap" }}>
-              <input type="checkbox" checked={picked.has(l.id)} disabled={busy} onChange={() => toggle(l.id)} />
+              <input type="checkbox" checked={picked.has(l.id)} disabled={busy} onChange={() => setPicked(flip(l.id))} />
               <span className="mono" style={{ overflowWrap: "anywhere" }}>
                 {l.display_path}
               </span>
@@ -66,10 +68,22 @@ export function Leftovers({ name, removal, onClose }: { name: string; removal: A
             </span>
           </label>
         ))}
+      {!done &&
+        removal.registry.map((k, i) => (
+          <label key={k} className="list-row">
+            <span className="row" style={{ minWidth: 0, flexWrap: "nowrap" }}>
+              <input type="checkbox" checked={keys.has(i)} disabled={busy} onChange={() => setKeys(flip(i))} />
+              <span className="mono" style={{ overflowWrap: "anywhere" }}>
+                HKCU\Software\{k}
+              </span>
+            </span>
+            <span className="size-cell">{t("left.registry")}</span>
+          </label>
+        ))}
       {!done && (
         <div className="list-row">
-          <span className="muted">{chosen.length ? t("left.selected", { count: chosen.length, size }) : t("left.none")}</span>
-          <button type="button" className="btn primary" disabled={busy || chosen.length === 0} onClick={ask}>
+          <span className="muted">{total ? t("left.selected", { count: total, size }) : t("left.none")}</span>
+          <button type="button" className="btn primary" disabled={busy || total === 0} onClick={ask}>
             {t(busy ? "left.running" : "left.go")}
           </button>
         </div>
@@ -77,16 +91,27 @@ export function Leftovers({ name, removal, onClose }: { name: string; removal: A
       {error ? <ErrorNote error={error} /> : null}
       <div role="status">
         {done && (
-          <Note kind={outcomeComplete(done) ? "info" : "warn"}>
-            {t(`left.done.${done.mode}`, { count: formatNumber(done.moved, locale), size: formatBytes(done.bytes_moved, locale) })}
-            <SkipList skipped={done.skipped} t={t} />
-            {done.warning && <div>{done.warning}</div>}
+          <Note kind={(!out || outcomeComplete(out)) && done.registry_failed.length === 0 ? "info" : "warn"}>
+            {out && t(`left.done.${out.mode}`, { count: formatNumber(out.moved, locale), size: formatBytes(out.bytes_moved, locale) })}
+            {out && <SkipList skipped={out.skipped} t={t} />}
+            {out?.warning && <div>{out.warning}</div>}
+            {done.registry_removed > 0 && (
+              <div>
+                {t("left.registryDone", { count: done.registry_removed })}{" "}
+                <button type="button" className="btn" onClick={() => void api.registryBackupsReveal().catch(setError)}>
+                  {t("left.registryShow")}
+                </button>
+              </div>
+            )}
+            {done.registry_failed.map((m) => (
+              <div key={m}>{m}</div>
+            ))}
           </Note>
         )}
       </div>
       {mode && (
         <Dialog
-          title={t("left.askTitle", { count: chosen.length, size })}
+          title={t("left.askTitle", { count: total, size })}
           onClose={() => setMode(null)}
           actions={
             <>
@@ -99,10 +124,15 @@ export function Leftovers({ name, removal, onClose }: { name: string; removal: A
             </>
           }
         >
-          <p>{t("left.askBody")}</p>
-          <p>
-            <strong>{t(`settings.deletion.${mode}`)}</strong> : {t(`settings.deletion.${mode}.hint`)}
-          </p>
+          {chosen.length > 0 && (
+            <>
+              <p>{t("left.askBody")}</p>
+              <p>
+                <strong>{t(`settings.deletion.${mode}`)}</strong> : {t(`settings.deletion.${mode}.hint`)}
+              </p>
+            </>
+          )}
+          {keys.size > 0 && <p>{t("left.askRegistry")}</p>}
         </Dialog>
       )}
     </section>

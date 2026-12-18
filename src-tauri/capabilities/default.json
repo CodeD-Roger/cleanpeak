@@ -36,6 +36,7 @@
     "allow-apps-list",
     "allow-app-uninstall",
     "allow-leftovers-clean",
+    "allow-registry-backups-reveal",
     "allow-startup-list",
     "allow-startup-set-enabled",
     "allow-security-status",

@@ -2,7 +2,7 @@
 
 use crate::history::{History, HistoryEntry, OpKind, OpStatus};
 use crate::journal::{self, Intent, Journal};
-use crate::leftovers::{self, AppIdentity, Leftover, LeftoverRoot};
+use crate::leftovers::{self, AppIdentity, Leftover, LeftoverRoot, Shortcut};
 use crate::model::{
     count_skips, now_secs, CandidateView, CleanupOutcome, DeletionMode, PurgeOutcome, ScanProgress,
     ScanReport, SkipReason, CONTRACT_VERSION,
@@ -431,15 +431,26 @@ impl Engine {
         &self,
         app: &AppIdentity,
         others: &[AppIdentity],
+        shortcuts: &[Shortcut],
         settings: &Settings,
     ) -> Vec<Leftover> {
-        leftovers::find(app, &self.leftover_roots, others, &|p| {
-            // Dans les deux sens : ni dans un dossier protégé, ni un dossier qui en contient un.
+        // Dans les deux sens : ni dans un dossier protégé, ni un dossier qui en contient un.
+        let skip = |p: &Path| {
             self.protected
                 .iter()
                 .chain(&settings.excluded_paths)
                 .any(|x| is_within(x, p) || is_within(p, x))
-        })
+        };
+        let mut out = leftovers::find(app, &self.leftover_roots, others, &skip);
+        out.extend(leftovers::find_shortcuts(
+            app,
+            shortcuts,
+            &self.leftover_roots,
+            others,
+            &skip,
+            out.len() as u32,
+        ));
+        out
     }
 
     /// Bilan et historique d'une opération ; le journal n'est retiré qu'ensuite.

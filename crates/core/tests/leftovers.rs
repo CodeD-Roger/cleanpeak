@@ -1,6 +1,6 @@
 //! Restes d'applications désinstallées, en dossiers temporaires.
 
-use cleanpeak_core::leftovers::{AppIdentity, Leftover, LeftoverRoot};
+use cleanpeak_core::leftovers::{find_keys, AppIdentity, Leftover, LeftoverRoot, Shortcut};
 use cleanpeak_core::model::{DeletionMode, SkipReason};
 use cleanpeak_core::scan::Roots;
 use cleanpeak_core::{Engine, Settings};
@@ -53,7 +53,7 @@ fn app(name: &str, publisher: &str, at: Option<PathBuf>) -> AppIdentity {
 }
 
 fn found(e: &Env, a: &AppIdentity, others: &[AppIdentity]) -> Vec<Leftover> {
-    e.eng.find_leftovers(a, others, &Settings::default())
+    e.eng.find_leftovers(a, others, &[], &Settings::default())
 }
 
 fn names(l: &[Leftover], base: &Path) -> Vec<String> {
@@ -176,6 +176,96 @@ fn excluded_folders_are_not_offered() {
     };
     assert!(e
         .eng
-        .find_leftovers(&app("Truc", "Z", None), &[], &s)
+        .find_leftovers(&app("Truc", "Z", None), &[], &[], &s)
         .is_empty());
+}
+
+#[test]
+fn only_dead_shortcuts_of_the_app_are_offered_and_come_back() {
+    let e = env();
+    let se = e.programs.join("SE");
+    let alive = put(e.programs.join("Autre/autre.exe"));
+    let lnk = |name: &str, target: PathBuf| Shortcut {
+        path: put(e.programs.join("Menu").join(name)),
+        target,
+    };
+    let all = [
+        lnk("Super/Super Editeur.lnk", se.join("se.exe")),
+        lnk("Autre.lnk", alive),
+        lnk("Etranger.lnk", e.programs.join("Z/z.exe")),
+        lnk("Super Editeur.lnk", e.programs.join("Z/absent.exe")),
+        lnk("Debranche.lnk", "relatif/se.exe".into()),
+    ];
+    let offered = |a: &AppIdentity, others: &[AppIdentity]| {
+        let l = e.eng.find_leftovers(a, others, &all, &Settings::default());
+        (names(&l, &e.local), l)
+    };
+    // Dossier d'installation déclaré : seule la cible compte, pas le nom du raccourci.
+    let a = app("Super Editeur", "Acme", Some(se.clone()));
+    let (n, l) = offered(&a, &[]);
+    assert_eq!(n, ["Programs/Menu/Super/Super Editeur.lnk"]);
+    // Occupé par une autre application encore installée.
+    assert!(offered(&a, &[app("X", "Z", Some(se))]).0.is_empty());
+    // Sans dossier déclaré : nom exact et cible disparue ; rien si une autre version est installée.
+    let b = app("Super Editeur", "Acme", None);
+    assert_eq!(
+        offered(&b, &[]).0,
+        [
+            "Programs/Menu/Super/Super Editeur.lnk",
+            "Programs/Menu/Super Editeur.lnk"
+        ]
+    );
+    assert!(offered(&b, &[app("Super Editeur 3.0", "Acme", None)])
+        .0
+        .is_empty());
+
+    let (o, gone) = e
+        .eng
+        .clean_leftovers(&[&l[0]], &Settings::default(), DeletionMode::Quarantine)
+        .unwrap();
+    assert_eq!((o.moved, gone.len()), (1, 1));
+    // Son dossier, vide, part ; le menu, qui sert à d'autres, reste.
+    assert!(!e.programs.join("Menu/Super").exists() && e.programs.join("Menu").exists());
+    assert_eq!(e.eng.restore(&o.operation_id, None).unwrap().restored, 1);
+    assert!(all[0].path.exists());
+}
+
+#[test]
+fn registry_keys_follow_the_same_exact_rules() {
+    let tree = |k: Option<&str>| -> Vec<String> {
+        match k {
+            None => vec![
+                "Super Editeur",
+                "Super Editeur Pro",
+                "Acme",
+                "Microsoft",
+                "Classes",
+                "Divers",
+            ],
+            Some("Acme") => vec!["Super Editeur", "Autre"],
+            Some("Microsoft") => vec!["Super Editeur", "Windows", "Edge"],
+            Some(_) => vec!["Super Editeur"],
+        }
+        .into_iter()
+        .map(String::from)
+        .collect()
+    };
+    let a = app("Super Editeur 2.1", "Acme Inc.", None);
+    assert_eq!(
+        find_keys(&a, &[], &tree),
+        ["Super Editeur", r"Acme\Super Editeur"]
+    );
+    assert!(find_keys(&a, &[app("Super Editeur 3.0", "Acme", None)], &tree).is_empty());
+    for system in [
+        "Microsoft Edge",
+        "Classes",
+        "Microsoft",
+        "Microsoft Windows",
+        "",
+    ] {
+        assert!(
+            find_keys(&app(system, "Microsoft", None), &[], &tree).is_empty(),
+            "{system}"
+        );
+    }
 }

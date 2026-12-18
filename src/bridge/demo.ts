@@ -301,6 +301,7 @@ export const demo = {
       case "storage_reveal":
       case "duplicates_reveal":
       case "quarantine_reveal":
+      case "registry_backups_reveal":
       case "open_panel":
         throw refused("l'ouverture de dossiers et panneaux système");
       case "update_check":

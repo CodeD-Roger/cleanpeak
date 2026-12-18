@@ -100,7 +100,7 @@ struct Inner {
     sampler: Mutex<Sampler>,
     storage: Mutex<Option<StorageTree>>,
     duplicates: Mutex<Option<Duplicates>>,
-    leftovers: Mutex<Option<(String, Vec<Leftover>)>>,
+    leftovers: Mutex<Option<(String, Vec<Leftover>, Vec<String>)>>,
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
@@ -833,7 +833,9 @@ struct AppRemoval {
     /// Identifie cette recherche de restes ; absent s'il n'y en a pas.
     scan_id: Option<String>,
     leftovers: Vec<LeftoverView>,
-    /// Désinstallée, mais la recherche des restes a échoué.
+    /// Clés laissées dans `HKCU\Software`, désignées ensuite par leur rang.
+    registry: Vec<String>,
+    /// Désinstallée, mais la recherche des restes a échoué, au moins en partie.
     leftovers_error: Option<String>,
 }
 
@@ -857,6 +859,7 @@ async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<AppRemoval
             removed: cleanpeak_platform::uninstall::run(&id).map_err(platform_err)?,
             scan_id: None,
             leftovers: vec![],
+            registry: vec![],
             leftovers_error: None,
         };
         let (true, Some(app)) = (out.removed, app) else {
@@ -868,12 +871,24 @@ async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<AppRemoval
         {
             Ok((engine, others)) => {
                 let others: Vec<_> = others.into_iter().map(|(_, a)| a).collect();
-                let found = engine.find_leftovers(&app, &others, &s.settings());
-                if !found.is_empty() {
+                let mut failures = vec![];
+                let shortcuts = cleanpeak_platform::shortcuts::list().unwrap_or_else(|e| {
+                    failures.push(e.to_string());
+                    vec![]
+                });
+                let keys = cleanpeak_platform::registry::find(&app, &others).unwrap_or_else(|e| {
+                    failures.push(e.to_string());
+                    vec![]
+                });
+                out.leftovers_error = (!failures.is_empty()).then(|| failures.join(" ; "));
+                let found = engine.find_leftovers(&app, &others, &shortcuts, &s.settings());
+                if !found.is_empty() || !keys.is_empty() {
+                    out.registry = keys.clone();
                     let scan_id = cleanpeak_core::engine::random_id();
                     out.leftovers = found.iter().map(|l| l.view.clone()).collect();
                     out.scan_id = Some(scan_id.clone());
-                    *s.leftovers.lock().unwrap_or_else(|e| e.into_inner()) = Some((scan_id, found));
+                    *s.leftovers.lock().unwrap_or_else(|e| e.into_inner()) =
+                        Some((scan_id, found, keys));
                 }
             }
             Err(e) => out.leftovers_error = Some(e.message),
@@ -885,22 +900,47 @@ async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<AppRemoval
     done
 }
 
-/// Retire les restes choisis, dans le mode de suppression confirmé par l'utilisateur.
+#[derive(Serialize)]
+struct LeftoversDone {
+    /// Absent : aucun fichier n'était choisi.
+    outcome: Option<CleanupOutcome>,
+    registry_removed: u32,
+    registry_failed: Vec<String>,
+}
+
+/// Copies `.reg` des clés retirées, à côté des autres données de l'application.
+fn registry_backups(e: &Engine) -> Res<PathBuf> {
+    let base = e.quarantine().base();
+    let data = base
+        .parent()
+        .ok_or_else(|| err("internal", "dossier de données introuvable"))?;
+    Ok(data.join("registry-backups"))
+}
+
+#[tauri::command]
+fn registry_backups_reveal(state: State<AppState>) -> Res<()> {
+    let dir = registry_backups(state.0.engine()?)?;
+    cleanpeak_platform::panels::reveal(&dir).map_err(platform_err)
+}
+
+/// Retire les restes choisis : fichiers dans le mode de suppression confirmé par l'utilisateur,
+/// clés de registre après copie.
 #[tauri::command]
 async fn leftovers_clean(
     state: State<'_, AppState>,
     scan_id: String,
     ids: Vec<u32>,
+    registry: Vec<u32>,
     mode: DeletionMode,
-) -> Res<PersonalTrash> {
+) -> Res<LeftoversDone> {
     let s = state.0.clone();
     blocking(move || {
         let stale = || err("plan_invalid", "cette recherche n'est plus à jour");
         // Prise et non copiée : une recherche ne sert qu'une fois.
-        let found = {
+        let (found, keys) = {
             let mut g = s.leftovers.lock().unwrap_or_else(|e| e.into_inner());
             match g.take() {
-                Some((id, l)) if id == scan_id => l,
+                Some((id, l, k)) if id == scan_id => (l, k),
                 other => {
                     *g = other;
                     return Err(stale());
@@ -913,11 +953,56 @@ async fn leftovers_clean(
             .map(|i| found.get(*i as usize))
             .collect::<Option<Vec<_>>>()
             .ok_or_else(stale)?;
-        let (outcome, gone) = s
-            .engine()?
-            .clean_leftovers(&chosen, &s.settings(), mode)
-            .map_err(|e| err(e.code(), e.to_string()))?;
-        Ok(PersonalTrash { outcome, gone })
+        let registry: std::collections::BTreeSet<u32> = registry.into_iter().collect();
+        let keys = registry
+            .iter()
+            .map(|i| keys.get(*i as usize))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(stale)?;
+        let engine = s.engine()?;
+        let backups = registry_backups(engine)?;
+        let outcome = if chosen.is_empty() && !keys.is_empty() {
+            None
+        } else {
+            let (o, _) = engine
+                .clean_leftovers(&chosen, &s.settings(), mode)
+                .map_err(|e| err(e.code(), e.to_string()))?;
+            Some(o)
+        };
+        let mut done = LeftoversDone {
+            outcome,
+            registry_removed: 0,
+            registry_failed: vec![],
+        };
+        for k in &keys {
+            match cleanpeak_platform::registry::remove(k, &backups) {
+                Ok(_) => done.registry_removed += 1,
+                Err(e) => done.registry_failed.push(e.to_string()),
+            }
+        }
+        if !keys.is_empty() {
+            let logged = engine.history().append(&HistoryEntry {
+                id: format!("reg-{scan_id}"),
+                at: now_secs(),
+                kind: OpKind::Registry,
+                status: match (done.registry_removed, done.registry_failed.len()) {
+                    (_, 0) => OpStatus::Ok,
+                    (0, _) => OpStatus::Failed,
+                    _ => OpStatus::Partial,
+                },
+                files: u64::from(done.registry_removed),
+                bytes_selected: 0,
+                bytes_moved: 0,
+                bytes_freed: 0,
+                skipped: vec![],
+                error: done.registry_failed.first().cloned(),
+                mode: None,
+            });
+            if let Err(e) = logged {
+                eprintln!("historique : {e}");
+            }
+        }
+        Ok(done)
     })
     .await
 }
@@ -1131,6 +1216,7 @@ pub fn run() {
             apps_list,
             app_uninstall,
             leftovers_clean,
+            registry_backups_reveal,
             startup_list,
             startup_set_enabled,
             security_status,

@@ -111,6 +111,13 @@ fn norm_publisher(s: &str) -> String {
     norm(&words.join(" "))
 }
 
+/// Raccourci relevé par la plateforme, avec sa cible déclarée.
+#[derive(Clone, Debug)]
+pub struct Shortcut {
+    pub path: PathBuf,
+    pub target: PathBuf,
+}
+
 struct Names {
     /// Nom seul : `X\<nom>`.
     name: String,
@@ -118,6 +125,16 @@ struct Names {
 }
 
 impl Names {
+    fn of(app: &AppIdentity) -> Self {
+        Names {
+            name: norm(&app.name),
+            publisher: app
+                .publisher
+                .as_deref()
+                .map(norm_publisher)
+                .filter(|p| !p.is_empty()),
+        }
+    }
     fn top(&self, dir: &str) -> bool {
         usable(&self.name) && norm(dir) == self.name
     }
@@ -159,14 +176,7 @@ pub fn find(
     others: &[AppIdentity],
     skip: &dyn Fn(&Path) -> bool,
 ) -> Vec<Leftover> {
-    let names = Names {
-        name: norm(&app.name),
-        publisher: app
-            .publisher
-            .as_deref()
-            .map(norm_publisher)
-            .filter(|p| !p.is_empty()),
-    };
+    let names = Names::of(app);
     let same_name = others.iter().any(|o| norm(&o.name) == names.name);
     let installed: Vec<PathBuf> = others
         .iter()
@@ -229,6 +239,131 @@ pub fn find(
         .collect()
 }
 
+/// Raccourcis morts de `app` : leur cible a disparu, et elle était dans son dossier d'installation
+/// déclaré (ou, sans dossier déclaré, le raccourci porte exactement son nom). Numérotés à partir de
+/// `first`. Un raccourci qui marche encore n'est jamais proposé.
+pub fn find_shortcuts(
+    app: &AppIdentity,
+    shortcuts: &[Shortcut],
+    roots: &[LeftoverRoot],
+    others: &[AppIdentity],
+    skip: &dyn Fn(&Path) -> bool,
+    first: u32,
+) -> Vec<Leftover> {
+    let names = Names::of(app);
+    let same_name = others.iter().any(|o| norm(&o.name) == names.name);
+    let dead = |t: &Path| {
+        // Lecteur débranché ou partage absent : la cible n'a pas disparu pour autant.
+        t.is_absolute()
+            && t.ancestors().last().is_some_and(Path::exists)
+            && std::fs::symlink_metadata(t).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    };
+    let within = |dir: &Option<PathBuf>, t: &Path| {
+        dir.as_ref()
+            .is_some_and(|d| d.is_absolute() && d.parent().is_some() && is_within(d, t))
+    };
+    let mut out: Vec<Leftover> = vec![];
+    for s in shortcuts {
+        let mine = match &app.install_location {
+            Some(_) => within(&app.install_location, &s.target),
+            None => {
+                !same_name
+                    && s.path
+                        .file_stem()
+                        .is_some_and(|n| names.top(&n.to_string_lossy()))
+            }
+        };
+        let used = others
+            .iter()
+            .any(|o| within(&o.install_location, &s.target));
+        if !mine || used || !dead(&s.target) {
+            continue;
+        }
+        let Some((root, path)) = roots.iter().find_map(|r| {
+            let root = canonical_root(&r.path).ok()?;
+            let path = std::fs::canonicalize(s.path.parent()?)
+                .ok()?
+                .join(s.path.file_name()?);
+            (is_within(&root, &path) && path != root).then_some(((r.id, root), path))
+        }) else {
+            continue;
+        };
+        let Ok(facts) = safefs::probe(&path) else {
+            continue;
+        };
+        if skip(&path) || out.iter().any(|l| l.dir == path) {
+            continue;
+        }
+        // Son dossier du menu Démarrer part aussi s'il devient vide ; jamais la racine.
+        let mut dirs: Vec<PathBuf> = path
+            .ancestors()
+            .skip(1)
+            .take_while(|p| *p != root.1 && is_within(&root.1, p))
+            .map(Path::to_path_buf)
+            .collect();
+        dirs.reverse();
+        out.push(Leftover {
+            view: LeftoverView {
+                id: first + out.len() as u32,
+                display_path: display(&path),
+                bytes: facts.size,
+                files: 1,
+            },
+            root_id: root.0,
+            files: vec![PersonalFile {
+                path: path.clone(),
+                root: root.1,
+                expected: Expected::from_facts(&facts),
+            }],
+            dir: path,
+            dirs,
+        });
+    }
+    out
+}
+
+/// Clés de réglages au nom de `app` sous une racine (`HKCU\Software`) : `nom` ou `éditeur\nom`, mêmes
+/// règles que les dossiers. `children(None)` liste la racine, `children(Some(clé))` une clé.
+pub fn find_keys(
+    app: &AppIdentity,
+    others: &[AppIdentity],
+    children: &dyn Fn(Option<&str>) -> Vec<String>,
+) -> Vec<String> {
+    const SYSTEM: [&str; 6] = [
+        "microsoft",
+        "classes",
+        "policies",
+        "clients",
+        "wow6432node",
+        "registeredapplications",
+    ];
+    let names = Names::of(app);
+    let mut out = vec![];
+    if others.iter().any(|o| norm(&o.name) == names.name) {
+        return out;
+    }
+    for k in children(None) {
+        let n = norm(&k);
+        if n.is_empty() || SYSTEM.contains(&n.as_str()) {
+            continue;
+        }
+        if names.top(&k) {
+            out.push(k);
+        } else if names.name.starts_with(&n) || names.publisher.as_ref() == Some(&n) {
+            for c in children(Some(&k)) {
+                if names.nested(&k, &c) {
+                    out.push(format!(r"{k}\{c}"));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn display(p: &Path) -> String {
+    p.to_string_lossy().trim_start_matches(r"\\?\").to_string()
+}
+
 /// Relève tout le contenu ; `None` si le dossier est trop gros ou illisible par endroits.
 fn collect(root_id: &'static str, root: PathBuf, dir: PathBuf) -> Option<Leftover> {
     let (mut files, mut dirs, mut bytes) = (vec![], vec![dir.clone()], 0);
@@ -260,10 +395,7 @@ fn collect(root_id: &'static str, root: PathBuf, dir: PathBuf) -> Option<Leftove
     Some(Leftover {
         view: LeftoverView {
             id: 0,
-            display_path: dir
-                .to_string_lossy()
-                .trim_start_matches(r"\\?\")
-                .to_string(),
+            display_path: display(&dir),
             bytes,
             files: files.len() as u64,
         },

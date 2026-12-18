@@ -45,10 +45,10 @@ export function Apps({
       .then((r) => {
         setResult(
           t(r.removed ? "apps.removed" : "apps.stillThere", { name: a.name }) +
-            (r.leftovers_error ? ` ${t("left.error", { message: r.leftovers_error })}` : r.removed && r.leftovers.length === 0 ? ` ${t("left.clean")}` : ""),
+            (r.leftovers_error ? ` ${t("left.error", { message: r.leftovers_error })}` : r.removed && r.leftovers.length + r.registry.length === 0 ? ` ${t("left.clean")}` : ""),
         );
         if (!r.removed) return;
-        if (r.leftovers.length > 0) setLeft({ name: a.name, removal: r });
+        if (r.leftovers.length + r.registry.length > 0) setLeft({ name: a.name, removal: r });
         setApps((l) => l && l.filter((x) => x.id !== a.id));
         onRemoved?.(a.id);
       })

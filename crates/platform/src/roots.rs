@@ -99,8 +99,9 @@ pub fn leftover_roots() -> Vec<cleanpeak_core::leftovers::LeftoverRoot> {
     {
         use cleanpeak_core::leftovers::LeftoverRoot;
         use windows_sys::Win32::UI::Shell::{
-            FOLDERID_LocalAppDataLow, FOLDERID_ProgramData, FOLDERID_ProgramFiles,
-            FOLDERID_ProgramFilesX86, FOLDERID_RoamingAppData,
+            FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_LocalAppDataLow,
+            FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86,
+            FOLDERID_Programs, FOLDERID_PublicDesktop, FOLDERID_RoamingAppData,
         };
         let local = local_app_data();
         [
@@ -117,6 +118,19 @@ pub fn leftover_roots() -> Vec<cleanpeak_core::leftovers::LeftoverRoot> {
             (
                 "leftover_user_programs",
                 local.as_ref().map(|p| p.join("Programs")),
+                true,
+            ),
+            // Raccourcis : aucun dossier n'y est cherché par son nom.
+            ("leftover_menu", known_folder(&FOLDERID_Programs), true),
+            (
+                "leftover_menu_all",
+                known_folder(&FOLDERID_CommonPrograms),
+                true,
+            ),
+            ("leftover_desktop", known_folder(&FOLDERID_Desktop), true),
+            (
+                "leftover_desktop_all",
+                known_folder(&FOLDERID_PublicDesktop),
                 true,
             ),
             ("leftover_local", local, false),

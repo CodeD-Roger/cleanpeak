@@ -1004,6 +1004,10 @@ machine, et ne plus voir autant de « Bientôt disponible ».
 - Corbeille et journaux dans Nettoyage : FAIT (`crates/platform/src/recycle.rs`, `RecycleBin.tsx`, catégorie
   `Logs`). La Corbeille se vide à part, après confirmation, et le moteur refuse si elle a changé depuis
   l'affichage. Journaux = ceux de l'utilisateur ; `C:\Windows\Logs` exige les droits administrateur (non fait).
-- Prochain travail de code : registre / raccourcis des restes.
+- Raccourcis et registre des restes : FAIT. Raccourci proposé seulement si sa cible a disparu
+  (`leftovers::find_shortcuts`) ; clés `HKCU\Software` seulement, copie `.reg` relue avant retrait
+  (`crates/platform/src/registry.rs`, `<données>/registry-backups`). `HKLM`, services et tâches planifiées :
+  droits administrateur, non faits.
+- Prochaine étape : CI complète ; verte = fusion dans `main` + push (accord ci-dessus).
 - Après publication, à faire tester par CodeD-Roger (~15 min) : fluidité, 125 / 150 %, vraie désinstallation,
   analyse Defender complète, fichier mis à la Corbeille puis restauré.
