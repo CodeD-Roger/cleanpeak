@@ -34,6 +34,8 @@ const COMMANDS: &[&str] = &[
     "security_status",
     "defender_scan",
     "defender_cancel",
+    "recycle_bin_status",
+    "recycle_bin_empty",
     "open_panel",
     "update_check",
     "update_install",

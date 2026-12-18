@@ -7,6 +7,7 @@
 pub mod apps;
 pub mod defender;
 pub mod panels;
+pub mod recycle;
 pub mod roots;
 pub mod security;
 pub mod startup;

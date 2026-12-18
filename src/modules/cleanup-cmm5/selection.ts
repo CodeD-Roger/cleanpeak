@@ -143,10 +143,11 @@ export function groupSummaries(groups: Map<string, GroupFiles>, selection: Reado
   return out;
 }
 
-/** Une seule catégorie remplie mais plusieurs groupes : une carte par groupe ; sinon par catégorie. */
-export function resultCards(groups: Map<string, GroupFiles>, selection: ReadonlySet<string>): CategorySummary[] {
+/** Une seule catégorie remplie mais plusieurs groupes : une carte par groupe ; sinon par catégorie
+ *  (`withBin` : la Corbeille a sa carte, composition du kit « fichiers système » + « corbeille »). */
+export function resultCards(groups: Map<string, GroupFiles>, selection: ReadonlySet<string>, withBin = false): CategorySummary[] {
   const cats = categorySummaries(groups, selection);
-  if (cats.length === 1) {
+  if (cats.length === 1 && !withBin) {
     const byGroup = groupSummaries(groups, selection);
     if (byGroup.length > 1) return byGroup;
   }

@@ -25,6 +25,7 @@ pub enum Category {
     AppCaches,
     CrashReports,
     BrowserCaches,
+    Logs,
 }
 
 /// Identité physique d'un fichier : survit à un renommage sur le même volume.

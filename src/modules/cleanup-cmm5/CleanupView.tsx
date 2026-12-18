@@ -57,6 +57,7 @@ import {
 import { createCleanupController, type CleanupController, type CleanupPhase } from "./controller";
 import { HeroImage, type HeroState } from "../../components/HeroImage";
 import { labelFor } from "./labels";
+import { RecycleBinPanel, binVisible, useRecycleBin } from "./RecycleBin";
 import iconSystemJunk from "./assets/system-junk.png";
 import iconMail from "./assets/mail-attachments.png";
 import iconTrash from "./assets/trash-bins.png";
@@ -247,7 +248,10 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const groupsFiles = useMemo(() => filesByGroup(report), [report]);
   const selection = useMemo(() => visibleSelection(scan.selection, groupsFiles), [scan.selection, groupsFiles]);
   const totals = useMemo(() => selectionTotals(selection, groupsFiles), [selection, groupsFiles]);
-  const cards = useMemo(() => resultCards(groupsFiles, selection), [groupsFiles, selection]);
+  const bin = useRecycleBin((phase === "results" || phase === "done") && (info.capabilities.cleanup || demo));
+  const showBin = binVisible(bin);
+  const cards = useMemo(() => resultCards(groupsFiles, selection, showBin), [groupsFiles, selection, showBin]);
+  const cardCount = cards.length + (showBin ? 1 : 0);
   const totalBytes = useMemo(() => {
     let n = 0;
     for (const g of groupsFiles.values()) n += g.bytes;
@@ -354,6 +358,8 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         : totals.count === 0
           ? tr("cc5.results.noneSelected")
           : "";
+
+  const binBlocked = demo ? tr("cc5.unavailable.demo") : engineDown ? engineDown : storeCleaning ? t("cm.run.busy") : null;
 
   // Accueil : gabarit CMM 5 commun (kit presse `cmm.cleanup.intro.jpg`), bouton réel. Moteur
   // absent : même gabarit, message d'erreur à la place du texte, sans bouton.
@@ -490,17 +496,18 @@ export function CleanupView(_props: CleanupViewProps = {}) {
               </span>
             )}
           </p>
-          <ul className={`cc5-cards cc5-cards-n${Math.min(cards.length, 3)}`} role="list">
+          <ul className={`cc5-cards cc5-cards-n${Math.min(cardCount, 6)}`} role="list">
             {cards.map((k, i) => (
               <ResultCard
                 key={k.id}
                 summary={k}
-                big={cards.length < 3 || i === 0}
+                big={cardCount < 3 || i === 0}
                 onReview={() => setReview(k.firstGroup)}
                 tr={tr}
                 locale={locale}
               />
             ))}
+            {showBin && <RecycleBinPanel card state={bin} blocked={binBlocked} tr={tr} locale={locale} />}
           </ul>
         </div>
       ) : (
@@ -517,6 +524,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
               <bdi>{current}</bdi>
             </p>
           )}
+          {showBin && <RecycleBinPanel card={false} state={bin} blocked={binBlocked} tr={tr} locale={locale} />}
           {phase === "done" && (
             <button type="button" className="cc5-glass-btn cc5-to-recovery" onClick={() => go("recovery")}>
               {t("nav.recovery")}

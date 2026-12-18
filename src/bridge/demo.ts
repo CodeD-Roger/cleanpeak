@@ -40,6 +40,7 @@ const RULES = [
   ["user_crash_dumps", "crash_reports", "medium", 14, "%LOCALAPPDATA%\\CrashDumps"],
   ["wer_report_archive", "crash_reports", "medium", 30, "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportArchive"],
   ["chrome_cache", "browser_caches", "low", 0, "%LOCALAPPDATA%\\Google\\Chrome\\User Data"],
+  ["npm_logs", "logs", "low", 7, "%LOCALAPPDATA%\\npm-cache\\_logs"],
 ] as const;
 
 function demoReport(): ScanReport {
@@ -53,6 +54,7 @@ function demoReport(): ScanReport {
     ["nvidia_shader_cache", "nv-shader-03.bin", 31_457_280],
     ["user_crash_dumps", "Game.exe.11240.dmp", 211_812_352],
     ["chrome_cache", "Default\\Cache\\Cache_Data\\f_00a1", 96_468_992],
+    ["npm_logs", "2026-11-03T09_12_44-debug-0.log", 884_736],
     ["wer_report_archive", "AppCrash_x_51f\\Report.wer", 18_432],
   ];
   const candidates = files.map(([rule_id, display_path, size], i) => ({
@@ -281,6 +283,10 @@ export const demo = {
         throw refused("la modification des réglages");
       case "quarantine_restore":
         throw refused("la restauration");
+      case "recycle_bin_status":
+        return r({ items: 37, bytes: 1.4 * 2 ** 30 });
+      case "recycle_bin_empty":
+        throw refused("le vidage de la Corbeille");
       case "defender_scan":
         throw refused("l'analyse antivirus");
       case "leftovers_clean":

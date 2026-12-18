@@ -129,6 +129,13 @@ pub struct FirewallProfile {
     pub enabled: Option<bool>,
 }
 
+/// Contenu de la Corbeille de Windows (tous les lecteurs, utilisateur courant).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecycleBin {
+    pub items: u64,
+    pub bytes: u64,
+}
+
 /// Résultat d'une analyse rapide de Microsoft Defender.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct DefenderScan {

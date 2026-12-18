@@ -11,3 +11,4 @@ Un lot = une mission de revue ciblée (lecture seule). À cocher une fois la rev
 - [ ] Lot 7 — doublons et Corbeille pour fichiers personnels : `crates/core/src/personal.rs`, `Engine::recycle_personal`, `personal_trash` (src-tauri), `src/modules/Duplicates.tsx`, `src/modules/live/trash.tsx`
 - [ ] Lot 8 — restes d'applications : `crates/core/src/leftovers.rs`, `Engine::{find_leftovers,clean_leftovers,execute}`, `app_uninstall` / `leftovers_clean` (src-tauri), `src/modules/Leftovers.tsx`
 - [ ] Lot 9 — Entretien intelligent sur 5 modules : `src/smart-care/extras.ts`, `SmartCareView.tsx`
+- [ ] Lot 10 — Corbeille et journaux dans Nettoyage : `crates/platform/src/recycle.rs`, `recycle_bin_*` (`src-tauri/src/lib.rs`), `src/modules/cleanup-cmm5/RecycleBin.tsx`, règles `*_logs`

@@ -235,12 +235,13 @@ describe("groupes Junk Cleanup CMM 5", () => {
     expect(groupForRule("unknown_rule")).toBeNull();
   });
 
-  it("isGroupAvailable : exactement les 4 groupes Windows réels", () => {
+  it("isGroupAvailable : exactement les 5 groupes Windows réels", () => {
     const available = CLEANUP_GROUPS.filter(isGroupAvailable).map((g) => g.id);
     expect(available.sort()).toEqual([
       "system_junk_app_caches",
       "system_junk_browser_caches",
       "system_junk_crash_reports",
+      "system_junk_log_files",
       "system_junk_user_cache",
     ]);
   });

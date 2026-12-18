@@ -16,6 +16,7 @@
 //   - user_temp                               → system_junk_user_cache
 //   - d3d/nvidia (×2)/amd shader caches       → system_junk_app_caches
 //   - chrome/edge/brave/firefox             → system_junk_browser_caches
+//   - dotnet (×2), npm, Squirrel               → system_junk_log_files
 //   - user_crash_dumps, wer_report_archive    → system_junk_crash_reports
 
 export type CleanupCategoryId = "system_junk" | "mail" | "trash";
@@ -91,8 +92,7 @@ export const CLEANUP_GROUPS: readonly CleanupGroup[] = [
     category: "system_junk",
     labelKey: "cc5.group.system_junk_log_files",
     descriptionKey: "cc5.group.system_junk_log_files.desc",
-    backendRuleIds: [],
-    reasonKey: "cc5.unavailable.alpha",
+    backendRuleIds: ["dotnet_logs", "dotnet32_logs", "npm_logs", "app_update_logs"],
   },
   {
     id: "system_junk_crash_reports",
@@ -190,8 +190,9 @@ export const CLEANUP_GROUPS: readonly CleanupGroup[] = [
     category: "trash",
     labelKey: "cc5.group.trash_user",
     descriptionKey: "cc5.group.trash_user.desc",
+    // Vidée à part (`RecycleBin.tsx`) : irréversible, jamais mêlée à la sélection de fichiers.
     backendRuleIds: [],
-    reasonKey: "cc5.unavailable.alpha",
+    reasonKey: "cc5.unavailable.bin",
   },
   {
     id: "trash_app",
@@ -199,7 +200,7 @@ export const CLEANUP_GROUPS: readonly CleanupGroup[] = [
     labelKey: "cc5.group.trash_app",
     descriptionKey: "cc5.group.trash_app.desc",
     backendRuleIds: [],
-    reasonKey: "cc5.unavailable.alpha",
+    reasonKey: "cc5.unavailable.macos",
   },
 ];
 

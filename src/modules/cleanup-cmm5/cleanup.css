@@ -291,6 +291,44 @@
 .cc5-cards-n3 > .cc5-card:first-child {
   grid-row: 1 / span 2;
 }
+/* Plus de trois groupes trouvés : même grande carte, les autres sur deux colonnes. */
+.cc5-cards-n4,
+.cc5-cards-n5,
+.cc5-cards-n6 {
+  grid-template-columns: minmax(0, 32fr) repeat(2, minmax(0, 34fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.cc5-cards-n4 > .cc5-card:first-child,
+.cc5-cards-n5 > .cc5-card:first-child {
+  grid-row: 1 / span 2;
+}
+.cc5-cards-n4 > .cc5-card:nth-child(2) {
+  grid-column: 2 / span 2;
+}
+/* Corbeille hors résultats (rien à nettoyer, bilan). */
+.cc5-bin-line {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  max-width: 100%;
+  margin-top: calc(14 * var(--u));
+  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u)) calc(14 * var(--u));
+  border: 1px solid #ffffff26;
+  border-radius: calc(12 * var(--u));
+  background: #ffffff14;
+  font-size: calc(14 * var(--u));
+}
+.cc5-bin-line img {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+.cc5-bin-line .cc5-warn {
+  text-align: left;
+}
+.cc5-glass-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 
 .cc5-card {
   position: relative;

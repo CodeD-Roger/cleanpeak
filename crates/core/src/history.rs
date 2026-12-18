@@ -14,6 +14,8 @@ pub enum OpKind {
     Recovery,
     /// Purge de la quarantaine (manuelle ou automatique).
     Purge,
+    /// Corbeille de Windows vidée.
+    EmptyBin,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

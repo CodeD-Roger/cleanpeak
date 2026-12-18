@@ -465,6 +465,42 @@ async function windows() {
     assert(r === "fait", `Corbeille Windows : ${r}`);
     assert(fs.existsSync(a) && fs.readFileSync(a, "utf8") === before, "non restauré par Windows");
   });
+  await test("Journaux : un vieux journal .NET est trouvé, un récent est laissé", async () => {
+    const dir = path.join(process.env.LOCALAPPDATA, "Microsoft", "CLR_v4.0", "UsageLogs");
+    fs.mkdirSync(dir, { recursive: true });
+    const [a, recent] = ["vieux", "recent"].map((n) => path.join(dir, `${tag}-${n}.exe.log`));
+    for (const f of [a, recent]) fs.writeFileSync(f, "journal jetable");
+    const old = new Date(Date.now() - 30 * 86_400_000);
+    fs.utimesSync(a, old, old);
+    const r = await invoke("scan_start");
+    const c = r.candidates.filter((x) => x.rule_id === "dotnet_logs" && x.display_path.includes(tag));
+    assert(c.length === 1 && c[0].display_path.endsWith("vieux.exe.log"), JSON.stringify(c));
+    const out = await invoke("cleanup_execute", { sessionId: r.session_id, ids: [c[0].id], mode: "permanent" });
+    assert(out.moved === 1 && !fs.existsSync(a) && fs.existsSync(recent), JSON.stringify(out));
+    fs.rmSync(recent);
+  });
+  await test("Parcours à la souris : vider la Corbeille depuis Nettoyage, après confirmation", async () => {
+    seed("a-vider.tmp");
+    await cleanOne("a-vider.tmp", "recycle_bin");
+    const seenBin = await invoke("recycle_bin_status");
+    assert(seenBin.items >= 1 && seenBin.bytes >= 5000, JSON.stringify(seenBin));
+    await refused("recycle_bin_empty", { seen: { items: seenBin.items + 1, bytes: seenBin.bytes } }, "platform");
+    assert((await invoke("recycle_bin_status")).items === seenBin.items, "vidée malgré le refus");
+    await nav("Nettoyage");
+    await click("Analyser");
+    await click("Vider la Corbeille");
+    await until("la confirmation", "return !!document.querySelector('dialog[open]')");
+    assert((await invoke("recycle_bin_status")).items === seenBin.items, "vidée avant confirmation");
+    await shot("corbeille-confirmation");
+    await click("Vider définitivement", "dialog");
+    await seen("Corbeille vidée", 30_000);
+    await shot("corbeille-videe");
+    assert((await invoke("recycle_bin_status")).items === 0, "non vide");
+    const left = ps("@((New-Object -ComObject Shell.Application).Namespace(10).Items()).Count");
+    assert(left === "0", `Windows y voit encore ${left} élément(s)`);
+    await click("Recommencer");
+    return `${seenBin.items} élément(s)`;
+  });
   await test("Purge de la quarantaine : seul l'élément confirmé part", async () => {
     seed("purge.tmp");
     const out = await cleanOne("purge.tmp", "quarantine");
@@ -523,7 +559,7 @@ async function windows() {
   });
   await test("Historique : chaque type d'opération est journalisé", async () => {
     const kinds = new Set((await invoke("history_list")).entries.map((e) => e.kind));
-    for (const k of ["scan", "cleanup", "restore", "purge"]) assert(kinds.has(k), `${k} absent`);
+    for (const k of ["scan", "cleanup", "restore", "purge", "empty_bin"]) assert(kinds.has(k), `${k} absent`);
   });
   await test("Recherche de mise à jour (dépôt public)", async () => {
     const u = await invoke("update_check");

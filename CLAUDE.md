@@ -1001,6 +1001,9 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   Centre de sécurité. Scénarios prêts dans `tests/e2e/run.mjs` pour les deux premiers.
 - Entretien intelligent sur 5 modules : FAIT (`src/smart-care/extras.ts`, lectures parallèles en lecture
   seule ; Exécuter ne concerne que le nettoyage), pas encore passé sous Windows.
-- Prochain travail de code : Corbeille / journaux dans Nettoyage, puis registre / raccourcis des restes.
+- Corbeille et journaux dans Nettoyage : FAIT (`crates/platform/src/recycle.rs`, `RecycleBin.tsx`, catégorie
+  `Logs`). La Corbeille se vide à part, après confirmation, et le moteur refuse si elle a changé depuis
+  l'affichage. Journaux = ceux de l'utilisateur ; `C:\Windows\Logs` exige les droits administrateur (non fait).
+- Prochain travail de code : registre / raccourcis des restes.
 - Après publication, à faire tester par CodeD-Roger (~15 min) : fluidité, 125 / 150 %, vraie désinstallation,
   analyse Defender complète, fichier mis à la Corbeille puis restauré.

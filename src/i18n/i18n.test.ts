@@ -18,7 +18,7 @@ describe("i18n", () => {
     expect(t("missing.key")).toBe("missing.key");
   });
   it("chaque règle du moteur a un libellé et une justification", () => {
-    for (const id of ["user_temp", "d3d_shader_cache", "nvidia_shader_cache", "nvidia_gl_cache", "amd_shader_cache", "user_crash_dumps", "wer_report_archive"]) {
+    for (const id of ["user_temp", "d3d_shader_cache", "nvidia_shader_cache", "nvidia_gl_cache", "amd_shader_cache", "user_crash_dumps", "wer_report_archive", "dotnet_logs", "dotnet32_logs", "npm_logs", "app_update_logs"]) {
       expect(fr).toHaveProperty(`rule.${id}.label`);
       expect(fr).toHaveProperty(`rule.${id}.reason`);
     }

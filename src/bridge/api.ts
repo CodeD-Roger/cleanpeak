@@ -7,6 +7,7 @@ import type {
   DuplicateReport,
   PersonalTrash,
   DefenderScan,
+  RecycleBin,
   AppInfo,
   CleanupOutcome,
   DeletionMode,
@@ -122,6 +123,9 @@ export const api = {
   /** Analyse rapide de Microsoft Defender : rend la main à la fin (quelques minutes). */
   defenderScan: () => call<DefenderScan>("defender_scan"),
   defenderCancel: () => call<void>("defender_cancel"),
+  recycleBinStatus: () => call<RecycleBin>("recycle_bin_status"),
+  /** Irréversible. Refusé si la Corbeille n'est plus telle que `seen` ; renvoie ce qu'il en reste. */
+  recycleBinEmpty: (seen: RecycleBin) => call<RecycleBin>("recycle_bin_empty", { seen }),
   startupSetEnabled: (id: string, enabled: boolean) => call<StartupEntry>("startup_set_enabled", { id, enabled }),
   securityStatus: () => call<SecurityStatus>("security_status"),
   openPanel: (panel: SystemPanel) => call<void>("open_panel", { panel }),

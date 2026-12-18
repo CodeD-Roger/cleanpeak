@@ -2,7 +2,7 @@
 // CONTRACT_VERSION = 1.
 
 export type Risk = "low" | "medium";
-export type Category = "temp_files" | "app_caches" | "crash_reports" | "browser_caches";
+export type Category = "temp_files" | "app_caches" | "crash_reports" | "browser_caches" | "logs";
 
 export type SkipReason =
   | "too_recent"
@@ -137,7 +137,7 @@ export interface QuarantineList {
 export interface HistoryEntry {
   id: string;
   at: number;
-  kind: "scan" | "cleanup" | "restore" | "recovery" | "purge";
+  kind: "scan" | "cleanup" | "restore" | "recovery" | "purge" | "empty_bin";
   status: "ok" | "partial" | "failed" | "cancelled";
   files: number;
   bytes_selected: number;
@@ -231,6 +231,12 @@ export interface AppRemoval {
   scan_id: string | null;
   leftovers: { id: number; display_path: string; bytes: number; files: number }[];
   leftovers_error: string | null;
+}
+
+/** Corbeille de Windows, tous les lecteurs. */
+export interface RecycleBin {
+  items: number;
+  bytes: number;
 }
 
 export interface DefenderScan {

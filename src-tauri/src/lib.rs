@@ -4,10 +4,10 @@
 //! - le travail long tourne hors du thread de l'interface ;
 //! - les erreurs sont typées (`IpcError { code, message }`), jamais avalées.
 
-use cleanpeak_core::history::HistoryEntry;
+use cleanpeak_core::history::{HistoryEntry, OpKind, OpStatus};
 use cleanpeak_core::leftovers::{Leftover, LeftoverView};
 use cleanpeak_core::model::{
-    CleanupOutcome, DeletionMode, IpcError, PurgeOutcome, RestoreOutcome, ScanReport,
+    now_secs, CleanupOutcome, DeletionMode, IpcError, PurgeOutcome, RestoreOutcome, ScanReport,
     CONTRACT_VERSION,
 };
 use cleanpeak_core::personal::{find_duplicates, DuplicateReport, Duplicates};
@@ -16,8 +16,8 @@ use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
 use cleanpeak_platform::system::Sampler;
 use cleanpeak_platform::{
-    Capabilities, InstalledApp, PlatformError, SecurityStatus, StartupEntry, SystemPanel,
-    SystemSnapshot,
+    Capabilities, InstalledApp, PlatformError, RecycleBin, SecurityStatus, StartupEntry,
+    SystemPanel, SystemSnapshot,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -961,6 +961,46 @@ fn defender_cancel(state: State<AppState>) {
 }
 
 #[tauri::command]
+async fn recycle_bin_status() -> Res<RecycleBin> {
+    blocking(|| cleanpeak_platform::recycle::status().map_err(platform_err)).await
+}
+
+/// Vide la Corbeille de Windows, seulement si elle est telle que l'utilisateur l'a vue (`seen`).
+/// Renvoie ce qu'il en reste.
+#[tauri::command]
+async fn recycle_bin_empty(state: State<'_, AppState>, seen: RecycleBin) -> Res<RecycleBin> {
+    let s = state.0.clone();
+    blocking(move || {
+        // Sans moteur, pas d'historique : une suppression irréversible doit laisser une trace.
+        let engine = s.engine()?;
+        let r = cleanpeak_platform::recycle::empty(seen);
+        let (status, left, error) = match &r {
+            Ok(l) if l.items == 0 => (OpStatus::Ok, *l, None),
+            Ok(l) => (OpStatus::Partial, *l, None),
+            Err(e) => (OpStatus::Failed, seen, Some(e.to_string())),
+        };
+        let logged = engine.history().append(&HistoryEntry {
+            id: format!("bin-{}", now_secs()),
+            at: now_secs(),
+            kind: OpKind::EmptyBin,
+            status,
+            files: seen.items.saturating_sub(left.items),
+            bytes_selected: seen.bytes,
+            bytes_moved: 0,
+            bytes_freed: seen.bytes.saturating_sub(left.bytes),
+            skipped: vec![],
+            error,
+            mode: None,
+        });
+        if let Err(e) = logged {
+            eprintln!("historique : {e}");
+        }
+        r.map_err(platform_err)
+    })
+    .await
+}
+
+#[tauri::command]
 fn open_panel(panel: SystemPanel) -> Res<()> {
     cleanpeak_platform::panels::open(panel).map_err(platform_err)
 }
@@ -1096,6 +1136,8 @@ pub fn run() {
             security_status,
             defender_scan,
             defender_cancel,
+            recycle_bin_status,
+            recycle_bin_empty,
             open_panel,
             update::update_check,
             update::update_install,
