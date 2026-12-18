@@ -837,3 +837,21 @@ Nettoyage, Récupération (quarantaine/restauration), Réglages, Surveillance, m
   Corbeille↔Shell prêt dans `revue-codex-3.md` §2, avec témoin positif — à intégrer en CI).
 - Idée validée en discussion : un agent Claude testeur dans **Windows Sandbox** (jetable) sur le PC de
   CodeD-Roger pour les parcours UI réels ; checklist à rédiger si CodeD-Roger dit oui.
+
+## Sources visuelles CMM 5 sans Mac (2026-12-18)
+
+Question de CodeD-Roger : faut-il ses captures, ou peut-on trouver les vidéos en ligne ? Recherche
+Claude + Codex (`codex --search exec` : `--search` est une option GLOBALE, avant `exec`). Tout est
+dans `~/atelier/projet-nettoyeur/2026-12-18-recherche-videos/` (rapport Codex : `sources-codex.md`).
+- **YouTube bloque ce VPS** (« Sign in to confirm you're not a bot ») ; contournement refusé par le
+  contrôle auto. Les 4 vidéos de `videos/` datent d'avant. YouTube = CodeD-Roger télécharge, ou cookies.
+- **Trouvé, téléchargé** : `macpaw/main-topper-{en,fr,de,es,it,ja,uk}.mp4` = Smart Care CMM 5
+  complet (analyse → nettoyage → « Well done ») en **2240×1440, 30 i/s**, enregistrement d'écran
+  (peut-être accéléré : 30 s pour tout le cycle) ; `cleanmymac5-overview` (1924×1352, 30 i/s) ;
+  bannière logo 60 i/s. Mesure : `analyse-main-topper/` (13 transitions de 200 à 567 ms ±67 ms ;
+  courbes peu fiables sur l'image entière → mesurer par ROI de tuile, meilleures : 5,233 s et 8,733 s).
+- **Kit presse officiel** (`presse/kit/`, 320 Mo) : 18 captures **2744×1740 (×2)** de chaque module
+  (intro + résultats), 21 maquettes, guide du testeur `.docx`. Comble le manque de dimensions pixel
+  (sidebar, anneau, bouton Scan…). Révèle un module **« My Activity »** absent de notre sidebar.
+- Reste impossible sans Mac : cadence 60 i/s native de l'UI, autres modules en mouvement
+  (Cleanup, Protection, Space Lens…) hors Smart Care, hover/pointeur.
