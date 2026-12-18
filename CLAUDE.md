@@ -790,3 +790,11 @@ Nettoyage, Récupération (quarantaine/restauration), Réglages, Surveillance, m
 - Ordre : réaudit (Claude front + Codex back, lecture seule) → sélection fichier par fichier → modes de
   suppression → rebranchement Protection/Performances/Applications/Mes fichiers inutiles → désinstallateur.
   Audit Codex : `~/atelier/projet-nettoyeur/2026-12-18-audit/`.
+- **Fait (2026-12-18, commit local)** : Nettoyage, sélection fichier par fichier. Défaut critique
+  trouvé et corrigé : les cases de groupe ne changeaient RIEN, `clean()` envoyait toujours
+  `defaultSelection` (risque faible). Source de vérité = `store.scan.selection` (ids de fichiers) ;
+  `src/modules/cleanup-cmm5/selection.ts` (+ tests) ; `adopt()` du contrôleur reprend une analyse
+  Smart Care valable. Captures : `~/atelier/projet-nettoyeur/2026-12-18-selection/captures/`.
+- Défauts d'interface vus en capture, à traiter : libellés de la barre latérale tronqués
+  (« Entreti… », logo « CleanI… ») même à 1536 px ; textes « Votre Mac… » sur une app Windows ;
+  deux bandeaux « Mode démo » superposés.
