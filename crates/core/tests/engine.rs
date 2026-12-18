@@ -697,3 +697,21 @@ fn unreadable_quarantine_is_an_error_not_an_empty_list() {
         assert!(res.is_err());
     }
 }
+
+#[test]
+fn no_operation_starts_while_an_update_installs() {
+    // Audit Codex E10.
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    eng.freeze().unwrap();
+    assert_eq!(
+        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        Err(EngineError::Busy)
+    );
+    assert!(e.temp.join("a.tmp").exists());
+    eng.unfreeze();
+    let r = scan(&eng, &Settings::default());
+    assert!(eng.clean(&r.session_id, &ids(&r), &Settings::default()).is_ok());
+}

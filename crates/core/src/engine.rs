@@ -68,6 +68,8 @@ pub struct Engine {
     ttl: Duration,
     session: Mutex<Option<Session>>,
     op_lock: Mutex<()>,
+    /// Posé par l'installation d'une mise à jour : plus aucune opération ne démarre (audit E10).
+    frozen: std::sync::atomic::AtomicBool,
     rules: Vec<Rule>,
     /// Verrou interprocessus : une seule instance manipule la quarantaine.
     _instance_lock: std::fs::File,
@@ -144,6 +146,7 @@ impl Engine {
             ttl: Duration::from_secs(30 * 60),
             session: Mutex::new(None),
             op_lock: Mutex::new(()),
+            frozen: std::sync::atomic::AtomicBool::new(false),
             rules: builtin_rules(),
             _instance_lock: lock,
         };
@@ -183,6 +186,29 @@ impl Engine {
         &self.history
     }
 
+    /// Verrou d'opération : une seule analyse / nettoyage / restauration à la fois, et aucune
+    /// pendant l'installation d'une mise à jour.
+    fn begin_op(&self) -> Result<std::sync::MutexGuard<'_, ()>, EngineError> {
+        let guard = self.op_lock.try_lock().map_err(|_| EngineError::Busy)?;
+        if self.frozen.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(EngineError::Busy);
+        }
+        Ok(guard)
+    }
+
+    /// Avant d'installer une mise à jour : attend qu'aucune opération ne tourne (sinon `Busy`),
+    /// puis interdit d'en démarrer une nouvelle jusqu'à `unfreeze` (échec de l'installation).
+    pub fn freeze(&self) -> Result<(), EngineError> {
+        let _guard = self.op_lock.try_lock().map_err(|_| EngineError::Busy)?;
+        self.frozen.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+
+    pub fn unfreeze(&self) {
+        self.frozen
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// Analyse en lecture seule. Remplace (et invalide) toute session précédente.
     pub fn scan(
         &self,
@@ -191,7 +217,7 @@ impl Engine {
         progress: &mut dyn FnMut(ScanProgress),
     ) -> Result<ScanReport, EngineError> {
         // Pas d'analyse pendant un nettoyage ou une restauration.
-        let _guard = self.op_lock.try_lock().map_err(|_| EngineError::Busy)?;
+        let _guard = self.begin_op()?;
         let started_at = now_secs();
         let ctx = ScanContext {
             roots: &self.roots,
@@ -287,7 +313,7 @@ impl Engine {
         if !self.mutation_enabled {
             return Err(EngineError::Unsupported);
         }
-        let _guard = self.op_lock.try_lock().map_err(|_| EngineError::Busy)?;
+        let _guard = self.begin_op()?;
         let session = {
             let mut slot = self.session.lock().unwrap_or_else(|p| p.into_inner());
             match slot.as_ref() {
@@ -427,7 +453,7 @@ impl Engine {
         if !self.mutation_enabled {
             return Err(EngineError::Unsupported);
         }
-        let _guard = self.op_lock.try_lock().map_err(|_| EngineError::Busy)?;
+        let _guard = self.begin_op()?;
         let out = self
             .quarantine
             .restore(operation_id, only, &|rule_id: &str| {
