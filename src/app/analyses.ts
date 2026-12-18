@@ -5,6 +5,7 @@ import type { Removed } from "../modules/AppsManager";
 import type { PerformanceData } from "../modules/PerformanceManager";
 import type { ProtectionData } from "../modules/moonlock/facts";
 import type { FolderTarget } from "../modules/live/folder";
+import { AntivirusRun } from "../modules/moonlock/antivirus";
 
 export type Phase<T> =
   | { s: "intro" }
@@ -26,6 +27,8 @@ export class Analysis<T> {
   private pending?: Promise<T | null>;
   private generation = 0;
   private cancel?: () => Promise<void>;
+  /** Écran ouvert dans le module (examen, tableau de bord…), retrouvé au retour. */
+  view: string | null = null;
   snapshot = () => this.phase;
   subscribe = (notify: () => void) => {
     this.listeners.add(notify);
@@ -36,6 +39,7 @@ export class Analysis<T> {
     this.listeners.forEach((f) => f());
   }
   clear() {
+    this.view = null;
     this.generation++;
     this.pending = this.cancel = undefined;
     this.publish({ s: "intro" });
@@ -118,6 +122,7 @@ export class Analyses {
   history = new Analysis<HistoryPage>();
   snapshot = new Analysis<SystemSnapshot>();
   quarantine = new Analysis<QuarantineList>();
+  antivirus = new AntivirusRun(() => this.scanDefender());
 
   constructor() {
     // Ces deux lectures sont aussi actualisables depuis l’Assistant ou les détails.

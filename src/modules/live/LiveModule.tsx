@@ -62,7 +62,10 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
   const phase = useAnalysis(entry);
   const progress = phase.s === "scanning" ? phase.progress : "";
   const [configure, setConfigure] = useState(false);
-  const [review, setReview] = useState<string | null>(null);
+  const [review, setReview] = useState<string | null>(() => (entry.snapshot().s === "results" ? entry.view : null));
+  useEffect(() => {
+    entry.view = review;
+  }, [entry, review]);
   /** Une opération longue tourne dans l'écran plein cadre (pastille de progression du rail). */
   const [inner, setInner] = useState(false);
   /** Action en cours dont il faut attendre le bilan : pas de retour. */

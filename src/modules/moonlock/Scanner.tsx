@@ -3,8 +3,8 @@ import { expired } from "../../app/analyses";
 // type d'analyse, bouton rond, verdict. Moteurs réels : Microsoft Defender d'abord (Windows), ClamAV en
 // second avis. Une analyse interrompue ou incomplète n'affiche jamais « aucun logiciel malveillant ».
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { api, ApiError } from "../../bridge/api";
+import { useEffect, useState, type CSSProperties } from "react";
+import { api } from "../../bridge/api";
 import type { ClamScan, CleanupOutcome } from "../../bridge/types";
 import { useStore } from "../../app/store";
 import { ScanButton } from "../../cmm5/ScanButton";
@@ -13,13 +13,8 @@ import { useI18n } from "../../i18n";
 import { formatNumber } from "../../lib/format";
 import { GlassesHero } from "./art";
 import { ScanConfig, TypeMenu, readPrefs, savePrefs } from "./ScanType";
-import { clamVerdict, defenderVerdict, scanChoices, type ProtectionData, type ScanChoice, type Verdict } from "./facts";
-
-type State =
-  | { s: "idle" }
-  | { s: "scanning"; choice: ScanChoice }
-  | { s: "result"; at: number; verdict: Verdict; names: string[]; clam: ClamScan | null }
-  | { s: "error"; message: string };
+import { scanChoices, type ProtectionData, type ScanChoice } from "./facts";
+import { useAntivirus, type AvState } from "./antivirus";
 
 const late = { "--mv-i": 1 } as CSSProperties;
 
@@ -33,64 +28,29 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
   });
   const [saved, setSaved] = useState(true);
   const [config, setConfig] = useState(false);
-  const [state, setState] = useState<State>({ s: "idle" });
-  const [current, setCurrent] = useState("");
-  const [count, setCount] = useState(0);
-  const running = useRef<ScanChoice | null>(null);
-  const alive = useRef(true);
-  /** Arrêt demandé avant que le moteur ait reçu la commande (il remet son drapeau à zéro au départ). */
-  const halted = useRef(false);
+  const run = analyses.antivirus;
+  const av = useAntivirus(run);
+  /** Échec d'une action de l'écran (Stop, panneau de Windows) : affiché à la place du verdict. */
+  const [failure, setFailure] = useState<string | null>(null);
+  const state: AvState = failure ? { s: "error", message: failure } : av;
+  const current = av.s === "scanning" ? av.current : "";
+  const count = av.s === "scanning" ? av.count : 0;
   /** Mise en quarantaine en cours : aucune autre action tant que le bilan n'est pas connu. */
   const [moving, setMoving] = useState(false);
-
-  const stop = useCallback((c: ScanChoice) => {
-    halted.current = true;
-    return c === "defender" ? api.defenderCancel() : api.clamavCancel();
-  }, []);
+  const fail = (e: unknown) => setFailure(e instanceof Error ? e.message : String(e));
+  // Pastille de progression du rail, y compris quand on revient sur une analyse déjà lancée.
+  const scanning = av.s === "scanning";
   useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-
-  const start = async () => {
-    if (!choice || running.current) return;
-    running.current = choice;
-    halted.current = false;
-    setCurrent("");
-    setCount(0);
-    setState({ s: "scanning", choice });
-    setBusy(true);
-    let un: (() => void) | null = null;
-    let next: State;
-    try {
-      if (choice === "defender") {
-        const r = await analyses.scanDefender();
-        if (!r) throw new Error(t("cm.sc.cancelledTitle"));
-        next = { s: "result", at: Date.now(), verdict: defenderVerdict(r), names: r.threats.map((x) => x.name), clam: null };
-      } else {
-        un = await api.onClamavProgress((p) => {
-          if (!alive.current || p.operation !== "scan") return;
-          setCurrent(p.current);
-          setCount(p.scanned);
-        });
-        if (halted.current) next = { s: "idle" };
-        else {
-          const r = await api.clamavScan(choice, readPrefs().options);
-          next = { s: "result", at: Date.now(), verdict: clamVerdict(r), names: [], clam: r };
-        }
-      }
-    } catch (e) {
-      // Sélecteur de dossier refermé : retour à l'écran, ce n'est pas une erreur.
-      next = e instanceof ApiError && e.code === "cancelled" ? { s: "idle" } : { s: "error", message: e instanceof Error ? e.message : String(e) };
-    } finally {
-      un?.();
-      running.current = null;
-    }
-    if (!alive.current) return;
-    setBusy(false);
-    setState(next);
+    setBusy(scanning);
+  }, [scanning, setBusy]);
+  const start = () => {
+    if (!choice) return;
+    setFailure(null);
+    void run.start(choice, readPrefs().options);
+  };
+  const again = () => {
+    setFailure(null);
+    run.reset();
   };
 
   if (state.s === "scanning") {
@@ -107,7 +67,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
             {state.choice === "defender" ? t("ml.scan.defenderRunning") : current || t("ml.scan.loadingBase")}
           </p>
           {count > 0 && <p className="ml-count">{t("ml.scan.count", { count: formatNumber(count, locale) })}</p>}
-          <ScanButton module="protection" label={t("cm.btn.stop")} progress={null} onClick={() => stop(state.choice).catch((e: unknown) => setState({ s: "error", message: String(e) }))} />
+          <ScanButton module="protection" label={t("cm.btn.stop")} progress={null} onClick={() => run.stop().catch(fail)} />
         </section>
       </Swap>
     );
@@ -123,7 +83,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
           </div>
           <h1 className="mv ml-strong">{t(`ml.v.${v}`)}</h1>
           <p className="mv" style={late}>
-            {state.s === "error" ? state.message : v === "incomplete" ? t("ml.v.incomplete.text", { reason: clam?.reason ?? t("common.unknown") }) : t(`ml.v.${v}.text`)}
+            {state.s === "error" ? (state.message ?? t("cm.sc.cancelledTitle")) : v === "incomplete" ? t("ml.v.incomplete.text", { reason: clam?.reason ?? t("common.unknown") }) : t(`ml.v.${v}.text`)}
           </p>
           {state.s === "result" && state.names.length > 0 && (
             <ul className="ml-names mv">
@@ -142,14 +102,14 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
             />}
           <div className="ml-after mv">
             {v === "threats" && !clam && (
-              <button type="button" className="lb-btn lb-btn-primary" disabled={demo} onClick={() => api.openPanel("windows_security").catch((e: unknown) => setState({ s: "error", message: String(e) }))}>
+              <button type="button" className="lb-btn lb-btn-primary" disabled={demo} onClick={() => api.openPanel("windows_security").catch(fail)}>
                 {t("security.open")}
               </button>
             )}
             <button type="button" className="lb-btn" disabled={moving} onClick={home}>
               {t("ml.home")}
             </button>
-            <button type="button" className="lb-btn" disabled={moving} onClick={() => setState({ s: "idle" })}>
+            <button type="button" className="lb-btn" disabled={moving} onClick={again}>
               {t("ml.again")}
             </button>
           </div>
@@ -180,7 +140,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
             />
           </div>
         )}
-        <ScanButton module="protection" label={t("cm.btn.scan")} onClick={() => void start()} disabled={!choice || demo} reason={demo ? t("app.demo") : undefined} />
+        <ScanButton module="protection" label={t("cm.btn.scan")} onClick={start} disabled={!choice || demo} reason={demo ? t("app.demo") : undefined} />
         {!saved && <p role="alert">{t("ml.conf.notSaved")}</p>}
         {config && choice && <ScanConfig choice={choice} onClose={() => setConfig(false)} />}
       </section>
