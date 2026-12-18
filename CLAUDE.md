@@ -1015,8 +1015,10 @@ machine, et ne plus voir autant de « Bientôt disponible ».
 - **Run 50326262475 tout vert, Windows 29/29** (Corbeille, journaux, Entretien intelligent compris ; aucun scénario
   dédié aux raccourcis et clés de registre des restes). Fusion dans `main` + push le 18/12 = publication par la CI :
   vérifier `gh release list -R CodeD-Roger/cleanpeak-releases -L 1`.
-- **BLOQUÉ 18/12 15:45 UTC : facturation GitHub.** Run `main` 50328291051 : tout vert sauf le bout en bout Windows,
-  jamais démarré (« account payments have failed or your spending limit needs to be increased »). Rien de publié,
-  v0.2.31 toujours en ligne. Une fois réglé par CodeD-Roger : `gh run rerun 50328291051 --failed` (pas de nouveau push).
+- **Publiée à la main : v0.2.42** (18/12 15:49 UTC, accord de CodeD-Roger), Windows seul, depuis les fichiers du run `main`
+  50328291051 (empreinte, signature, anti-secrets vérifiés). **Ne pas relancer ce run** (la version existe déjà).
+- **Quota GitHub Actions épuisé (18/12)** : CodeD-Roger ne paie pas, recharge au prochain cycle mensuel ; commun à tous ses
+  dépôts privés. Le bout en bout Windows de `main` n'a pas démarré (29/29 au run 50326262475, même code).
+  À faire avant la recharge : macOS seulement à la demande dans `ci.yml` (plus de la moitié du coût).
 - Après publication, à faire tester par CodeD-Roger (~15 min) : fluidité, 125 / 150 %, vraie désinstallation,
   analyse Defender complète, fichier mis à la Corbeille puis restauré.
