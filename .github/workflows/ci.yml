@@ -12,13 +12,17 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      app_run:
+        description: "Essai rapide : numéro d'un run dont on réutilise l'installateur Windows (seul le bout en bout Windows tourne)"
+        default: ""
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ inputs.app_run && '-rapide' }}
   cancel-in-progress: true
 
 env:
@@ -30,6 +34,7 @@ env:
 jobs:
   checks:
     name: Lint et tests (Linux)
+    if: ${{ !inputs.app_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -52,6 +57,7 @@ jobs:
 
   windows:
     name: Tests et installateur Windows x64
+    if: ${{ !inputs.app_run }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -133,6 +139,7 @@ jobs:
   windows-app:
     name: Application Windows (bout en bout)
     needs: windows
+    if: ${{ !cancelled() && (inputs.app_run || needs.windows.result == 'success') }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -144,7 +151,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download ${{ github.run_id }} -n cleanpeak-windows-x64 -D dist-release
+        run: gh run download ${{ inputs.app_run || github.run_id }} -n cleanpeak-windows-x64 -D dist-release
       - name: Initialiser la Corbeille, installer l'application
         shell: pwsh
         run: |
@@ -154,13 +161,28 @@ jobs:
           $f = Join-Path $env:TEMP "init-corbeille.txt"; "x" | Out-File $f
           Add-Type -AssemblyName Microsoft.VisualBasic
           [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin')
+      # WebView2 ignore ici la variable d'environnement prévue pour ses options (run 50312965279 :
+      # option absente de sa ligne de commande). On passe par la stratégie machine documentée,
+      # sur cette machine jetable seulement. Pilote : même version que le WebView2 installé.
+      - name: Préparer le pilotage de WebView2
+        shell: pwsh
+        run: |
+          $k = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item $k -Force | Out-Null
+          Set-ItemProperty $k "cleanpeak.exe" "--remote-debugging-port=9222"
+          $v = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application" -Directory |
+            Where-Object { $_.Name -match '^\d+(\.\d+){3}$' } | Sort-Object { [version]$_.Name } | Select-Object -Last 1 -ExpandProperty Name
+          "WebView2 $v"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip" -OutFile driver.zip
+          Expand-Archive driver.zip driver
+          & .\driver\msedgedriver.exe --version
       - name: Test de bout en bout (application installée, pilotée comme un utilisateur)
         shell: pwsh
         timeout-minutes: 12
         run: |
           $exe = Get-ChildItem "$env:LOCALAPPDATA\CleanMyMac" -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
           $env:APP_BIN = $exe.FullName
-          $env:NATIVE_DRIVER = "$env:EDGEWEBDRIVER\msedgedriver.exe"
+          $env:NATIVE_DRIVER = "$PWD\driver\msedgedriver.exe"
           node tests/e2e/run.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -172,6 +194,7 @@ jobs:
 
   linux-app:
     name: Application Linux (bout en bout, non publiée)
+    if: ${{ !inputs.app_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -206,6 +229,7 @@ jobs:
 
   macos:
     name: Build macOS (arm64)
+    if: ${{ !inputs.app_run }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:

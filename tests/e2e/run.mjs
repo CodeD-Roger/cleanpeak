@@ -39,10 +39,8 @@ let app = null;
 
 /** Windows : lance l'application installée et attend son port de débogage. */
 async function launch() {
-  app = spawn(process.env.APP_BIN, [], {
-    stdio: ["ignore", log, log],
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG.split(":")[1]}` },
-  });
+  // Port de débogage : posé par la stratégie machine de WebView2 dans `ci.yml`.
+  app = spawn(process.env.APP_BIN, [], { stdio: ["ignore", log, log] });
   app.on("error", (e) => console.error("application non lancée :", e.message));
   for (let i = 0; i < 40; i++) {
     const r = await fetch(`http://${DEBUG}/json/list`).catch(() => null);
