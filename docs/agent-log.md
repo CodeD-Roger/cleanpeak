@@ -17,3 +17,4 @@ Aucun secret ni journal privé complet.
 ## 2026-12-18 — Réaudit fonctionnel
 - Codex (`gpt-6.3-astra`, `--sandbox read-only`) : audit backend + IPC, consigne et sortie dans `~/atelier/projet-nettoyeur/2026-12-18-audit/`.
 - Codex (`gpt-6.3-astra`, lecture seule) : revue de `origin/main..main` (corrections d'audit + modes de suppression) + « aller plus loin », consigne `consigne-revue.md`, sortie `revue-codex-2.md` (même dossier).
+- Codex : revue 2 reçue (C2-C5 critiques, dont purge auto rétroactive) → corrigés dans `b9ca3c2`. Revue 3 lancée (contre-vérification de `b9ca3c2`, test aller-retour Corbeille↔Explorateur, conception du journal commun), `revue-codex-3.md`.
