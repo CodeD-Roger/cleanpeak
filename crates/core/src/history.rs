@@ -12,6 +12,8 @@ pub enum OpKind {
     Cleanup,
     Restore,
     Recovery,
+    /// Purge de la quarantaine (manuelle ou automatique).
+    Purge,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +39,9 @@ pub struct HistoryEntry {
     pub skipped: Vec<SkipCount>,
     #[serde(default)]
     pub error: Option<String>,
+    /// Mode d'un nettoyage ; absent dans les historiques d'avant le 2026-12-18 (= quarantaine).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<crate::model::DeletionMode>,
 }
 
 pub struct History {

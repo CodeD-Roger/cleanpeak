@@ -156,19 +156,47 @@ pub struct ScanProgress {
     pub current: Option<String>,
 }
 
+/// Ce que devient un fichier nettoyé. Choisi par l'utilisateur (Réglages) et transmis
+/// explicitement avec la demande : un réglage modifié entre la confirmation et l'exécution ne
+/// transforme jamais une quarantaine confirmée en suppression définitive.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DeletionMode {
+    /// Déplacé dans la quarantaine de l'application, restaurable, purgé plus tard.
+    #[default]
+    Quarantine,
+    /// Supprimé définitivement, tout de suite.
+    Permanent,
+    /// Envoyé dans la Corbeille Windows (restaurable depuis l'Explorateur).
+    RecycleBin,
+}
+
+/// Résultat d'une purge de la quarantaine (manuelle ou automatique).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct PurgeOutcome {
+    pub purged: u64,
+    pub bytes_purged: u64,
+    pub failed: Vec<SkipCount>,
+    pub warning: Option<String>,
+}
+
 /// Résultat d'un nettoyage. Les trois tailles sont distinctes par construction.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct CleanupOutcome {
     pub contract: u32,
     pub operation_id: String,
+    /// Mode réellement appliqué : `moved` / `bytes_moved` comptent les fichiers traités dans ce
+    /// mode (mis en quarantaine, supprimés ou envoyés à la Corbeille).
+    #[serde(default)]
+    pub mode: DeletionMode,
     pub requested: u64,
     pub moved: u64,
     /// Octets détectés à l'analyse pour la sélection.
     pub bytes_selected: u64,
     /// Octets effectivement déplacés en quarantaine.
     pub bytes_moved: u64,
-    /// Octets réellement libérés sur le disque. Toujours 0 en alpha : la
-    /// quarantaine est sur le même volume, rien n'est purgé.
+    /// Octets réellement libérés sur le disque : la taille des fichiers supprimés définitivement.
+    /// 0 en quarantaine et en Corbeille (les fichiers restent sur le même volume).
     pub bytes_freed: u64,
     pub skipped: Vec<SkipCount>,
     /// Incident non bloquant à signaler (journal non écrit…).

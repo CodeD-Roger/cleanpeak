@@ -2,8 +2,8 @@
 
 use crate::history::{History, HistoryEntry, OpKind, OpStatus};
 use crate::model::{
-    count_skips, now_secs, CandidateView, CleanupOutcome, ScanProgress, ScanReport, SkipReason,
-    CONTRACT_VERSION,
+    count_skips, now_secs, CandidateView, CleanupOutcome, DeletionMode, PurgeOutcome, ScanProgress,
+    ScanReport, SkipReason, CONTRACT_VERSION,
 };
 use crate::quarantine::{new_manifest, Item, ItemStatus, OpState, Quarantine};
 use crate::rules::{builtin_rules, Rule};
@@ -163,6 +163,7 @@ impl Engine {
                 bytes_freed: 0,
                 skipped: vec![],
                 error: None,
+                mode: None,
             });
         }
         Ok(engine)
@@ -298,6 +299,7 @@ impl Engine {
             bytes_freed: 0,
             skipped: vec![],
             error: None,
+            mode: None,
         });
         Ok(report)
     }
@@ -309,6 +311,7 @@ impl Engine {
         session_id: &str,
         ids: &[String],
         settings: &Settings,
+        mode: DeletionMode,
     ) -> Result<CleanupOutcome, EngineError> {
         if !self.mutation_enabled {
             return Err(EngineError::Unsupported);
@@ -380,6 +383,7 @@ impl Engine {
         let mut outcome = CleanupOutcome {
             contract: CONTRACT_VERSION,
             operation_id: op.clone(),
+            mode,
             requested: unique.len() as u64,
             moved: 0,
             bytes_selected,
@@ -388,7 +392,45 @@ impl Engine {
             skipped: vec![],
             warning: None,
         };
-        if !items.is_empty() {
+        if mode != DeletionMode::Quarantine {
+            // Suppression définitive ou Corbeille : fichier par fichier, par le handle vérifié.
+            // Aucun repli vers un mode plus destructeur en cas d'échec.
+            let filetime_now = now_secs() * 10_000_000 + 116_444_736_000_000_000;
+            for it in &items {
+                let expected = crate::safefs::Expected {
+                    identity: it.identity,
+                    size: it.size,
+                    modified: it.modified,
+                    precise_mtime: it.precise_mtime,
+                    birth: it.birth,
+                };
+                let res = match mode {
+                    DeletionMode::Permanent => {
+                        crate::safefs::delete_verified(&it.original, &expected, &it.root)
+                    }
+                    _ => crate::safefs::recycle_verified(
+                        &it.original,
+                        &expected,
+                        &it.root,
+                        filetime_now,
+                    )
+                    .map(|_| ()),
+                };
+                match res {
+                    Ok(()) => {
+                        outcome.moved += 1;
+                        outcome.bytes_moved += it.size;
+                        if mode == DeletionMode::Permanent {
+                            outcome.bytes_freed += it.size;
+                        }
+                    }
+                    Err(r) => skipped.push(r),
+                }
+            }
+            if skipped.contains(&SkipReason::Uncertain) {
+                outcome.warning = Some("certains fichiers n'ont pas pu être confirmés dans la Corbeille : vérifiez-la dans l'Explorateur".into());
+            }
+        } else if !items.is_empty() {
             let mut manifest = new_manifest(op.clone(), items);
             self.quarantine
                 .begin(&manifest)
@@ -441,11 +483,47 @@ impl Engine {
             files: outcome.moved,
             bytes_selected,
             bytes_moved: outcome.bytes_moved,
-            bytes_freed: 0,
+            bytes_freed: outcome.bytes_freed,
             skipped: outcome.skipped.clone(),
             error: outcome.warning.clone(),
+            mode: Some(mode),
         });
         Ok(outcome)
+    }
+
+    /// Vide la quarantaine : éléments entrés depuis au moins `min_age_secs` (0 = tous).
+    pub fn purge(&self, min_age_secs: i64) -> Result<PurgeOutcome, EngineError> {
+        if !self.mutation_enabled {
+            return Err(EngineError::Unsupported);
+        }
+        let _guard = self.begin_op()?;
+        let out = self
+            .quarantine
+            .purge(min_age_secs, now_secs())
+            .map_err(|e| EngineError::Io(e.to_string()))?;
+        if out.purged > 0 || !out.failed.is_empty() || out.warning.is_some() {
+            let failed: u64 = out.failed.iter().map(|f| f.count).sum();
+            let _ = self.history.append(&HistoryEntry {
+                id: operation_id(),
+                at: now_secs(),
+                kind: OpKind::Purge,
+                status: if out.warning.is_some() || (failed > 0 && out.purged > 0) {
+                    OpStatus::Partial
+                } else if out.purged == 0 {
+                    OpStatus::Failed
+                } else {
+                    OpStatus::Ok
+                },
+                files: out.purged,
+                bytes_selected: out.bytes_purged,
+                bytes_moved: 0,
+                bytes_freed: out.bytes_purged,
+                skipped: out.failed.clone(),
+                error: out.warning.clone(),
+                mode: None,
+            });
+        }
+        Ok(out)
     }
 
     pub fn restore(
@@ -482,6 +560,7 @@ impl Engine {
             bytes_freed: 0,
             skipped: out.failed.clone(),
             error: None,
+            mode: None,
         });
         Ok(out)
     }

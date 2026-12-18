@@ -1,6 +1,6 @@
 //! Tests du moteur, exclusivement dans des dossiers temporaires.
 
-use cleanpeak_core::model::{RuleStatus, SkipReason};
+use cleanpeak_core::model::{DeletionMode, RuleStatus, SkipReason};
 use cleanpeak_core::scan::Roots;
 use cleanpeak_core::{Engine, EngineError, Settings};
 use std::path::{Path, PathBuf};
@@ -89,7 +89,12 @@ fn cleanup_moves_to_quarantine_and_reports_honest_metrics() {
     let r = scan(&eng, &Settings::default());
     assert_eq!(r.candidates.len(), 2);
     let out = eng
-        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
         .unwrap();
     assert_eq!(out.moved, 2);
     assert_eq!(out.bytes_selected, 1500);
@@ -109,27 +114,52 @@ fn plan_is_single_use_and_rejects_forged_ids() {
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
     assert_eq!(
-        eng.clean("bogus", &ids(&r), &Settings::default()),
+        eng.clean(
+            "bogus",
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::PlanInvalid)
     );
     // Un identifiant inconnu invalide toute la demande, et consomme la session.
     let mut forged = ids(&r);
     forged.push("c999".into());
     assert_eq!(
-        eng.clean(&r.session_id, &forged, &Settings::default()),
+        eng.clean(
+            &r.session_id,
+            &forged,
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::PlanInvalid)
     );
     assert!(e.temp.join("a.tmp").exists());
     assert_eq!(
-        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        eng.clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::PlanInvalid),
         "pas de rejeu"
     );
     let r2 = scan(&eng, &Settings::default());
-    eng.clean(&r2.session_id, &ids(&r2)[..1], &Settings::default())
-        .unwrap();
+    eng.clean(
+        &r2.session_id,
+        &ids(&r2)[..1],
+        &Settings::default(),
+        DeletionMode::Quarantine,
+    )
+    .unwrap();
     assert_eq!(
-        eng.clean(&r2.session_id, &ids(&r2), &Settings::default()),
+        eng.clean(
+            &r2.session_id,
+            &ids(&r2),
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::PlanInvalid),
         "pas de rejeu après succès"
     );
@@ -142,14 +172,24 @@ fn empty_selection_and_expired_plan_are_refused() {
     let mut eng = engine(&e);
     let r = scan(&eng, &Settings::default());
     assert_eq!(
-        eng.clean(&r.session_id, &[], &Settings::default()),
+        eng.clean(
+            &r.session_id,
+            &[],
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::EmptySelection)
     );
     eng.set_ttl_for_tests(Duration::from_millis(1));
     let r = scan(&eng, &Settings::default());
     std::thread::sleep(Duration::from_millis(20));
     assert_eq!(
-        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        eng.clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::PlanExpired)
     );
     assert!(e.temp.join("a.tmp").exists());
@@ -166,7 +206,12 @@ fn file_changed_after_scan_is_skipped() {
     std::fs::remove_file(&f).unwrap();
     old_file(&f, 10, 30);
     let out = eng
-        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
         .unwrap();
     assert_eq!(out.moved, 0);
     assert_eq!(out.skipped[0].reason, SkipReason::Changed);
@@ -182,7 +227,12 @@ fn vanished_file_is_reported_not_fatal() {
     let r = scan(&eng, &Settings::default());
     std::fs::remove_file(e.temp.join("a.tmp")).unwrap();
     let out = eng
-        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
         .unwrap();
     assert_eq!(out.moved, 1);
     assert_eq!(out.skipped[0].reason, SkipReason::Vanished);
@@ -200,7 +250,9 @@ fn user_exclusions_apply_at_scan_and_at_cleanup() {
         excluded_paths: vec![std::fs::canonicalize(e.temp.join("keep")).unwrap()],
         disabled_rules: vec![],
     };
-    let out = eng.clean(&r.session_id, &ids(&r), &excl).unwrap();
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &excl, DeletionMode::Quarantine)
+        .unwrap();
     assert_eq!(out.moved, 1);
     assert!(e.temp.join("keep/a.tmp").exists());
     let r2 = scan(&eng, &excl);
@@ -234,7 +286,12 @@ fn cancelled_scan_yields_no_plan() {
         .unwrap();
     assert!(r.cancelled);
     assert_eq!(
-        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        eng.clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::PlanInvalid)
     );
 }
@@ -250,7 +307,12 @@ fn mutation_disabled_engine_refuses() {
     let eng = Engine::new(roots, &e.data, false).unwrap();
     let r = scan(&eng, &Settings::default());
     assert_eq!(
-        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        eng.clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::Unsupported)
     );
     assert!(e.temp.join("a.tmp").exists());
@@ -300,7 +362,12 @@ fn restore_brings_files_back_without_overwriting() {
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
     let out = eng
-        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
         .unwrap();
     assert_eq!(out.moved, 2);
     // Un nouveau fichier occupe la place d'origine, et le dossier b a disparu.
@@ -336,7 +403,12 @@ fn history_records_scan_cleanup_restore() {
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
     let out = eng
-        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
         .unwrap();
     eng.restore(&out.operation_id, None).unwrap();
     let (h, corrupt) = eng.history().recent(10).unwrap();
@@ -376,7 +448,12 @@ fn directory_swapped_for_symlink_after_scan_is_refused() {
     std::fs::remove_dir_all(e.temp.join("sub")).unwrap();
     std::os::unix::fs::symlink(&outside, e.temp.join("sub")).unwrap();
     let out = eng
-        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
         .unwrap();
     assert_eq!(out.moved, 0);
     assert!(outside.join("a.tmp").exists());
@@ -434,7 +511,12 @@ fn locked_file_is_skipped_on_windows() {
     let r = scan(&eng, &Settings::default());
     let _hold = std::fs::File::open(&f).unwrap();
     let out = eng
-        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
         .unwrap();
     assert_eq!(out.moved, 0);
     assert_eq!(out.skipped[0].reason, SkipReason::Locked);
@@ -573,7 +655,12 @@ fn tampered_manifest_is_reported_and_cannot_redirect_restore() {
     let eng = engine(&e);
     let r = scan(&eng, &Settings::default());
     let out = eng
-        .clean(&r.session_id, &ids(&r), &Settings::default())
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
         .unwrap();
     let mpath = e
         .data
@@ -616,8 +703,13 @@ fn interrupted_restore_is_reconciled() {
     let out = {
         let eng = engine(&e);
         let r = scan(&eng, &Settings::default());
-        eng.clean(&r.session_id, &ids(&r), &Settings::default())
-            .unwrap()
+        eng.clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
+        .unwrap()
     };
     // Simule un arrêt pendant la restauration : état « restoring » écrit, fichier déjà revenu
     // sous un nom de collision, manifeste pas encore mis à jour.
@@ -655,7 +747,12 @@ fn ids_from_a_previous_scan_never_match_the_next_plan() {
     let r2 = scan(&eng, &Settings::default());
     assert!(ids(&r1).iter().all(|id| !ids(&r2).contains(id)));
     assert_eq!(
-        eng.clean(&r2.session_id, &ids(&r1), &Settings::default()),
+        eng.clean(
+            &r2.session_id,
+            &ids(&r1),
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::PlanInvalid)
     );
     assert!(e.temp.join("a.tmp").exists());
@@ -675,7 +772,14 @@ fn a_single_selected_file_is_the_only_one_moved() {
         .map(|c| c.id.clone())
         .collect();
     assert_eq!(go.len(), 1);
-    let o = eng.clean(&r.session_id, &go, &Settings::default()).unwrap();
+    let o = eng
+        .clean(
+            &r.session_id,
+            &go,
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
+        .unwrap();
     assert_eq!((o.requested, o.moved, o.bytes_moved), (1, 1, 20));
     assert!(e.temp.join("keep.tmp").exists());
     assert!(!e.temp.join("go.tmp").exists());
@@ -707,11 +811,172 @@ fn no_operation_starts_while_an_update_installs() {
     let r = scan(&eng, &Settings::default());
     eng.freeze().unwrap();
     assert_eq!(
-        eng.clean(&r.session_id, &ids(&r), &Settings::default()),
+        eng.clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine
+        ),
         Err(EngineError::Busy)
     );
     assert!(e.temp.join("a.tmp").exists());
     eng.unfreeze();
     let r = scan(&eng, &Settings::default());
-    assert!(eng.clean(&r.session_id, &ids(&r), &Settings::default()).is_ok());
+    assert!(eng
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine
+        )
+        .is_ok());
+}
+
+#[test]
+fn permanent_mode_deletes_only_the_selection_and_reports_freed_bytes() {
+    let e = env();
+    old_file(&e.temp.join("keep.tmp"), 10, 30);
+    old_file(&e.temp.join("gone.tmp"), 20, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let one: Vec<String> = r
+        .candidates
+        .iter()
+        .filter(|c| c.display_path.ends_with("gone.tmp"))
+        .map(|c| c.id.clone())
+        .collect();
+    let o = eng
+        .clean(
+            &r.session_id,
+            &one,
+            &Settings::default(),
+            DeletionMode::Permanent,
+        )
+        .unwrap();
+    assert_eq!(
+        (o.mode, o.moved, o.bytes_freed),
+        (DeletionMode::Permanent, 1, 20)
+    );
+    assert!(!e.temp.join("gone.tmp").exists());
+    assert!(e.temp.join("keep.tmp").exists());
+    // Rien n'est présenté comme restaurable.
+    assert!(eng.quarantine().list().unwrap().operations.is_empty());
+}
+
+#[test]
+fn permanent_mode_refuses_a_file_changed_since_the_scan() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    old_file(&e.temp.join("a.tmp"), 11, 30);
+    let o = eng
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Permanent,
+        )
+        .unwrap();
+    assert_eq!(o.moved, 0);
+    assert!(e.temp.join("a.tmp").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn recycle_bin_mode_never_falls_back_to_deletion() {
+    // Hors Windows la Corbeille n'existe pas : le fichier doit rester en place.
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let o = eng
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::RecycleBin,
+        )
+        .unwrap();
+    assert_eq!(o.moved, 0);
+    assert!(o
+        .skipped
+        .iter()
+        .any(|s| s.reason == SkipReason::Unsupported));
+    assert!(e.temp.join("a.tmp").exists());
+}
+
+#[test]
+fn purge_empties_quarantine_and_respects_age() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    old_file(&e.temp.join("b.tmp"), 15, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    eng.clean(
+        &r.session_id,
+        &ids(&r),
+        &Settings::default(),
+        DeletionMode::Quarantine,
+    )
+    .unwrap();
+    let now = cleanpeak_core::model::now_secs();
+    let week = 7 * 86_400;
+    // 6 j 23 h 59 min 59 s : conservé.
+    let o = eng.quarantine().purge(week, now + week - 1).unwrap();
+    assert_eq!(o.purged, 0);
+    assert_eq!(
+        eng.quarantine().list().unwrap().operations[0].in_quarantine,
+        2
+    );
+    // Une date d'entrée dans le futur bloque la purge automatique.
+    let o = eng.quarantine().purge(week, now - 10).unwrap();
+    assert_eq!(o.purged, 0);
+    // 7 jours : purgé.
+    let o = eng.quarantine().purge(week, now + week + 1).unwrap();
+    assert_eq!((o.purged, o.bytes_purged), (2, 25));
+    let op = &eng.quarantine().list().unwrap().operations[0];
+    assert_eq!((op.in_quarantine, op.purged), (0, 2));
+    // Plus rien à restaurer.
+    let out = eng.restore(&op.operation_id, None).unwrap();
+    assert_eq!(out.restored, 0);
+}
+
+#[test]
+fn manual_purge_never_touches_foreign_files() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let o = eng
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
+        .unwrap();
+    let files = eng.quarantine().base().join(&o.operation_id).join("files");
+    std::fs::write(files.join("intrus.txt"), b"x").unwrap();
+    let p = eng.purge(0).unwrap();
+    assert_eq!(p.purged, 1);
+    assert!(files.join("intrus.txt").exists());
+}
+
+#[test]
+fn recycle_info_matches_the_windows_10_format() {
+    let b = cleanpeak_core::safefs::recycle_info_v2(1234, 0x01DB_0000_0000_0000, "C:\\a.txt");
+    assert_eq!(&b[0..8], &2i64.to_le_bytes());
+    assert_eq!(&b[8..16], &1234u64.to_le_bytes());
+    assert_eq!(&b[16..24], &0x01DB_0000_0000_0000i64.to_le_bytes());
+    assert_eq!(&b[24..28], &9u32.to_le_bytes()); // 8 caractères + zéro final
+    assert_eq!(b.len(), 28 + 9 * 2);
+    assert_eq!(
+        cleanpeak_core::safefs::recycle_suffix(&[0, 1, 35, 36, 10, 11], "photo.JPG"),
+        "01Z0AB.JPG"
+    );
+    assert_eq!(
+        cleanpeak_core::safefs::recycle_suffix(&[0; 6], "sans_ext"),
+        "000000"
+    );
 }

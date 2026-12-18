@@ -8,10 +8,13 @@
 //!
 //! Un manifeste n'est jamais cru sur parole : son identifiant doit correspondre à son dossier,
 //! et la racine de chaque élément doit être celle que la règle intégrée résout aujourd'hui.
-//! Aucune purge n'existe en alpha.
+//!
+//! Purge (2026-12-18) : manuelle (« Vider la quarantaine ») ou automatique après N jours passés
+//! en quarantaine. Chaque élément passe en `purging` (sauvegardé) AVANT sa suppression, qui se
+//! fait par le handle vérifié (`safefs::delete_verified`) ; jamais de suppression récursive.
 
 use crate::engine::random_id;
-use crate::model::{now_secs, FileIdentity, RestoreOutcome, SkipReason};
+use crate::model::{now_secs, FileIdentity, PurgeOutcome, RestoreOutcome, SkipReason};
 use crate::safefs::{self, canonical_root, is_within, move_verified, Expected};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -43,6 +46,12 @@ pub enum ItemStatus {
     },
     /// La reprise n'a pas pu trancher (erreur d'accès) : réessayée au prochain démarrage.
     Unresolved,
+    /// Suppression définitive demandée (journalisée avant l'acte).
+    Purging,
+    /// Supprimé définitivement de la quarantaine à la date `at` (secondes Unix).
+    Purged {
+        at: i64,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -91,6 +100,9 @@ pub struct OperationView {
     pub bytes_in_quarantine: u64,
     pub restored: u64,
     pub unresolved: u64,
+    /// Éléments supprimés définitivement par une purge.
+    #[serde(default)]
+    pub purged: u64,
     pub items: Vec<ItemView>,
 }
 
@@ -219,7 +231,11 @@ impl Quarantine {
             Err(e) => return Err(e),
         };
         for e in entries {
-            match e.as_ref().ok().and_then(|e| e.file_name().to_str().map(str::to_owned)) {
+            match e
+                .as_ref()
+                .ok()
+                .and_then(|e| e.file_name().to_str().map(str::to_owned))
+            {
                 Some(n) if valid_op_id(&n).is_ok() => ids.push(n),
                 // Fichiers temporaires, intrus à la racine ou entrées illisibles : signalés.
                 _ => invalid += 1,
@@ -246,6 +262,7 @@ impl Quarantine {
                 bytes_in_quarantine: 0,
                 restored: 0,
                 unresolved: 0,
+                purged: 0,
                 items: vec![],
             };
             for it in &m.items {
@@ -263,9 +280,16 @@ impl Quarantine {
                         v.restored += 1;
                         "restored"
                     }
-                    ItemStatus::Pending | ItemStatus::Restoring | ItemStatus::Unresolved => {
+                    ItemStatus::Pending
+                    | ItemStatus::Restoring
+                    | ItemStatus::Unresolved
+                    | ItemStatus::Purging => {
                         v.unresolved += 1;
                         "unresolved"
+                    }
+                    ItemStatus::Purged { .. } => {
+                        v.purged += 1;
+                        "purged"
                     }
                     ItemStatus::Skipped { .. } => continue,
                 };
@@ -298,7 +322,10 @@ impl Quarantine {
                 || m.items.iter().any(|i| {
                     matches!(
                         i.status,
-                        ItemStatus::Pending | ItemStatus::Restoring | ItemStatus::Unresolved
+                        ItemStatus::Pending
+                            | ItemStatus::Restoring
+                            | ItemStatus::Unresolved
+                            | ItemStatus::Purging
                     )
                 });
             if !open {
@@ -317,6 +344,10 @@ impl Quarantine {
                     Err(_) => Err(()),
                 };
                 let next = match (&it.status, here) {
+                    // Purge interrompue : encore là → toujours en quarantaine ; absent → purgé.
+                    (ItemStatus::Purging, Ok(true)) => ItemStatus::Moved,
+                    (ItemStatus::Purging, Ok(false)) => ItemStatus::Purged { at: now_secs() },
+                    (ItemStatus::Purging, Err(_)) => ItemStatus::Unresolved,
                     (ItemStatus::Pending | ItemStatus::Unresolved, Ok(true)) => ItemStatus::Moved,
                     (ItemStatus::Restoring, Ok(true)) => ItemStatus::Moved,
                     // Jamais parti : toujours à sa place (ou disparu indépendamment de nous).
@@ -349,6 +380,67 @@ impl Quarantine {
             }
         }
         Ok(repaired)
+    }
+
+    /// Supprime définitivement les éléments en quarantaine depuis au moins `min_age_secs`
+    /// (0 = tous). Seuls les éléments `moved` d'un manifeste valide sont concernés ; chaque
+    /// fichier est revérifié (identité, taille, dates) et supprimé par son handle. Les fichiers
+    /// étrangers au manifeste ne sont jamais touchés. Une date d'entrée future ou absente
+    /// bloque la purge automatique (`min_age_secs > 0`).
+    pub fn purge(&self, min_age_secs: i64, now: i64) -> std::io::Result<PurgeOutcome> {
+        let (ids, _) = self.op_ids()?;
+        let mut out = PurgeOutcome::default();
+        let mut failures = vec![];
+        for id in ids {
+            let Ok(mut m) = self.load(&id) else { continue };
+            if min_age_secs > 0
+                && (m.created_at <= 0 || m.created_at > now || now - m.created_at < min_age_secs)
+            {
+                continue;
+            }
+            let targets: Vec<usize> = (0..m.items.len())
+                .filter(|&i| matches!(m.items[i].status, ItemStatus::Moved))
+                .collect();
+            if targets.is_empty() {
+                continue;
+            }
+            // Intention journalisée avant toute suppression.
+            for &i in &targets {
+                m.items[i].status = ItemStatus::Purging;
+            }
+            if let Err(e) = self.save(&m) {
+                out.warning = Some(format!("journal non écrit ({e}) : purge non effectuée"));
+                continue;
+            }
+            let dir = self.files_dir(&m.operation_id);
+            for &i in &targets {
+                let it = m.items[i].clone();
+                let q = dir.join(it.n.to_string());
+                m.items[i].status = match safefs::delete_verified(&q, &it.expected(), &dir) {
+                    Ok(()) => {
+                        out.purged += 1;
+                        out.bytes_purged += it.size;
+                        ItemStatus::Purged { at: now }
+                    }
+                    // Disparu de la quarantaine sans nous : signalé, jamais compté comme purgé.
+                    Err(SkipReason::Vanished) => {
+                        failures.push(SkipReason::Vanished);
+                        ItemStatus::Unresolved
+                    }
+                    Err(reason) => {
+                        failures.push(reason);
+                        ItemStatus::Moved
+                    }
+                };
+            }
+            if let Err(e) = self.save(&m) {
+                out.warning = Some(format!(
+                    "journal non écrit ({e}) : l'état sera réconcilié au prochain démarrage"
+                ));
+            }
+        }
+        out.failed = crate::model::count_skips(failures);
+        Ok(out)
     }
 
     /// Restaure tout ou partie d'une opération. Jamais d'écrasement : en cas de collision,

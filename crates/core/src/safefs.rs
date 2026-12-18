@@ -169,11 +169,44 @@ pub fn mtime_secs(meta: &Metadata) -> Option<i64> {
     }
 }
 
-pub use imp::{move_verified, probe};
+pub use imp::{delete_verified, move_verified, probe, recycle_verified};
+
+/// Fichier d'information `$I` de la Corbeille Windows (format 2, Windows 10 et suivants) :
+/// version (2), taille, date de suppression (FILETIME), longueur du chemin en caractères UTF-16
+/// zéro final compris, puis le chemin d'origine. Fonction pure, testée sur toutes les plateformes.
+pub fn recycle_info_v2(size: u64, deleted_filetime: i64, original: &str) -> Vec<u8> {
+    let path: Vec<u16> = original.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut out = Vec::with_capacity(28 + path.len() * 2);
+    out.extend_from_slice(&2i64.to_le_bytes());
+    out.extend_from_slice(&size.to_le_bytes());
+    out.extend_from_slice(&deleted_filetime.to_le_bytes());
+    out.extend_from_slice(&(path.len() as u32).to_le_bytes());
+    for u in path {
+        out.extend_from_slice(&u.to_le_bytes());
+    }
+    out
+}
+
+/// Suffixe `$R`/`$I` : 6 caractères `[0-9A-Z]` + extension d'origine (comme l'Explorateur).
+pub fn recycle_suffix(random: &[u8; 6], original_name: &str) -> String {
+    const A: &[u8; 36] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let mut s: String = random
+        .iter()
+        .map(|b| A[(*b as usize) % 36] as char)
+        .collect();
+    if let Some((_, ext)) = original_name.rsplit_once('.') {
+        if !ext.is_empty() && ext.len() <= 16 && !ext.contains(['\\', '/', ':']) {
+            s.push('.');
+            s.push_str(ext);
+        }
+    }
+    s
+}
 
 #[cfg(unix)]
 mod imp {
     use super::*;
+    use std::os::fd::AsRawFd;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
     fn facts(meta: &Metadata) -> FileFacts {
@@ -277,6 +310,32 @@ mod imp {
         Ok(f.identity)
     }
 
+    /// Supprime `src` définitivement si c'est toujours le fichier analysé, sous `root`.
+    /// Unix = tests du moteur seulement (fenêtre entre contrôle et `unlink`).
+    pub fn delete_verified(src: &Path, expected: &Expected, root: &Path) -> Result<(), SkipReason> {
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(src)
+            .map_err(map_io)?;
+        check_facts(&facts(&file.metadata().map_err(map_io)?), expected)?;
+        if !is_within(root, &real_path(file.as_raw_fd(), src)?) {
+            return Err(SkipReason::OutsideRoot);
+        }
+        drop(file);
+        std::fs::remove_file(src).map_err(map_io)
+    }
+
+    /// La Corbeille n'existe que sous Windows.
+    pub fn recycle_verified(
+        _src: &Path,
+        _expected: &Expected,
+        _root: &Path,
+        _now_filetime: i64,
+    ) -> Result<PathBuf, SkipReason> {
+        Err(SkipReason::Unsupported)
+    }
+
     fn real_path(fd: i32, fallback: &Path) -> Result<PathBuf, SkipReason> {
         #[cfg(target_os = "linux")]
         {
@@ -328,16 +387,17 @@ mod imp {
     use super::*;
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_LOCK_VIOLATION,
-        ERROR_NOT_SAME_DEVICE, ERROR_PATH_NOT_FOUND, ERROR_SHARING_VIOLATION, FILETIME, HANDLE,
-        INVALID_HANDLE_VALUE,
+        CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS,
+        ERROR_FILE_NOT_FOUND, ERROR_LOCK_VIOLATION, ERROR_NOT_SAME_DEVICE, ERROR_PATH_NOT_FOUND,
+        ERROR_SHARING_VIOLATION, FILETIME, HANDLE, INVALID_HANDLE_VALUE,
     };
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FileRenameInfo, GetFileInformationByHandle, GetFinalPathNameByHandleW,
-        SetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, DELETE, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE, OPEN_EXISTING,
-        SYNCHRONIZE, VOLUME_NAME_DOS,
+        CreateFileW, FileDispositionInfo, FileRenameInfo, GetFileInformationByHandle,
+        GetFinalPathNameByHandleW, SetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, DELETE,
+        FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE, OPEN_EXISTING, SYNCHRONIZE,
+        VOLUME_NAME_DOS,
     };
 
     struct Handle(HANDLE);
@@ -485,14 +545,7 @@ mod imp {
         {
             return Err(SkipReason::OutsideRoot);
         }
-        // Partage nul : si un autre processus a le fichier ouvert, on n'y touche pas.
-        let h = open(src, DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE, 0).map_err(map_err)?;
-        let f = info(&h).map_err(map_err)?;
-        check_facts(&f, expected)?;
-        let real = final_path(&h).map_err(map_err)?;
-        if !is_within(root, &real) {
-            return Err(SkipReason::OutsideRoot);
-        }
+        let (h, f, real) = open_verified(src, expected, root)?;
         // Dossier de destination ouvert sans suivre de lien, sans partage de suppression :
         // il ne peut être ni renommé ni remplacé tant que le handle est tenu.
         let d = open(
@@ -528,6 +581,184 @@ mod imp {
             });
         }
         Ok(f.identity)
+    }
+
+    /// Ouvre `src` sans suivre de reparse point, en accès exclusif (partage nul : si un autre
+    /// processus l'a ouvert, on n'y touche pas), et vérifie que c'est toujours le fichier
+    /// analysé, réellement situé sous `root`. Le handle rendu est celui qu'on mutera.
+    fn open_verified(
+        src: &Path,
+        expected: &Expected,
+        root: &Path,
+    ) -> Result<(Handle, FileFacts, PathBuf), SkipReason> {
+        let h = open(src, DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE, 0).map_err(map_err)?;
+        let f = info(&h).map_err(map_err)?;
+        check_facts(&f, expected)?;
+        let real = final_path(&h).map_err(map_err)?;
+        if !is_within(root, &real) {
+            return Err(SkipReason::OutsideRoot);
+        }
+        Ok((h, f, real))
+    }
+
+    /// Suppression définitive PAR LE HANDLE vérifié (`FileDispositionInfo`) : aucune fenêtre
+    /// entre le contrôle et la suppression. Un fichier en lecture seule est refusé (on ne force
+    /// pas ses attributs). Le fichier disparaît à la fermeture du handle, unique (partage nul).
+    pub fn delete_verified(src: &Path, expected: &Expected, root: &Path) -> Result<(), SkipReason> {
+        let (h, _, _) = open_verified(src, expected, root)?;
+        let disp = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let ok = unsafe {
+            SetFileInformationByHandle(
+                h.0,
+                FileDispositionInfo,
+                &disp as *const _ as *const _,
+                std::mem::size_of::<FILE_DISPOSITION_INFO>() as u32,
+            )
+        };
+        if ok == 0 {
+            return Err(map_err(unsafe { GetLastError() }));
+        }
+        drop(h);
+        Ok(())
+    }
+
+    /// Envoie `src` dans la Corbeille de SON volume, comme l'Explorateur : écrit `$I<suffixe>`
+    /// (chemin d'origine, taille, date) puis renomme le fichier vérifié, par son handle, en
+    /// `$R<suffixe>` dans `<lecteur>\$Recycle.Bin\<SID>`. Jamais de suppression définitive : si
+    /// la Corbeille du volume n'existe pas ou refuse, le fichier reste en place.
+    pub fn recycle_verified(
+        src: &Path,
+        expected: &Expected,
+        root: &Path,
+        now_filetime: i64,
+    ) -> Result<PathBuf, SkipReason> {
+        let (h, f, real) = open_verified(src, expected, root)?;
+        // `real` = `\\?\C:\…` (VOLUME_NAME_DOS) : le lecteur est le premier composant utile.
+        let plain = real
+            .to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_string();
+        let drive = plain
+            .get(..3)
+            .filter(|d| d.as_bytes()[1] == b':' && d.as_bytes()[2] == b'\\')
+            .ok_or(SkipReason::Unsupported)?;
+        let sid = user_sid().ok_or(SkipReason::Unsupported)?;
+        let bin_root = PathBuf::from(format!(r"{drive}$Recycle.Bin"));
+        let bin = bin_root.join(&sid);
+        // Dossier de la Corbeille ouvert sans suivre de lien, tenu pendant l'opération.
+        let d = open(
+            &bin,
+            FILE_TRAVERSE | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+        )
+        .map_err(|c| match map_err(c) {
+            // Corbeille jamais initialisée sur ce volume (aucune suppression encore faite).
+            SkipReason::Vanished => SkipReason::Unsupported,
+            other => other,
+        })?;
+        if info(&d).map_err(map_err)?.kind != FileKind::Directory {
+            return Err(SkipReason::Special);
+        }
+        let bin_real = final_path(&d).map_err(map_err)?;
+        if !is_within(&verbatim(&bin), &bin_real) && !is_within(&bin, &bin_real) {
+            return Err(SkipReason::OutsideRoot);
+        }
+        let name = real
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        for _ in 0..8 {
+            let mut rnd = [0u8; 6];
+            getrandom::fill(&mut rnd).map_err(|_| SkipReason::IoError)?;
+            let suffix = recycle_suffix(&rnd, &name);
+            let i_path = bin_real.join(format!("$I{suffix}"));
+            let r_path = bin_real.join(format!("$R{suffix}"));
+            // `$I` d'abord (création exclusive) : sans lui l'Explorateur ne verrait pas l'élément.
+            let info_bytes = recycle_info_v2(f.size, now_filetime, &plain);
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&i_path)
+            {
+                Ok(mut file) => {
+                    use std::io::Write;
+                    if file
+                        .write_all(&info_bytes)
+                        .and_then(|_| file.sync_all())
+                        .is_err()
+                    {
+                        drop(file);
+                        let _ = std::fs::remove_file(&i_path);
+                        return Err(SkipReason::IoError);
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(_) => return Err(SkipReason::AccessDenied),
+            }
+            if let Err(c) = rename_by_handle(&h, &r_path) {
+                // Rien n'a bougé : on retire le `$I` orphelin.
+                let _ = std::fs::remove_file(&i_path);
+                if c == ERROR_ALREADY_EXISTS || c == ERROR_FILE_EXISTS {
+                    continue;
+                }
+                return Err(map_err(c));
+            }
+            // Le fichier a bougé : un échec de vérification est « incertain ».
+            let Ok(landed) = final_path(&h) else {
+                return Err(SkipReason::Uncertain);
+            };
+            if !(is_within(&r_path, &landed) && is_within(&landed, &r_path)) {
+                return Err(SkipReason::Uncertain);
+            }
+            drop(d);
+            return Ok(r_path);
+        }
+        Err(SkipReason::IoError)
+    }
+
+    /// SID texte de l'utilisateur courant (`S-1-5-21-…`), nom du dossier de sa Corbeille.
+    fn user_sid() -> Option<String> {
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+        use windows_sys::Win32::Security::{
+            GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER,
+        };
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        unsafe {
+            let mut token: HANDLE = std::ptr::null_mut();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                return None;
+            }
+            let token = Handle(token);
+            let mut len = 0u32;
+            GetTokenInformation(token.0, TokenUser, std::ptr::null_mut(), 0, &mut len);
+            if len == 0 {
+                return None;
+            }
+            let mut buf = vec![0u64; (len as usize).div_ceil(8)];
+            if GetTokenInformation(
+                token.0,
+                TokenUser,
+                buf.as_mut_ptr() as *mut _,
+                len,
+                &mut len,
+            ) == 0
+            {
+                return None;
+            }
+            let user = &*(buf.as_ptr() as *const TOKEN_USER);
+            let mut text: *mut u16 = std::ptr::null_mut();
+            if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 || text.is_null() {
+                return None;
+            }
+            let mut n = 0;
+            while *text.add(n) != 0 {
+                n += 1;
+            }
+            let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
+            LocalFree(text as *mut _);
+            Some(sid)
+        }
     }
 
     /// Renomme le fichier ouvert `h` vers le chemin absolu `dest` (préfixe `\\?\\` garanti).
