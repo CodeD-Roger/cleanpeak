@@ -201,6 +201,8 @@ impl Quarantine {
         );
         m.items[idx].status = match res {
             Ok(_) => ItemStatus::Moved,
+            // Peut-être déplacé : reste suivi et visible, réconcilié au démarrage suivant.
+            Err(SkipReason::Uncertain) => ItemStatus::Unresolved,
             Err(reason) => ItemStatus::Skipped { reason },
         };
         res.map(|_| ())
@@ -393,6 +395,10 @@ impl Quarantine {
                         out.renamed_on_collision += 1;
                     }
                     ItemStatus::Restored { to }
+                }
+                Err(SkipReason::Uncertain) => {
+                    failures.push(SkipReason::Uncertain);
+                    ItemStatus::Unresolved
                 }
                 Err(reason) => {
                     failures.push(reason);

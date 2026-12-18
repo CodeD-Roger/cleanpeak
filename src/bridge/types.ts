@@ -17,7 +17,8 @@ export type SkipReason =
   | "vanished"
   | "limit_reached"
   | "unsupported"
-  | "io_error";
+  | "io_error"
+  | "uncertain";
 
 export interface SkipCount {
   reason: SkipReason;

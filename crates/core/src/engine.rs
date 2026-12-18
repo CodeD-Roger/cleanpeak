@@ -413,6 +413,9 @@ impl Engine {
                     }
                 }
             }
+            if skipped.contains(&SkipReason::Uncertain) && outcome.warning.is_none() {
+                outcome.warning = Some("certains fichiers n'ont pas pu être confirmés en quarantaine : ils restent listés dans Récupération et seront vérifiés au prochain démarrage".into());
+            }
             if outcome.warning.is_none() {
                 manifest.state = OpState::Complete;
             }

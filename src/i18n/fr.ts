@@ -113,6 +113,7 @@ export const fr = {
   "skip.limit_reached": "au-delà de la limite",
   "skip.unsupported": "non pris en charge",
   "skip.io_error": "erreur de lecture ou d'écriture",
+  "skip.uncertain": "déplacement non confirmé (vérifié au prochain démarrage)",
 
   "rule.user_temp.label": "Fichiers temporaires",
   "rule.user_temp.reason": "Fichiers temporaires de votre session, anciens et inutilisés. Windows les supprime aussi via l'Assistant de stockage.",

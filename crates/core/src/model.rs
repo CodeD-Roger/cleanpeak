@@ -138,6 +138,9 @@ pub enum SkipReason {
     LimitReached,
     Unsupported,
     IoError,
+    /// Le renommage a peut-être eu lieu mais n'a pas pu être confirmé : l'élément reste suivi
+    /// (`Unresolved`) et sera réconcilié, jamais oublié (audit Codex E3).
+    Uncertain,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

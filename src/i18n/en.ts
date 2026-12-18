@@ -115,6 +115,7 @@ export const en: Dict = {
   "skip.limit_reached": "beyond the limit",
   "skip.unsupported": "not supported",
   "skip.io_error": "read or write error",
+  "skip.uncertain": "move not confirmed (checked at next start)",
 
   "rule.user_temp.label": "Temporary files",
   "rule.user_temp.reason": "Old, unused temporary files from your session. Windows also removes them through Storage Sense.",

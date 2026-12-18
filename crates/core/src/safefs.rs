@@ -512,12 +512,20 @@ mod imp {
         // chemin absolu du dossier vérifié, que le handle `d` empêche de renommer ou remplacer.
         let target = dest_dir_real.join(dest_name);
         rename_by_handle(&h, &target).map_err(map_err)?;
-        // Contrôle a posteriori : le fichier (toujours ouvert) doit être exactement là.
-        let landed = final_path(&h).map_err(map_err)?;
+        // À partir d'ici le fichier a bougé : tout échec est « incertain », jamais un simple refus
+        // (sinon l'élément sortirait du suivi alors qu'il n'est plus à sa place — audit E3).
+        let Ok(landed) = final_path(&h) else {
+            return Err(SkipReason::Uncertain);
+        };
         if !(is_within(&target, &landed) && is_within(&landed, &target)) {
-            // Annule : remet le fichier à son emplacement réel d'avant.
-            let _ = rename_by_handle(&h, &real);
-            return Err(SkipReason::OutsideRoot);
+            // Annule : remet le fichier à son emplacement réel d'avant, et le vérifie.
+            let back = rename_by_handle(&h, &real).is_ok()
+                && final_path(&h).is_ok_and(|p| is_within(&real, &p) && is_within(&p, &real));
+            return Err(if back {
+                SkipReason::OutsideRoot
+            } else {
+                SkipReason::Uncertain
+            });
         }
         Ok(f.identity)
     }
