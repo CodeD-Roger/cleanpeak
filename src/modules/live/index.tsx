@@ -7,7 +7,6 @@ import type {
   DuplicateReport,
   FileView,
   InstalledApp,
-  StartupEntry,
   StorageLevel,
   StorageSummary,
   SystemPanel,
@@ -20,10 +19,10 @@ import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
 import { AppsManager, hasLeftovers, LeftoversManager, type Removed } from "../AppsManager";
 import { ClutterManager, withoutFiles } from "../ClutterManager";
-import { Startup } from "../Startup";
+import { maintenanceJob, PerformanceManager, recommended, type PerformanceData } from "../PerformanceManager";
 import { Storage } from "../Storage";
 import { Board, type BoardCard } from "./Board";
-import { filterApps, filterFiles, filterStartup, sum, type AppFilter, type FileFilter, type StartFilter } from "./facts";
+import { filterApps, filterFiles, filterStartup, sum, type AppFilter, type FileFilter } from "./facts";
 import { LiveModule } from "./LiveModule";
 import { SpaceLens } from "./SpaceLens";
 
@@ -40,38 +39,71 @@ export function PerformanceLive() {
   const [error, open] = usePanel();
   const panels = info.capabilities.panels && !demo;
   return (
-    <LiveModule<StartupEntry[]>
+    <LiveModule<PerformanceData>
       module="performance"
       hero="performance"
       available={info.capabilities.startup}
       scanTitle={t("cm.live.pf.scanning")}
-      load={() => api.startupList()}
-      detail={(l, key, update) => (
-        <div className="wm cm-sheet" data-sheet>
-          <Startup initial={filterStartup(l, key as StartFilter)} onChange={(e) => update((all) => all.map((x) => (x.id === e.id ? e : x)))} />
-        </div>
+      load={async () => {
+        // Les tâches sont un complément : leur échec s'affiche, il n'efface pas les éléments d'ouverture.
+        const tasks = api.maintenanceList().then(
+          (l) => ({ tasks: l, tasksError: null }),
+          (e: unknown) => ({ tasks: [], tasksError: e instanceof Error ? e.message : String(e) }),
+        );
+        const entries = await api.startupList();
+        return { entries, ...(await tasks) };
+      }}
+      detail={(d, key, update, ctl) => (
+        <PerformanceManager
+          data={d}
+          active={key}
+          onActive={ctl.show}
+          run={ctl.run}
+          onChange={(e) => update((x) => ({ ...x, entries: x.entries.map((y) => (y.id === e.id ? e : y)) }))}
+        />
       )}
-      results={(l, review) => {
-        const n = (f: StartFilter) => filterStartup(l, f).length;
-        const card = (f: StartFilter, icons: (string | undefined)[], extra: BoardCard["actions"] = []): BoardCard => ({
-          id: f,
-          title: t(pl(`cm.live.pf.${f}`, n(f)), { count: formatNumber(n(f), locale) }),
-          text: t(`cm.live.pf.${f}Text`),
-          icons,
-          actions: [{ label: t("cm.card.review"), onClick: () => review(f) }, ...extra],
-        });
+      results={(d, review, _, run) => {
+        const l = d.entries;
+        const usable = d.tasks.filter((x) => x.available);
+        const on = filterStartup(l, "on").length;
+        const common = filterStartup(l, "common").length;
+        const cards: (BoardCard | null)[] = [
+          usable.length === 0
+            ? null
+            : {
+                id: "tasks",
+                title: t(pl("cm.pf.card", usable.length), { count: usable.length }),
+                text: t("cm.pf.cardText"),
+                icons: [art("system-tuneup"), art("maintenance-tasks"), art("quick-scan")],
+                actions: [
+                  { label: t("cm.card.review"), onClick: () => review("tasks") },
+                  { label: t("cm.pf.runAll"), primary: true, disabled: demo || recommended(d.tasks).length === 0, onClick: () => run("tasks", maintenanceJob(t, recommended(d.tasks))) },
+                ],
+              },
+          {
+            id: "user",
+            title: t(pl("cm.live.pf.on", on), { count: formatNumber(on, locale) }),
+            text: t("cm.live.pf.onText"),
+            icons: [art("login-items")],
+            actions: [
+              { label: t("cm.live.manage"), disabled: !panels, onClick: () => open("startup_apps") },
+              { label: t("cm.card.review"), onClick: () => review("user") },
+            ],
+          },
+          {
+            id: "common",
+            title: t(pl("cm.live.pf.common", common), { count: formatNumber(common, locale) }),
+            text: t("cm.live.pf.commonText"),
+            icons: [art("launch-agents")],
+            actions: [{ label: t("cm.card.review"), onClick: () => review("common") }],
+          },
+        ];
         return (
           <Board
             title={l.length ? t(pl("cm.live.pf.title", l.length), { count: formatNumber(l.length, locale) }) : t("cm.live.pf.none")}
-            action={{ label: t("cm.live.pf.all"), onClick: () => review("all") }}
-            note={error}
-            cards={[
-              card("on", [art("maintenance-tasks"), art("login-items"), art("launch-agents")], [
-                { label: t("cm.live.manage"), primary: true, disabled: !panels, onClick: () => open("startup_apps") },
-              ]),
-              card("off", [art("login-items")]),
-              card("common", [art("launch-agents")]),
-            ]}
+            action={{ label: t("cm.live.pf.all"), onClick: () => review("user") }}
+            note={error ?? (d.tasksError ? t("cm.pf.error", { message: d.tasksError }) : null)}
+            cards={cards.filter((c) => c !== null)}
           />
         );
       }}

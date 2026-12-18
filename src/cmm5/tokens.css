@@ -103,6 +103,9 @@
 .cm-bg-protection-moon { --tl: #2a2655; --tr: #25224d; --ml: #282452; --bl: #222044; --br: #1f1d42; }
 
 /* Analyse antivirus : prune de Moonlock (démonstration, 24 s). */
+/* Protection du système, coach sécurité (démonstration de 10 min, 3 min 45 s et 6 min 40 s). */
+.cm-bg-protection-olive { --tl: #35421a; --tr: #3a561c; --ml: #2c3317; --bl: #3a5a16; --br: #262b15; --hl: #55641f; }
+.cm-bg-protection-indigo { --tl: #32386f; --tr: #343c7c; --ml: #363a80; --bl: #2f3575; --br: #2a3a72; --hl: #43499a; }
 .cm-bg-protection-plum { --tl: #42114a; --tr: #541857; --ml: #4b1350; --bl: #74246f; --br: #802a7c; }
 
 /* Vues Windows sans équivalent (Réglages, Quarantaine, Surveillance) : fond « My Activity »

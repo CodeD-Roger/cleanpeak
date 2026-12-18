@@ -4,8 +4,10 @@
 import type {
   DuplicateReport,
   AppInfo,
+  HardeningSetting,
   HistoryPage,
   InstalledApp,
+  MaintenanceTask,
   ScanProgress,
   ScanReport,
   SecurityStatus,
@@ -287,6 +289,38 @@ export const demo = {
         return r({ items: 37, bytes: 1.4 * 2 ** 30 });
       case "recycle_bin_empty":
         throw refused("le vidage de la Corbeille");
+      case "maintenance_list":
+        return r([
+          { id: "dns", elevated: true, available: true, minutes: 1 },
+          { id: "repair", elevated: true, available: true, minutes: 45 },
+          { id: "optimize", elevated: true, available: true, minutes: 30 },
+          { id: "components", elevated: true, available: true, minutes: 20 },
+        ] satisfies MaintenanceTask[]);
+      case "maintenance_run":
+      case "maintenance_cancel":
+        throw refused("l'entretien Windows");
+      case "hardening_check":
+        return r([
+          { id: "windows_update", state: "ok", panel: "updates", detail: null },
+          { id: "uac", state: "ok", panel: "uac", detail: null },
+          { id: "smartscreen", state: "ok", panel: "reputation", detail: null },
+          { id: "remote_desktop", state: "ok", panel: "remote_desktop", detail: null },
+          { id: "remote_assistance", state: "attention", panel: "remote_assistance", detail: null },
+          { id: "auto_logon", state: "ok", panel: null, detail: null },
+          { id: "inactivity_limit", state: "attention", panel: null, detail: null },
+          { id: "secure_boot", state: "ok", panel: "device_security", detail: null },
+          { id: "autoplay", state: "attention", panel: "autoplay", detail: null },
+          { id: "file_extensions", state: "attention", panel: "folders", detail: null },
+          { id: "disk_encryption", state: "unknown", panel: "encryption", detail: null },
+          { id: "pua", state: "ok", panel: "reputation", detail: null },
+          { id: "firewall", state: "ok", panel: "firewall", detail: null },
+          { id: "smb1", state: "ok", panel: "features", detail: null },
+          { id: "guest", state: "ok", panel: null, detail: null },
+          { id: "memory_integrity", state: "ok", panel: "device_security", detail: null },
+          { id: "standard_account", state: "attention", panel: "accounts", detail: null },
+        ] satisfies HardeningSetting[]);
+      case "hardening_open":
+        throw refused("l’ouverture des paramètres système");
       case "clamav_status":
         return r({ installed: false, version: null, database: false, database_at: null, age_days: null, install_command: null });
       case "clamav_install":

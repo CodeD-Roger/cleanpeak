@@ -1,7 +1,7 @@
 // Faits et recommandations du tableau de bord Protection. Fonctions pures, testées : rien n'est
 // recommandé sans une lecture réelle qui le justifie, et « inconnu » ne devient jamais « protégé ».
 
-import type { ClamScan, ClamStatus, DefenderScan, SecurityStatus } from "../../bridge/types";
+import type { ClamScan, ClamStatus, DefenderScan, HardeningSetting, SecurityStatus } from "../../bridge/types";
 import { securityLevel } from "../Home";
 import { activeAntivirus, defenderPaused } from "../live/facts";
 
@@ -10,6 +10,8 @@ export interface ProtectionData {
   security: SecurityStatus | null;
   clam: ClamStatus | null;
   clamError: string | null;
+  /** Réglages de Windows, lus à la demande (« Protection du système ») ; absent : jamais vérifiés. */
+  hardening?: { list: HardeningSetting[]; at: number } | null;
 }
 
 export type Advice =

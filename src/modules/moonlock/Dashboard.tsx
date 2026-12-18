@@ -12,6 +12,8 @@ import { formatDay } from "../../lib/format";
 import { activeAntivirus, defenderPaused } from "../live/facts";
 import { LaptopArt } from "./art";
 import { adviceFor, protectionLevel, scanChoices, type ProtectionData } from "./facts";
+import { readPledges, reviewable } from "./Guide";
+import { HABITS } from "./guides";
 import { useClam } from "./useClam";
 
 export function Dashboard({
@@ -39,6 +41,20 @@ export function Dashboard({
   const advice = adviceFor(data).filter((a) => !closed.has(a.id));
   const realtime = !s ? null : defenderPaused(s) ? false : activeAntivirus(s).length > 0 ? true : s.antivirus.length ? false : (s.defender?.realtime_enabled ?? null);
   const fwOn = s?.firewall.filter((f) => f.enabled === true).length ?? 0;
+
+  // « Protection du système » puis « Coach sécurité », comme l'accueil de Moonlock.
+  const bad = data.hardening ? reviewable(data.hardening.list).filter((x) => x.state === "attention").length : 0;
+  const kept = readPledges().length;
+  const tips = [
+    ...(s && (!data.hardening || bad > 0)
+      ? [
+          bad > 0
+            ? { id: "system", title: t(bad === 1 ? "ms.tip.need.one" : "ms.tip.need", { count: bad }), text: t("ms.tip.needText"), button: t("cm.card.review"), to: "systemList" }
+            : { id: "system", title: t("ms.tip"), text: t("ms.tip.text"), button: t("ms.tip.open"), to: "system" },
+        ]
+      : []),
+    ...(kept < HABITS.fr.length ? [{ id: "coach", title: t("mh.tip"), text: t("mh.tip.text"), button: t("mh.tip.open"), to: "coach" }] : []),
+  ].filter((x) => !closed.has(x.id));
 
   const act = (id: string): { label: string; run: () => void; off?: boolean } | null => {
     switch (id) {
@@ -108,7 +124,21 @@ export function Dashboard({
               </li>
             );
           })}
-          {advice.length === 0 && <li className="ml-tip ml-none">{t("ml.noAdvice")}</li>}
+          {tips.map((x) => (
+            <li key={x.id} className="ml-tip" data-zoom>
+              <b>{x.title}</b>
+              <p>{x.text}</p>
+              <footer>
+                <button type="button" className="ml-flat" onClick={() => setClosed((c) => new Set(c).add(x.id))}>
+                  {t("ml.close")}
+                </button>
+                <button type="button" className="lb-btn" onClick={() => review(x.to)}>
+                  {x.button}
+                </button>
+              </footer>
+            </li>
+          ))}
+          {advice.length + tips.length === 0 && <li className="ml-tip ml-none">{t("ml.noAdvice")}</li>}
         </ul>
         {!advice.some((a) => a.id === "clamInstall" || a.id === "clamBase") && (clam.busy || clam.error) && (
           <p className={`ml-note ${clam.error ? "ml-warn" : "ml-work"}`} role={clam.error ? "alert" : "status"}>

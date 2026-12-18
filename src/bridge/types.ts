@@ -367,6 +367,46 @@ export interface IpcError {
   message: string;
 }
 
+export type MaintenanceId = "dns" | "repair" | "optimize" | "components";
+
+export interface MaintenanceTask {
+  id: MaintenanceId;
+  elevated: boolean;
+  available: boolean;
+  minutes: number;
+}
+
+export interface MaintenanceProgress {
+  id: MaintenanceId;
+  step: number;
+  steps: number;
+}
+
+export interface MaintenanceOutcome {
+  id: MaintenanceId;
+  ok: boolean;
+  code: number | null;
+  detail: "completed" | "failed" | "refused" | "cancelled" | "timeout" | "reboot_required" | "unverified";
+}
+
+export type HardeningId =
+  | "uac" | "smartscreen" | "remote_desktop" | "remote_assistance"
+  | "auto_logon" | "inactivity_limit" | "secure_boot" | "autoplay"
+  | "file_extensions" | "disk_encryption" | "pua" | "firewall"
+  | "windows_update" | "smb1" | "guest" | "memory_integrity" | "standard_account";
+
+export type HardeningPanel =
+  | "encryption" | "uac" | "reputation" | "firewall" | "remote_desktop"
+  | "remote_assistance" | "features" | "accounts" | "device_security"
+  | "autoplay" | "folders" | "updates";
+
+export interface HardeningSetting {
+  id: HardeningId;
+  state: "ok" | "attention" | "unknown";
+  panel: HardeningPanel | null;
+  detail: string | null;
+}
+
 export type ClamMode = "quick" | "balanced" | "deep" | "folder";
 
 export interface ClamStatus {

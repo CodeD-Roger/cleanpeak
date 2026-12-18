@@ -17,8 +17,9 @@ export interface ChromeSpec {
   /** Barre latérale réduite en rail d'icônes. */
   rail?: boolean;
   /** Variante de fond : `intro` (accueil d'un module) ou `results` (analyse, résultats), `moon`
-   *  (tableau de bord Protection), `plum` (analyse antivirus). */
-  bg?: "intro" | "results" | "moon" | "plum";
+   *  (tableau de bord Protection), `plum` (analyse antivirus), `olive` (réglages de
+   *  Windows), `indigo` (coach). */
+  bg?: "intro" | "results" | "moon" | "plum" | "olive" | "indigo";
   /** Feuille d'examen ouverte (fond clair sous la barre de titre) : textes de la barre foncés. */
   sheet?: boolean;
   /** Titre centré dans la barre de titre (affiché en mode rail). */

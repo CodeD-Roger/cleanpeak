@@ -12,7 +12,9 @@ import { ClutterManager, keepOne, withoutFiles } from "../ClutterManager";
 import { JobCard, type Job } from "../../cmm5/job";
 import { securityLevel } from "../Home";
 import { Security } from "../Security";
-import { Startup } from "../Startup";
+import { maintenanceJob, PerformanceManager } from "../PerformanceManager";
+import { SystemSheet, reviewable } from "../moonlock/Guide";
+import { HABITS, SETTINGS } from "../moonlock/guides";
 import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from ".";
 
 const info = (on: boolean): AppInfo => ({
@@ -145,7 +147,11 @@ describe("interrupteur de démarrage", () => {
   it("affiche l'état relu par Windows, et une erreur laisse l'état d'avant", async () => {
     const onChange = vi.fn();
     const set = vi.spyOn(api, "startupSetEnabled").mockResolvedValueOnce({ ...entry, enabled: false });
-    mount(<Startup initial={[entry]} onChange={onChange} />);
+    function Keep() {
+      const [entries, set] = useState([entry]);
+      return <PerformanceManager data={{ entries, tasks: [], tasksError: null }} active="user" onActive={() => {}} run={() => {}} onChange={(e) => (onChange(e), set([e as typeof entry]))} />;
+    }
+    mount(<Keep />);
     const sw = () => screen.getByRole("switch");
     fireEvent.click(sw());
     await waitFor(() => expect(sw().getAttribute("aria-checked")).toBe("false"));
@@ -328,5 +334,57 @@ describe("antivirus en marche", () => {
   ])("cas %#", (st, names, level) => {
     expect(activeAntivirus(st)).toEqual(names);
     expect(securityLevel(st)).toBe(level);
+  });
+});
+
+describe("tâches d'entretien", () => {
+  const t = (k: string, v?: Record<string, string | number>) => (v ? `${k} ${JSON.stringify(v)}` : k);
+  const task = (id: "dns" | "repair" | "optimize") => ({ id, elevated: true, available: true, minutes: 1 });
+  const play = async (stopAfter = 99) => {
+    const states: string[] = [];
+    const r = await maintenanceJob(t, [task("dns"), task("repair"), task("optimize")]).go({
+      set: (id, s) => s !== "run" && states.push(`${id}:${s}`),
+      stopped: () => states.length >= stopAfter,
+    });
+    return [r.ok, ...states];
+  };
+  afterEach(() => vi.restoreAllMocks());
+  it("un refus ou une erreur n'est jamais un succès, et n'empêche pas la suite", async () => {
+    const run = vi.spyOn(api, "maintenanceRun");
+    run.mockResolvedValueOnce({ id: "dns", ok: false, code: null, detail: "refused" }).mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce({ id: "optimize", ok: true, code: 0, detail: "completed" });
+    expect(await play()).toEqual([false, "dns:skip", "repair:fail", "optimize:ok"]);
+    run.mockImplementation((id) => Promise.resolve({ id, ok: id !== "repair", code: 0, detail: id === "repair" ? "unverified" : "completed" }));
+    expect(await play()).toEqual([true, "dns:ok", "repair:ok", "optimize:ok"]);
+    expect(await play(1)).toEqual([false, "dns:ok", "repair:skip", "optimize:skip"]);
+  });
+});
+
+describe("Protection du système et coach", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+  const list = () => [
+    { id: "firewall" as const, state: "ok" as const, panel: "firewall" as const, detail: null },
+    { id: "inactivity_limit" as const, state: "attention" as const, panel: null, detail: null },
+    { id: "autoplay" as const, state: "attention" as const, panel: "autoplay" as const, detail: null },
+  ];
+  it("à revoir d'abord ; un réglage sans mode d'emploi n'est pas compté", () => {
+    expect(reviewable(list()).map((s) => s.id)).toEqual(["autoplay", "firewall"]);
+  });
+  it("français et anglais couvrent les mêmes réglages et conseils", () => {
+    expect(Object.keys(SETTINGS.en).sort()).toEqual(Object.keys(SETTINGS.fr).sort());
+    expect(HABITS.en.map((h) => [h.id, h.icon])).toEqual(HABITS.fr.map((h) => [h.id, h.icon]));
+  });
+  it("« Envoyer pour vérifier » relit Windows ; un échec reste affiché sans changer l'état", async () => {
+    const onChecked = vi.fn();
+    const check = vi.spyOn(api, "hardeningCheck").mockRejectedValueOnce(new Error("lecture refusée"));
+    mount(<SystemSheet list={list()} at={0} onChecked={onChecked} />);
+    fireEvent.click(screen.getByText("Envoyer pour vérifier"));
+    expect(await screen.findByText("lecture refusée")).toBeTruthy();
+    expect(onChecked).not.toHaveBeenCalled();
+    check.mockResolvedValueOnce(list());
+    fireEvent.click(screen.getByText("Envoyer pour vérifier"));
+    await waitFor(() => expect(onChecked).toHaveBeenCalledTimes(1));
   });
 });

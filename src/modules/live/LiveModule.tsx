@@ -39,17 +39,19 @@ export interface LiveModuleProps<T> {
   stop?: () => Promise<void>;
   /** Résultat qui demande une action : pastille jaune du rail (blanche sinon, comme le kit). */
   alert?: (data: T) => boolean;
-  results: (data: T, review: (key: string) => void, update: (f: (data: T) => T) => void) => ReactNode;
+  results: (data: T, review: (key: string) => void, update: (f: (data: T) => T) => void, run: (key: string, job: Job) => void) => ReactNode;
   /** Fonds de fenêtre des résultats et de l'écran plein cadre. */
   resultsBg?: ChromeSpec["bg"];
-  sceneBg?: ChromeSpec["bg"];
+  sceneBg?: (key: string) => ChromeSpec["bg"];
+  /** « Retour » d'un écran vers un autre au lieu des résultats. */
+  parent?: Record<string, string>;
   /** Écran plein cadre ouvert depuis les résultats (`null` : examen en feuille, `detail`). */
-  scene?: (data: T, key: string, ctl: { back: () => void; setBusy: (on: boolean) => void; lock: (on: boolean) => void }) => ReactNode | null;
+  scene?: (data: T, key: string, ctl: { back: () => void; show: (key: string) => void; update: (f: (data: T) => T) => void; setBusy: (on: boolean) => void; lock: (on: boolean) => void }) => ReactNode | null;
   /** Examen détaillé ouvert par « Examiner ». */
   detail?: (data: T, key: string, update: (f: (data: T) => T) => void, ctl: DetailControl) => ReactNode;
 }
 
-export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, alert, results, resultsBg = "results", sceneBg, scene, detail }: LiveModuleProps<T>) {
+export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, alert, results, resultsBg = "results", sceneBg, parent, scene, detail }: LiveModuleProps<T>) {
   const { t } = useI18n();
   const { demo } = useStore();
   const reduced = useReducedMotion();
@@ -124,18 +126,18 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
 
   const { s } = phase;
   const closeReview = () => {
-    setReview(null);
+    setReview((r) => (r && parent?.[r]) ?? null);
     setInner(false);
     setLocked(false);
   };
   const acting = s === "results" ? job : null;
-  const full = s === "results" && review !== null && !acting ? (scene?.(phase.data, review, { back: closeReview, setBusy: setInner, lock: setLocked }) ?? null) : null;
+  const full = s === "results" && review !== null && !acting ? (scene?.(phase.data, review, { back: closeReview, show: setReview, update, setBusy: setInner, lock: setLocked }) ?? null) : null;
   useChrome(
     s === "intro" || s === "error"
       ? { rail: false, bg: "intro" }
       : {
           rail: true,
-          bg: s === "results" ? (full ? (sceneBg ?? "results") : resultsBg) : "results",
+          bg: s === "results" ? ((review !== null && !acting && sceneBg?.(review)) || resultsBg) : "results",
           sheet: s === "results" && review !== null && !full && !acting,
           title: spec ? t(spec.titleKey) : undefined,
           badge: s === "scanning" || inner || (acting && !acting.ended) ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
@@ -203,7 +205,7 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
       ) : review !== null && detail ? (
         detail(phase.data, review, update, { show: setReview, run: (j) => setJob({ job: j, key: review, ended: false }) })
       ) : (
-        results(phase.data, setReview, update)
+        results(phase.data, setReview, update, (key, j) => setJob({ job: j, key, ended: false }))
       )}
     </div>
     </Swap>

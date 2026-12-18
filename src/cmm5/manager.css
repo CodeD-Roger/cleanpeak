@@ -427,3 +427,16 @@
     animation: none;
   }
 }
+
+/* Bandeau de démonstration : sous la colonne de groupes, jamais sur le pied ni la barre de titre. */
+.sw:has(.mg) :is(.cm-demo, .cc5-demo) {
+  inset: auto auto calc(20 * var(--pt, 1px)) calc(14 * var(--pt, 1px));
+  width: calc(288 * var(--pt, 1px));
+  max-width: none;
+  box-sizing: border-box;
+  border-radius: calc(8 * var(--pt, 1px));
+  background: #efe6f8;
+  color: #4a3a5c;
+  text-align: left;
+  white-space: normal;
+}
