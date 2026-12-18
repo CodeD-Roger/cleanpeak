@@ -748,7 +748,10 @@ mod tests {
 
     #[test]
     fn an_outdated_engine_warning_does_not_fail_the_update() {
-        assert!(!update_failed("WARNING: Your ClamAV installation is OUTDATED!", false));
+        assert!(!update_failed(
+            "WARNING: Your ClamAV installation is OUTDATED!",
+            false
+        ));
         assert!(!update_failed("LibClamAV Warning: old database", true));
         assert!(update_failed("ERROR: Can't download daily.cvd", false));
         assert!(update_failed("connexion refusée", true));
@@ -780,7 +783,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     mod linux {
         use super::*;
-        use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
+        use std::os::unix::ffi::OsStrExt;
         fn fixture(script: &str) -> tempfile::TempDir {
             let t = tempfile::tempdir().unwrap();
             let dir = t.path().join("clamav");
@@ -794,9 +797,20 @@ mod tests {
             t
         }
         fn tool(dir: &Path, name: &str, body: &str) {
+            // Écrit par un autre processus : un descripteur d'écriture ouvert ici serait hérité par les
+            // programmes que les tests voisins lancent au même moment (« Text file busy »).
             let path = dir.join(name);
-            fs::write(&path, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
-            fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+            let ok = Command::new("/bin/sh")
+                .args([
+                    "-c",
+                    "printf '%s' \"$2\" > \"$1\" && chmod 700 \"$1\"",
+                    "sh",
+                ])
+                .arg(&path)
+                .arg(format!("#!/bin/sh\nset -eu\n{body}\n"))
+                .status()
+                .unwrap();
+            assert!(ok.success());
         }
         #[test]
         fn fake_scan() {
