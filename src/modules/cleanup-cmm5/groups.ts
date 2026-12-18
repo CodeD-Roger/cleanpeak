@@ -15,6 +15,7 @@
 // Backend Windows actuel (crates/core/src/rules.rs) :
 //   - user_temp                               → system_junk_user_cache
 //   - d3d/nvidia (×2)/amd shader caches       → system_junk_app_caches
+//   - chrome/edge/brave/firefox             → system_junk_browser_caches
 //   - user_crash_dumps, wer_report_archive    → system_junk_crash_reports
 
 export type CleanupCategoryId = "system_junk" | "mail" | "trash";
@@ -75,7 +76,15 @@ export const CLEANUP_GROUPS: readonly CleanupGroup[] = [
     category: "system_junk",
     labelKey: "cc5.group.system_junk_app_caches",
     descriptionKey: "cc5.group.system_junk_app_caches.desc",
-    backendRuleIds: ["d3d_shader_cache", "nvidia_shader_cache", "nvidia_gl_cache", "amd_shader_cache"],
+    backendRuleIds: ["d3d_shader_cache", "nvidia_shader_cache", "nvidia_gl_cache", "amd_shader_cache", "npm_cache", "pip_cache"],
+  },
+  {
+    // Ajout Windows : CMM range les caches de navigateurs dans « User Cache ».
+    id: "system_junk_browser_caches",
+    category: "system_junk",
+    labelKey: "cc5.group.system_junk_browser_caches",
+    descriptionKey: "cc5.group.system_junk_browser_caches.desc",
+    backendRuleIds: ["chrome_cache", "edge_cache", "brave_cache", "firefox_cache"],
   },
   {
     id: "system_junk_log_files",

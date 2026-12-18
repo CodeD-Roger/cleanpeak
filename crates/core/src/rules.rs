@@ -32,6 +32,11 @@ pub struct Rule {
     pub excluded_names: &'static [&'static str],
     /// Nombre maximal de fichiers proposés pour cette règle.
     pub max_candidates: usize,
+    /// Seuls sous-dossiers autorisés, relatifs à la racine (`*` = un nom quelconque, ex. profil
+    /// d'un navigateur). Vide = toute la racine. Contrôlé au parcours ET avant chaque action.
+    pub within: &'static [&'static str],
+    /// Exécutables qui doivent être fermés pour nettoyer (leur cache est ouvert en écriture).
+    pub closed_apps: &'static [&'static str],
 }
 
 impl Rule {
@@ -54,6 +59,23 @@ impl Rule {
             Some((_, ext)) => self.extensions.contains(&ext),
             None => false,
         }
+    }
+
+    /// `rel` : composants sous la racine. `is_file` : le fichier doit être DANS un sous-dossier
+    /// autorisé ; un dossier peut aussi être sur le chemin qui y mène.
+    pub fn accepts_path<'a>(&self, rel: impl Iterator<Item = &'a str>, is_file: bool) -> bool {
+        if self.within.is_empty() {
+            return true;
+        }
+        let rel: Vec<String> = rel.map(str::to_lowercase).collect();
+        self.within.iter().any(|pattern| {
+            let parts: Vec<String> = pattern.split('\\').map(str::to_lowercase).collect();
+            (if is_file {
+                rel.len() > parts.len()
+            } else {
+                true
+            }) && parts.iter().zip(&rel).all(|(p, r)| p == "*" || p == r)
+        })
     }
 
     pub fn is_old_enough(&self, modified: Option<i64>, now: i64) -> bool {
@@ -83,6 +105,8 @@ pub fn builtin_rules() -> Vec<Rule> {
             extensions: &[],
             excluded_names: &["desktop.ini"],
             max_candidates: 20_000,
+            within: &[],
+            closed_apps: &[],
         },
         Rule {
             id: "d3d_shader_cache",
@@ -95,6 +119,8 @@ pub fn builtin_rules() -> Vec<Rule> {
             extensions: &[],
             excluded_names: &[],
             max_candidates: 20_000,
+            within: &[],
+            closed_apps: &[],
         },
         Rule {
             id: "nvidia_shader_cache",
@@ -107,6 +133,8 @@ pub fn builtin_rules() -> Vec<Rule> {
             extensions: &[],
             excluded_names: &[],
             max_candidates: 20_000,
+            within: &[],
+            closed_apps: &[],
         },
         Rule {
             id: "nvidia_gl_cache",
@@ -119,6 +147,8 @@ pub fn builtin_rules() -> Vec<Rule> {
             extensions: &[],
             excluded_names: &[],
             max_candidates: 20_000,
+            within: &[],
+            closed_apps: &[],
         },
         Rule {
             id: "amd_shader_cache",
@@ -131,6 +161,8 @@ pub fn builtin_rules() -> Vec<Rule> {
             extensions: &[],
             excluded_names: &[],
             max_candidates: 20_000,
+            within: &[],
+            closed_apps: &[],
         },
         Rule {
             id: "user_crash_dumps",
@@ -143,6 +175,8 @@ pub fn builtin_rules() -> Vec<Rule> {
             extensions: &["dmp"],
             excluded_names: &[],
             max_candidates: 5_000,
+            within: &[],
+            closed_apps: &[],
         },
         Rule {
             id: "wer_report_archive",
@@ -155,6 +189,92 @@ pub fn builtin_rules() -> Vec<Rule> {
             extensions: &[],
             excluded_names: &[],
             max_candidates: 5_000,
+            within: &[],
+            closed_apps: &[],
+        },
+        Rule {
+            id: "chrome_cache",
+            version: 1,
+            category: Category::BrowserCaches,
+            risk: Risk::Low,
+            root: RootKind::LocalAppData("Google\\Chrome\\User Data"),
+            max_depth: 8,
+            min_age_days: 0,
+            extensions: &[],
+            excluded_names: &[],
+            max_candidates: 50_000,
+            within: &["*\\Cache\\Cache_Data", "*\\Code Cache", "*\\GPUCache"],
+            closed_apps: &["chrome.exe"],
+        },
+        Rule {
+            id: "edge_cache",
+            version: 1,
+            category: Category::BrowserCaches,
+            risk: Risk::Low,
+            root: RootKind::LocalAppData("Microsoft\\Edge\\User Data"),
+            max_depth: 8,
+            min_age_days: 0,
+            extensions: &[],
+            excluded_names: &[],
+            max_candidates: 50_000,
+            within: &["*\\Cache\\Cache_Data", "*\\Code Cache", "*\\GPUCache"],
+            closed_apps: &["msedge.exe"],
+        },
+        Rule {
+            id: "brave_cache",
+            version: 1,
+            category: Category::BrowserCaches,
+            risk: Risk::Low,
+            root: RootKind::LocalAppData("BraveSoftware\\Brave-Browser\\User Data"),
+            max_depth: 8,
+            min_age_days: 0,
+            extensions: &[],
+            excluded_names: &[],
+            max_candidates: 50_000,
+            within: &["*\\Cache\\Cache_Data", "*\\Code Cache", "*\\GPUCache"],
+            closed_apps: &["brave.exe"],
+        },
+        Rule {
+            id: "firefox_cache",
+            version: 1,
+            category: Category::BrowserCaches,
+            risk: Risk::Low,
+            root: RootKind::LocalAppData("Mozilla\\Firefox\\Profiles"),
+            max_depth: 8,
+            min_age_days: 0,
+            extensions: &[],
+            excluded_names: &[],
+            max_candidates: 50_000,
+            within: &["*\\cache2"],
+            closed_apps: &["firefox.exe"],
+        },
+        Rule {
+            id: "npm_cache",
+            version: 1,
+            category: Category::AppCaches,
+            risk: Risk::Medium,
+            root: RootKind::LocalAppData("npm-cache"),
+            max_depth: 8,
+            min_age_days: 0,
+            extensions: &[],
+            excluded_names: &[],
+            max_candidates: 50_000,
+            within: &["_cacache"],
+            closed_apps: &["node.exe"],
+        },
+        Rule {
+            id: "pip_cache",
+            version: 1,
+            category: Category::AppCaches,
+            risk: Risk::Medium,
+            root: RootKind::LocalAppData("pip\\cache"),
+            max_depth: 8,
+            min_age_days: 0,
+            extensions: &[],
+            excluded_names: &[],
+            max_candidates: 50_000,
+            within: &[],
+            closed_apps: &["python.exe", "pip.exe"],
         },
     ]
 }
@@ -206,13 +326,50 @@ mod tests {
                 for forbidden in [
                     "packages",
                     "microsoft\\onedrive",
+                    "microsoft\\edge",
+                    "bravesoftware",
                     "google\\chrome",
                     "mozilla",
                 ] {
-                    assert!(!s.starts_with(forbidden), "{} vise {}", r.id, sub);
+                    // Profil d'un navigateur : seulement ses dossiers de cache, navigateur fermé.
+                    let caches_only = !r.within.is_empty()
+                        && !r.closed_apps.is_empty()
+                        && r.within.iter().all(|w| {
+                            w.to_lowercase()
+                                .rsplit('\\')
+                                .next()
+                                .is_some_and(|l| l.contains("cache"))
+                        });
+                    assert!(
+                        !s.starts_with(forbidden) || caches_only,
+                        "{} vise {}",
+                        r.id,
+                        sub
+                    );
                 }
                 assert!(!sub.contains(".."), "{} contient ..", r.id);
             }
         }
+    }
+
+    #[test]
+    fn browser_rules_only_reach_cache_folders() {
+        let rules = builtin_rules();
+        let chrome = rules.iter().find(|r| r.id == "chrome_cache").unwrap();
+        let ok = |p: &str, file: bool| chrome.accepts_path(p.split('/'), file);
+        assert!(ok("Default/Cache/Cache_Data/f_0001", true));
+        assert!(ok("Profile 2/code cache/js/x", true));
+        assert!(ok("Default", false) && ok("Default/Cache", false));
+        for personal in [
+            "Default/Login Data",
+            "Default/Network/Cookies",
+            "Default/Cache",
+            "Default/Cache/x",
+            "Local State",
+            "Default/Extensions/a/b/c",
+        ] {
+            assert!(!ok(personal, true), "{personal}");
+        }
+        assert!(!ok("Default/Extensions", false));
     }
 }

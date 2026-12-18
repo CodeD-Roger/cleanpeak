@@ -227,12 +227,15 @@ pub fn scan_rule(
             match safefs::kind_of(&meta) {
                 FileKind::Special => out.skipped.push(SkipReason::Special),
                 FileKind::Directory => {
-                    if depth < rule.max_depth && rule.accepts_dir(&name) {
+                    if depth < rule.max_depth
+                        && rule.accepts_dir(&name)
+                        && accepts_rel(rule, &root, &path, false)
+                    {
                         stack.push((path, depth + 1));
                     }
                 }
                 FileKind::Regular => {
-                    if !rule.accepts_name(&name) {
+                    if !rule.accepts_name(&name) || !accepts_rel(rule, &root, &path, true) {
                         continue;
                     }
                     if !rule.is_old_enough(safefs::mtime_secs(&meta), ctx.now) {
@@ -303,7 +306,16 @@ impl Rule {
     }
 }
 
-/// Revalide une règle sur un enregistrement juste avant la mutation.
+/// `path` est-il dans les sous-dossiers autorisés par la règle ?
+fn accepts_rel(rule: &Rule, root: &Path, path: &Path, is_file: bool) -> bool {
+    path.strip_prefix(root).is_ok_and(|rel| {
+        rule.accepts_path(
+            rel.components().filter_map(|c| c.as_os_str().to_str()),
+            is_file,
+        )
+    })
+}
+
 /// Deux derniers composants de `dir` sous `root`, pour l'affichage (jamais le chemin complet).
 fn display_dir(root: &Path, dir: &Path) -> Option<String> {
     let rel = dir.strip_prefix(root).ok()?;
@@ -318,6 +330,7 @@ fn display_dir(root: &Path, dir: &Path) -> Option<String> {
     Some(tail.join(std::path::MAIN_SEPARATOR_STR))
 }
 
+/// Revalide une règle sur un enregistrement juste avant la mutation.
 pub fn revalidate(rule: &Rule, rec: &CandidateRecord, ctx: &ScanContext) -> Result<(), SkipReason> {
     if rule.version != rec.rule_version {
         return Err(SkipReason::Changed);
@@ -343,7 +356,10 @@ pub fn revalidate(rule: &Rule, rec: &CandidateRecord, ctx: &ScanContext) -> Resu
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or(SkipReason::Special)?;
-    if !rule.accepts_name(name) || safefs::suspicious_name(name) {
+    if !rule.accepts_name(name)
+        || safefs::suspicious_name(name)
+        || !accepts_rel(rule, &root, &rec.path, true)
+    {
         return Err(SkipReason::Changed);
     }
     let depth = rec

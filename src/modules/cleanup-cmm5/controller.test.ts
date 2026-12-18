@@ -210,10 +210,10 @@ describe("contrôleur Junk Cleanup CMM 5", () => {
 
 describe("groupes Junk Cleanup CMM 5", () => {
   it("compte exact : 12 System Junk + 3 Mail + 2 Trash = 17", () => {
-    expect(groupsByCategory("system_junk")).toHaveLength(12);
+    expect(groupsByCategory("system_junk")).toHaveLength(13);
     expect(groupsByCategory("mail")).toHaveLength(3);
     expect(groupsByCategory("trash")).toHaveLength(2);
-    expect(CLEANUP_GROUPS).toHaveLength(17);
+    expect(CLEANUP_GROUPS).toHaveLength(18);
   });
 
   it("identifiants et clés i18n uniques", () => {
@@ -231,13 +231,15 @@ describe("groupes Junk Cleanup CMM 5", () => {
     expect(groupForRule("amd_shader_cache")?.id).toBe("system_junk_app_caches");
     expect(groupForRule("user_crash_dumps")?.id).toBe("system_junk_crash_reports");
     expect(groupForRule("wer_report_archive")?.id).toBe("system_junk_crash_reports");
+    for (const r of ["chrome_cache", "edge_cache", "brave_cache", "firefox_cache"]) expect(groupForRule(r)?.id).toBe("system_junk_browser_caches");
     expect(groupForRule("unknown_rule")).toBeNull();
   });
 
-  it("isGroupAvailable : exactement 3 groupes Windows (user_cache, app_caches, crash_reports)", () => {
+  it("isGroupAvailable : exactement les 4 groupes Windows réels", () => {
     const available = CLEANUP_GROUPS.filter(isGroupAvailable).map((g) => g.id);
     expect(available.sort()).toEqual([
       "system_junk_app_caches",
+      "system_junk_browser_caches",
       "system_junk_crash_reports",
       "system_junk_user_cache",
     ]);

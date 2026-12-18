@@ -297,6 +297,15 @@ async function windows() {
     await shot("performances");
     return `${l.length} éléments`;
   });
+  await test("Performances : l'interrupteur désactive puis réactive vraiment", async () => {
+    const sw = `[...document.querySelectorAll('${VIEW} [role=switch]')].find(b => b.getAttribute("aria-label").includes(arguments[0]))`;
+    for (const want of [false, true]) {
+      await until("l'interrupteur", `const b = ${sw}; if (!b || b.disabled) return false; b.click(); return true;`, [`${tag}-on`]);
+      await until("le nouvel état", `return ${sw}?.getAttribute("aria-checked") === arguments[1]`, [`${tag}-on`, String(want)]);
+      const raw = ps(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run').'${tag}-on'[0]`);
+      assert(raw === (want ? "2" : "3"), `registre : ${raw}`);
+    }
+  });
   await test("Protection : antivirus, Defender et pare-feu lus", async () => {
     await nav("Protection");
     await click("Analyser");

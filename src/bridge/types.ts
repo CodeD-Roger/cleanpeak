@@ -2,7 +2,7 @@
 // CONTRACT_VERSION = 1.
 
 export type Risk = "low" | "medium";
-export type Category = "temp_files" | "app_caches" | "crash_reports";
+export type Category = "temp_files" | "app_caches" | "crash_reports" | "browser_caches";
 
 export type SkipReason =
   | "too_recent"
@@ -18,7 +18,8 @@ export type SkipReason =
   | "limit_reached"
   | "unsupported"
   | "io_error"
-  | "uncertain";
+  | "uncertain"
+  | "app_running";
 
 /** Ce que devient un fichier nettoyé (Réglages). */
 export type DeletionMode = "quarantine" | "permanent" | "recycle_bin";

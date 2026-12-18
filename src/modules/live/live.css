@@ -748,6 +748,38 @@ button.sl-bubble:hover {
   cursor: not-allowed;
 }
 
+/* Interrupteur macOS (kit : listes d'éléments d'ouverture). */
+.wm-switch {
+  flex: none;
+  width: 42px;
+  height: 25px;
+  padding: 2px;
+  border: 0;
+  border-radius: 99px;
+  background: #ffffff33;
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+.wm-switch i {
+  display: block;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #0006;
+  transition: transform 200ms ease;
+}
+.wm-switch[aria-checked="true"] {
+  background: #34c759;
+}
+.wm-switch[aria-checked="true"] i {
+  transform: translateX(17px);
+}
+.wm-switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* Mention démo : en bas à droite (en haut, elle couvrirait les titres). */
 :is(.lv, .ac) > .cm-demo {
   position: fixed;
@@ -765,7 +797,9 @@ button.sl-bubble:hover {
   .sl-pack {
     animation: none;
   }
-  .sl-bubble {
+  .sl-bubble,
+  .wm-switch,
+  .wm-switch i {
     transition: none;
   }
 }

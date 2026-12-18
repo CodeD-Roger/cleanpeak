@@ -32,6 +32,7 @@
     "allow-storage-reveal",
     "allow-apps-list",
     "allow-startup-list",
+    "allow-startup-set-enabled",
     "allow-security-status",
     "allow-open-panel",
     "allow-update-check",

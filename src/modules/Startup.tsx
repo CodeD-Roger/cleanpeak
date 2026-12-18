@@ -8,11 +8,12 @@ import { useStore } from "../app/store";
 import { ROUTE_ICONS } from "./accents";
 
 /** `initial` : liste déjà lue (et filtrée) par l'écran de résultats. */
-export function Startup({ initial }: { initial?: StartupEntry[] } = {}) {
+export function Startup({ initial, onChange }: { initial?: StartupEntry[]; onChange?: (e: StartupEntry) => void } = {}) {
   const { t } = useI18n();
   const { info, demo } = useStore();
   const [list, setList] = useState<StartupEntry[] | null>(initial ?? null);
   const [error, setError] = useState<unknown>(null);
+  const [pending, setPending] = useState<string | null>(null);
   const load = useCallback(() => {
     setError(null);
     api.startupList().then(setList).catch(setError);
@@ -20,6 +21,19 @@ export function Startup({ initial }: { initial?: StartupEntry[] } = {}) {
   useEffect(() => {
     if (!initial) load();
   }, [initial, load]);
+  // Ce qui s'affiche est toujours l'état relu par Windows après l'écriture, jamais l'état demandé.
+  const toggle = (e: StartupEntry) => {
+    setError(null);
+    setPending(e.id);
+    api
+      .startupSetEnabled(e.id, e.enabled === false)
+      .then((after) => {
+        setList((l) => l && l.map((x) => (x.id === after.id ? after : x)));
+        onChange?.(after);
+      })
+      .catch(setError)
+      .finally(() => setPending(null));
+  };
   const enabled = list?.filter((e) => e.enabled === true).length ?? 0;
 
   return (
@@ -47,9 +61,22 @@ export function Startup({ initial }: { initial?: StartupEntry[] } = {}) {
                   <div className="list-meta mono selectable" title={e.command}>{e.command}</div>
                   <div className="list-meta">{t(`startup.source.${e.source}`)}</div>
                 </div>
-                <span className={`pill ${e.enabled === true ? "accent" : e.enabled === false ? "" : "warn"}`}>
-                  {e.enabled === true ? t("startup.enabled") : e.enabled === false ? t("startup.disabled") : t("startup.unknown")}
-                </span>
+                {e.enabled === null ? (
+                  <span className="pill warn">{t("startup.unknown")}</span>
+                ) : (
+                  <button
+                    type="button"
+                    role="switch"
+                    className="wm-switch"
+                    aria-checked={e.enabled}
+                    aria-label={t("startup.toggle", { name: e.name })}
+                    title={e.source === "run_user" || e.source === "startup_folder_user" ? undefined : t("startup.admin")}
+                    disabled={demo || pending !== null}
+                    onClick={() => toggle(e)}
+                  >
+                    <i aria-hidden="true" />
+                  </button>
+                )}
               </div>
             ))}
           </div>

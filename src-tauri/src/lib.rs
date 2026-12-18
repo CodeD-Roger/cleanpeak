@@ -663,6 +663,12 @@ async fn startup_list() -> Res<Vec<StartupEntry>> {
 }
 
 #[tauri::command]
+async fn startup_set_enabled(id: String, enabled: bool) -> Res<StartupEntry> {
+    blocking(move || cleanpeak_platform::startup::set_enabled(&id, enabled).map_err(platform_err))
+        .await
+}
+
+#[tauri::command]
 async fn security_status() -> Res<SecurityStatus> {
     blocking(|| cleanpeak_platform::security::status().map_err(platform_err)).await
 }
@@ -731,6 +737,7 @@ pub fn run() {
             d,
             cleanpeak_platform::capabilities().cleanup,
         )
+        .map(|e| e.with_app_check(cleanpeak_platform::system::any_process_running))
         .map_err(|e| {
             other_instance = e.kind() == std::io::ErrorKind::WouldBlock;
             format!("moteur indisponible : {e}")
@@ -784,6 +791,7 @@ pub fn run() {
             storage_reveal,
             apps_list,
             startup_list,
+            startup_set_enabled,
             security_status,
             open_panel,
             update::update_check,

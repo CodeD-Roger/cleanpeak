@@ -5,3 +5,4 @@ Un lot = une mission de revue ciblée (lecture seule). À cocher une fois la rev
 - [ ] Lot 1 — modules rebranchés et écrans de résultats : `src/modules/live/`, `src/modules/{Apps,Startup,Security,Storage}.tsx`
 - [ ] Lot 2 — test de bout en bout : `tests/e2e/run.mjs`, `.github/workflows/ci.yml`
 - [ ] Lot 3 — sécurité de la suppression (E12, E13, E16, E17, E20) : `crates/core/src/{safefs,journal,engine,quarantine}.rs`, `src-tauri/src/update.rs`
+- [ ] Lot 4 — démarrage activable et caches de navigateurs : `crates/platform/src/{startup,system}.rs`, `crates/core/src/{rules,scan,engine}.rs`, `src/modules/Startup.tsx`

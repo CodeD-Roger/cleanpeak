@@ -24,6 +24,7 @@ pub enum Category {
     TempFiles,
     AppCaches,
     CrashReports,
+    BrowserCaches,
 }
 
 /// Identité physique d'un fichier : survit à un renommage sur le même volume.
@@ -141,6 +142,8 @@ pub enum SkipReason {
     /// Le renommage a peut-être eu lieu mais n'a pas pu être confirmé : l'élément reste suivi
     /// (`Unresolved`) et sera réconcilié, jamais oublié (audit Codex E3).
     Uncertain,
+    /// L'application à qui appartient ce cache est ouverte : à fermer avant de nettoyer.
+    AppRunning,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

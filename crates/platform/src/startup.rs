@@ -1,6 +1,6 @@
-//! Inventaire des programmes au démarrage, en lecture seule : clés `Run` (HKCU, HKLM 64 bits,
+//! Programmes au démarrage : clés `Run` (HKCU, HKLM 64 bits,
 //! HKLM 32 bits) et dossiers Démarrage (utilisateur et commun). L'état activé/désactivé vient
-//! de `Explorer\StartupApproved` ; rien n'est jamais écrit, aucun raccourci n'est ouvert ni
+//! de `Explorer\StartupApproved`, seule clé modifiée (`set_enabled`) ; aucun raccourci n'est ouvert ni
 //! suivi, aucune commande n'est exécutée.
 //!
 //! Décodage en fonctions pures, testées hors Windows.
@@ -98,6 +98,29 @@ pub fn list() -> Result<Vec<StartupEntry>, PlatformError> {
     }
 }
 
+/// Valeur `StartupApproved` écrite par le Gestionnaire des tâches : 12 octets, premier octet 2
+/// (activé) ou 3 (désactivé) puis la date de désactivation (FILETIME).
+pub(crate) fn approved_bytes(enabled: bool, now_filetime: u64) -> Vec<u8> {
+    let mut b = vec![if enabled { 2 } else { 3 }, 0, 0, 0];
+    b.extend_from_slice(&if enabled { 0 } else { now_filetime }.to_le_bytes());
+    b
+}
+
+/// Active ou désactive un élément, comme le Gestionnaire des tâches : seul l'état change, ni la
+/// commande ni le raccourci ne sont touchés, donc toujours réversible. `id` doit désigner un élément
+/// présent maintenant. Renvoie l'élément relu après écriture.
+pub fn set_enabled(id: &str, enabled: bool) -> Result<StartupEntry, PlatformError> {
+    #[cfg(windows)]
+    {
+        win::set_enabled(id, enabled)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (id, enabled);
+        Err(PlatformError::Unsupported)
+    }
+}
+
 #[cfg(windows)]
 mod win {
     use super::*;
@@ -177,6 +200,56 @@ mod win {
         })
     }
 
+    pub(super) fn set_enabled(id: &str, enabled: bool) -> Result<StartupEntry, PlatformError> {
+        use winreg::enums::{RegType, KEY_SET_VALUE};
+        let failed = |m: String| PlatformError::Failed(m);
+        let find = || -> Result<StartupEntry, PlatformError> {
+            list()?
+                .into_iter()
+                .find(|e| e.id == id)
+                .ok_or_else(|| failed("cet élément n'existe plus : actualisez la liste".into()))
+        };
+        let entry = find()?;
+        let (root, sub) = match entry.source {
+            StartupSource::RunUser => (HKEY_CURRENT_USER, "Run"),
+            StartupSource::RunMachine => (HKEY_LOCAL_MACHINE, "Run"),
+            StartupSource::RunMachine32 => (HKEY_LOCAL_MACHINE, "Run32"),
+            StartupSource::StartupFolderUser => (HKEY_CURRENT_USER, "StartupFolder"),
+            StartupSource::StartupFolderCommon => (HKEY_LOCAL_MACHINE, "StartupFolder"),
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| failed(format!("horloge système invalide : {e}")))?;
+        let value = winreg::RegValue {
+            vtype: RegType::REG_BINARY,
+            bytes: approved_bytes(
+                enabled,
+                now.as_secs() * 10_000_000 + 116_444_736_000_000_000,
+            )
+            .into(),
+        };
+        winreg::RegKey::predef(root)
+            .create_subkey_with_flags(
+                format!(r"{APPROVED}\{sub}"),
+                KEY_SET_VALUE | KEY_WOW64_64KEY,
+            )
+            .and_then(|(key, _)| key.set_raw_value(&entry.name, &value))
+            .map_err(|e| {
+                failed(if e.kind() == std::io::ErrorKind::PermissionDenied {
+                    "élément installé pour tous les utilisateurs : il faut les droits administrateur, modifiez-le dans Windows".into()
+                } else {
+                    format!("modification du démarrage impossible : {e}")
+                })
+            })?;
+        let after = find()?;
+        if after.enabled != Some(enabled) {
+            return Err(failed(
+                "Windows n'a pas pris en compte la modification".into(),
+            ));
+        }
+        Ok(after)
+    }
+
     pub(super) fn list() -> Result<Vec<StartupEntry>, PlatformError> {
         let mut out = Vec::new();
         out.extend(run_entries(
@@ -243,6 +316,42 @@ mod tests {
         assert_eq!(approved_state(&a, "Texte"), None);
         assert_eq!(approved_state(&a, "Absent"), Some(true));
         assert_eq!(approved_state(&Approved::Unreadable, "OneDrive"), None);
+    }
+
+    #[test]
+    fn valeur_ecrite_relue_a_l_identique() {
+        for on in [true, false] {
+            let b = approved_bytes(on, 133_000_000_000_000_000);
+            assert_eq!(b.len(), 12);
+            let a = approved(&[("X", RegVal::Binary(b))]);
+            assert_eq!(approved_state(&a, "x"), Some(on));
+        }
+    }
+
+    /// Écrit dans le vrai registre : machine jetable de CI seulement.
+    #[cfg(windows)]
+    #[test]
+    fn bascule_reelle_dans_le_registre() {
+        if std::env::var_os("CI").is_none() {
+            return;
+        }
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let name = format!("CleanPeakTest{}", std::process::id());
+        let (run, _) = RegKey::predef(HKEY_CURRENT_USER)
+            .create_subkey(RUN)
+            .unwrap();
+        run.set_value(&name, &"rien.exe").unwrap();
+        let id = format!("run_user:{name}");
+        assert_eq!(set_enabled(&id, false).unwrap().enabled, Some(false));
+        assert_eq!(set_enabled(&id, true).unwrap().enabled, Some(true));
+        // La commande n'a pas bougé ; un élément disparu est refusé.
+        assert_eq!(run.get_value::<String, _>(&name).unwrap(), "rien.exe");
+        run.delete_value(&name).unwrap();
+        assert!(set_enabled(&id, false).is_err());
+        RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey_with_flags(format!(r"{APPROVED}\Run"), winreg::enums::KEY_SET_VALUE)
+            .and_then(|k| k.delete_value(&name))
+            .unwrap();
     }
 
     #[test]

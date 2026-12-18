@@ -38,6 +38,7 @@ const RULES = [
   ["amd_shader_cache", "app_caches", "low", 14, "%LOCALAPPDATA%\\AMD\\DxCache"],
   ["user_crash_dumps", "crash_reports", "medium", 14, "%LOCALAPPDATA%\\CrashDumps"],
   ["wer_report_archive", "crash_reports", "medium", 30, "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportArchive"],
+  ["chrome_cache", "browser_caches", "low", 0, "%LOCALAPPDATA%\\Google\\Chrome\\User Data"],
 ] as const;
 
 function demoReport(): ScanReport {
@@ -50,6 +51,7 @@ function demoReport(): ScanReport {
     ["d3d_shader_cache", "a1\\cache.bin", 8_388_608],
     ["nvidia_shader_cache", "nv-shader-03.bin", 31_457_280],
     ["user_crash_dumps", "Game.exe.11240.dmp", 211_812_352],
+    ["chrome_cache", "Default\\Cache\\Cache_Data\\f_00a1", 96_468_992],
     ["wer_report_archive", "AppCrash_x_51f\\Report.wer", 18_432],
   ];
   const candidates = files.map(([rule_id, display_path, size], i) => ({
@@ -255,6 +257,8 @@ export const demo = {
         throw refused("la modification des réglages");
       case "quarantine_restore":
         throw refused("la restauration");
+      case "startup_set_enabled":
+        throw refused("la modification du démarrage");
       case "exclusion_add":
       case "exclusion_remove":
       case "rule_set_enabled":

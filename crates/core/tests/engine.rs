@@ -1225,3 +1225,30 @@ fn redirected_quarantine_folder_is_never_used() {
     assert!(p.warning.is_some());
     assert!(elsewhere.join("files/0").exists());
 }
+
+#[test]
+fn browser_cache_is_cleaned_only_when_closed_and_never_the_profile() {
+    let e = env();
+    let profile = e.lad.join("Google/Chrome/User Data/Default");
+    old_file(&profile.join("Cache/Cache_Data/f_1"), 10, 0);
+    old_file(&profile.join("Login Data"), 10, 400);
+    old_file(&profile.join("Network/Cookies"), 10, 400);
+    let s = Settings::default();
+    let eng = engine(&e); // vérification absente = navigateur supposé ouvert
+    let r = scan(&eng, &s);
+    assert_eq!(r.candidates.len(), 1);
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &s, DeletionMode::Permanent)
+        .unwrap();
+    assert_eq!(out.moved, 0);
+    assert_eq!(out.skipped[0].reason, SkipReason::AppRunning);
+    drop(eng);
+    let eng = engine(&e).with_app_check(|_| false);
+    let r = scan(&eng, &s);
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &s, DeletionMode::Permanent)
+        .unwrap();
+    assert_eq!(out.moved, 1);
+    assert!(profile.join("Login Data").exists());
+    assert!(profile.join("Network/Cookies").exists());
+}

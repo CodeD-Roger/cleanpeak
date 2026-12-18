@@ -60,6 +60,9 @@ struct Session {
     records: HashMap<String, CandidateRecord>,
 }
 
+/// Vrai si un des exécutables est ouvert, OU si on n'a pas pu le savoir.
+pub type AppRunning = fn(&[&str]) -> bool;
+
 pub struct Engine {
     roots: Roots,
     quarantine: Quarantine,
@@ -74,6 +77,8 @@ pub struct Engine {
     /// Posé par l'installation d'une mise à jour : plus aucune opération ne démarre (audit E10).
     frozen: std::sync::atomic::AtomicBool,
     rules: Vec<Rule>,
+    /// Une de ces applications est-elle ouverte ? Fourni par la plateforme.
+    app_running: AppRunning,
     /// Verrou interprocessus : une seule instance manipule la quarantaine.
     _instance_lock: std::fs::File,
 }
@@ -152,6 +157,8 @@ impl Engine {
             op_lock: Mutex::new(()),
             frozen: std::sync::atomic::AtomicBool::new(false),
             rules: builtin_rules(),
+            // Sans vérification fournie, on suppose l'application ouverte : rien n'est touché.
+            app_running: |_| true,
             _instance_lock: lock,
         };
         engine.recover_operations()?;
@@ -281,6 +288,11 @@ impl Engine {
             outcome.warning = Some("certains fichiers n'ont pas pu être confirmés dans la Corbeille : vérifiez-la dans l'Explorateur".into());
         }
         Ok(journal)
+    }
+
+    pub fn with_app_check(mut self, f: AppRunning) -> Self {
+        self.app_running = f;
+        self
     }
 
     /// Réservé aux tests : raccourcit la validité d'un plan.
@@ -467,6 +479,7 @@ impl Engine {
         let mut skipped = vec![];
         let mut items = vec![];
         let bytes_selected: u64 = selected.iter().map(|r| r.expected.size).sum();
+        let mut open_apps: HashMap<&str, bool> = HashMap::new();
         for rec in &selected {
             let check = self
                 .rules
@@ -476,6 +489,12 @@ impl Engine {
                 .and_then(|rule| {
                     if settings.disabled_rules.iter().any(|d| d == rule.id) {
                         Err(SkipReason::Excluded)
+                    } else if !rule.closed_apps.is_empty()
+                        && *open_apps
+                            .entry(rule.id)
+                            .or_insert_with(|| (self.app_running)(rule.closed_apps))
+                    {
+                        Err(SkipReason::AppRunning)
                     } else {
                         revalidate(rule, rec, &ctx)
                     }

@@ -956,3 +956,10 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   (`<données>/operations/*.jsonl`, intention synchronisée par lots de 64, reprise qui constate sans jamais
   relancer) ; E17 = installation réservée d'abord, refusée si une autre fenêtre tient le moteur ; E20 =
   `safefs::DirGuard` sur les dossiers de quarantaine. Restent : E14/E15 (Corbeille, vrai Windows), M13-M21.
+- **Démarrage activable (18/12)** : `startup::set_enabled` (seul `StartupApproved` est écrit, puis relu),
+  interrupteur dans l'examen de Performances ; éléments « tous les utilisateurs » = droits administrateur.
+- **Caches de navigateurs (18/12)** : Chrome, Edge, Brave, Firefox + npm, pip. `Rule.within` (sous-dossiers
+  autorisés) et `Rule.closed_apps` : mesurés toujours, nettoyés seulement si l'application est fermée
+  (`Engine::with_app_check`, « ouverte » par défaut si on ne sait pas).
+- **Reste sur Windows** : désinstallateur + restes, doublons, analyses Defender, corbeille/journaux dans
+  Nettoyage, suppression depuis Mes fichiers inutiles / Télescope, Entretien intelligent sur 5 modules.

@@ -100,7 +100,12 @@ export function PerformanceLive() {
       available={info.capabilities.startup}
       scanTitle={t("cm.live.pf.scanning")}
       load={() => api.startupList()}
-      detail={(l, key) => <Startup initial={filterStartup(l, key as StartFilter)} />}
+      detail={(l, key, update) => (
+        <Startup
+          initial={filterStartup(l, key as StartFilter)}
+          onChange={(e) => update((all) => all.map((x) => (x.id === e.id ? e : x)))}
+        />
+      )}
       results={(l, review) => {
         const n = (f: StartFilter) => filterStartup(l, f).length;
         const card = (f: StartFilter, icons: (string | undefined)[], extra: BoardCard["actions"] = []): BoardCard => ({

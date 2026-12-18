@@ -7,6 +7,7 @@ import { StoreProvider } from "../../app/store";
 import { I18nProvider } from "../../i18n";
 import { activityOf, diskHealth } from "./Activity";
 import { filterApps, filterFiles, packBubbles } from "./facts";
+import { Startup } from "../Startup";
 import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from ".";
 
 const info = (on: boolean): AppInfo => ({
@@ -121,5 +122,27 @@ describe("faits affichés par les cartes", () => {
     expect(activityOf([e("scan", 0), e("cleanup", 7), e("cleanup", 3)])).toMatchObject({ scans: 1, cleanups: 2, cleanedBytes: 10, freedBytes: 0, since: 5 });
     expect(activityOf([])).toMatchObject({ since: null, lastScan: null });
     expect(diskHealth(null)).toBeNull();
+  });
+});
+
+describe("interrupteur de démarrage", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+  const entry = { id: "run_user:A", name: "A", command: "a.exe", source: "run_user" as const, enabled: true as boolean | null };
+  it("affiche l'état relu par Windows, et une erreur laisse l'état d'avant", async () => {
+    const onChange = vi.fn();
+    const set = vi.spyOn(api, "startupSetEnabled").mockResolvedValueOnce({ ...entry, enabled: false });
+    mount(<Startup initial={[entry]} onChange={onChange} />);
+    const sw = () => screen.getByRole("switch");
+    fireEvent.click(sw());
+    await waitFor(() => expect(sw().getAttribute("aria-checked")).toBe("false"));
+    expect(set).toHaveBeenCalledWith("run_user:A", false);
+    expect(onChange).toHaveBeenCalledOnce();
+    set.mockRejectedValueOnce(new Error("droits administrateur"));
+    fireEvent.click(sw());
+    expect(await screen.findByText(/droits administrateur/)).toBeTruthy();
+    expect(sw().getAttribute("aria-checked")).toBe("false");
   });
 });

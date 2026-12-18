@@ -105,6 +105,7 @@ export const api = {
     call<void>("storage_reveal", { kind, id }),
   appsList: () => call<InstalledApp[]>("apps_list"),
   startupList: () => call<StartupEntry[]>("startup_list"),
+  startupSetEnabled: (id: string, enabled: boolean) => call<StartupEntry>("startup_set_enabled", { id, enabled }),
   securityStatus: () => call<SecurityStatus>("security_status"),
   openPanel: (panel: SystemPanel) => call<void>("open_panel", { panel }),
   updateCheck: () => call<UpdateCheck>("update_check"),

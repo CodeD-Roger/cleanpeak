@@ -30,7 +30,7 @@ export interface LiveModuleProps<T> {
   alert?: (data: T) => boolean;
   results: (data: T, review: (key: string) => void) => ReactNode;
   /** Examen détaillé ouvert par « Examiner ». */
-  detail?: (data: T, key: string) => ReactNode;
+  detail?: (data: T, key: string, update: (f: (data: T) => T) => void) => ReactNode;
 }
 
 export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, alert, results, detail }: LiveModuleProps<T>) {
@@ -79,6 +79,8 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
     if (stop) stop().catch((error: unknown) => setPhase({ s: "error", error }));
     else reset();
   };
+  /** Une action de l'examen a changé les données : les cartes suivent. */
+  const update = (f: (data: T) => T) => setPhase((p) => (p.s === "results" ? { ...p, data: f(p.data) } : p));
   const reset = () => {
     run.current++;
     busy.current = false;
@@ -137,7 +139,7 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
           <ScanButton module={module} label={t("cm.btn.stop")} onClick={onStop} progress={null} />
         </section>
       ) : review !== null && detail ? (
-        <div className="wm">{detail(phase.data, review)}</div>
+        <div className="wm">{detail(phase.data, review, update)}</div>
       ) : (
         results(phase.data, setReview)
       )}

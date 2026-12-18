@@ -9,6 +9,21 @@ use std::path::Path;
 use std::time::Instant;
 use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, System, MINIMUM_CPU_UPDATE_INTERVAL};
 
+/// Un de ces exécutables est-il ouvert ? Vrai aussi si la liste des processus est illisible ou
+/// vide (impossible : le nôtre y figure) : dans le doute, on ne touche à rien.
+pub fn any_process_running(names: &[&str]) -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate};
+    let Ok(mut sys) = System::new() else {
+        return true;
+    };
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    sys.processes().is_empty()
+        || sys
+            .processes()
+            .values()
+            .any(|p| names.iter().any(|n| p.name().eq_ignore_ascii_case(n)))
+}
+
 /// Échantillonneur conservé entre deux appels (le CPU se mesure sur un intervalle).
 pub struct Sampler {
     /// `None` si `sysinfo` n'a pas pu s'initialiser sur ce système.
