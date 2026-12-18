@@ -1,0 +1,6 @@
+# File d'attente des revues Codex
+
+Un lot = une mission de revue ciblée (lecture seule). À cocher une fois la revue reçue ET analysée.
+
+- [ ] Lot 1 — modules rebranchés et écrans de résultats : `src/modules/live/`, `src/modules/{Apps,Startup,Security,Storage}.tsx`
+- [ ] Lot 2 — test de bout en bout : `tests/e2e/run.mjs`, `.github/workflows/ci.yml`

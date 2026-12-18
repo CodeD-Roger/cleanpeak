@@ -941,3 +941,13 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   `facts.ts` (chiffres des cartes, purs et testés). Une carte sans donnée réelle n'est pas affichée.
   Encore « Bientôt » : Nettoyage cloud seulement (aucun moteur).
 - macOS : lancement réel vérifié en CI (capture d'écran, artefact `e2e-macos`).
+
+### Décisions CodeD-Roger (2026-12-18, après l'état des lieux) et ordre de travail
+- **Finir Windows avant Linux.** Malwares : piloter **Microsoft Defender** (Windows) et **ClamAV** (Linux), jamais
+  d'antivirus maison. Nettoyage cloud en dernier (comptes développeur Google / Microsoft / Dropbox requis).
+- Codex n'a plus de jetons : on construit sans lui ; à son retour, il relit chaque lot un par un
+  (file d'attente : `docs/file-codex.md`, à compléter à chaque lot terminé).
+- Ordre : (1) corrections du test Windows + sécurité de la suppression (E12, E13/E16, E17, E20) ; (2) nettoyage
+  étendu, désinstallateur + restes, démarrage activable, doublons, Defender ; (3) Entretien intelligent sur
+  les 5 modules ; (4) portage Linux + installateur ; (5) cloud.
+- Bout en bout Linux : 10/10 (run 50308257491).
