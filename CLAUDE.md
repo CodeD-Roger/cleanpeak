@@ -1026,8 +1026,14 @@ machine, et ne plus voir autant de « Bientôt disponible ».
 ## Recoloration des illustrations (demandée le 2026-12-18)
 
 CodeD-Roger veut à terme changer les couleurs de l'interface, en commençant par l'écran d'accueil
-d'Entretien intelligent. Fait par Codex `gpt-6.3-astra` (non commité, en attente de son avis) : dalle
+d'Entretien intelligent. Fait par Codex `gpt-6.3-astra` (publié en v0.2.43, en attente de son avis) : dalle
 azur `#1E7BFF`, logo MacPaw effacé du pied (`src/assets/heroes/smart-care/*`), « by MacPaw » conservé.
 Atelier `~/atelier/projet-nettoyeur/2026-12-18-ecran-bleu/` : `ecran.py --couleur '#RRGGBB' --integrer`,
 variantes lagon `#00B8B8` et mandarine `#FF7138`, prompt. Fond, bouton « Analyser » et icône de la
 barre latérale restent roses/violets.
+
+### CI et dépôt (2026-12-18, fin de journée)
+- **Dépôt `cleanpeak` passé PUBLIC** à la demande de CodeD-Roger (minutes Actions gratuites) ; il le gardera
+  public le temps du chantier, repassage en privé sur sa demande.
+- **CI en lancement manuel seulement** : un push ne publie plus rien. Publier : `gh workflow run ci.yml --ref main`
+  (macOS en plus : `-f macos=true`). **v0.2.43 publiée** (Windows, run 50343022108 vert).
