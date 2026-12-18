@@ -1008,6 +1008,8 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   (`leftovers::find_shortcuts`) ; clés `HKCU\Software` seulement, copie `.reg` relue avant retrait
   (`crates/platform/src/registry.rs`, `<données>/registry-backups`). `HKLM`, services et tâches planifiées :
   droits administrateur, non faits.
+- **Run 50316357673 tout vert, Windows 27/27** (doublons et restes de dossiers compris ; avant Entretien
+  intelligent sur 5 modules, Corbeille, journaux, raccourcis, registre).
 - Prochaine étape : CI complète ; verte = fusion dans `main` + push (accord ci-dessus).
 - Après publication, à faire tester par CodeD-Roger (~15 min) : fluidité, 125 / 150 %, vraie désinstallation,
   analyse Defender complète, fichier mis à la Corbeille puis restauré.
