@@ -13,7 +13,9 @@ import { ModuleHeroView } from "../modules-3d/ModuleHeroView";
 import { isModuleRoute, type ModuleId } from "../modules-3d/modules";
 import { ACCENTS, M3D_ACCENTS } from "../modules/accents";
 import { CleanupView } from "../modules/cleanup-cmm5";
-import { Storage } from "../modules/Storage";
+// Storage.tsx (explorateur par dossier via api.storageScan) conservé en place mais plus monté :
+// la route `storage` affiche désormais la vue My Clutter CMM 5 §6 (Vague 6).
+import { StorageView } from "../modules/storage-cmm5";
 import { Monitor } from "../modules/Monitor";
 // Apps.tsx conservé en place mais plus monté : la route `apps` affiche désormais
 // la vue Applications CMM 5 §5 (Vague 3). Apps.tsx reste pour d'éventuels composants
@@ -156,7 +158,7 @@ function Shell() {
     maintenance: <ModuleHeroView id="maintenance" />,
     optimization: <ModuleHeroView id="optimization" />,
     cleanup: <CleanupView />,
-    storage: <Storage />,
+    storage: <StorageView />,
     monitor: <Monitor />,
     apps: <ApplicationsView />,
     startup: <PerformanceView />,
