@@ -90,6 +90,7 @@ impl Default for Prefs {
 
 /// Dernière recherche de restes : identifiant, dossiers trouvés, clés de registre trouvées.
 type LeftoverSearch = (String, Vec<Leftover>, Vec<String>);
+const LEFTOVER_SEARCHES: usize = 100;
 
 struct Inner {
     engine: Result<Engine, String>,
@@ -104,7 +105,8 @@ struct Inner {
     sampler: Mutex<Sampler>,
     storage: Mutex<Option<StorageTree>>,
     duplicates: Mutex<Option<Duplicates>>,
-    leftovers: Mutex<Option<LeftoverSearch>>,
+    /// Une recherche par application désinstallée (plusieurs à la suite), les plus récentes.
+    leftovers: Mutex<Vec<LeftoverSearch>>,
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
@@ -892,8 +894,10 @@ async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<AppRemoval
                     let scan_id = cleanpeak_core::engine::random_id();
                     out.leftovers = found.iter().map(|l| l.view.clone()).collect();
                     out.scan_id = Some(scan_id.clone());
-                    *s.leftovers.lock().unwrap_or_else(|e| e.into_inner()) =
-                        Some((scan_id, found, keys));
+                    let mut g = s.leftovers.lock().unwrap_or_else(|e| e.into_inner());
+                    g.push((scan_id, found, keys));
+                    let extra = g.len().saturating_sub(LEFTOVER_SEARCHES);
+                    g.drain(..extra);
                 }
             }
             Err(e) => out.leftovers_error = Some(e.message),
@@ -944,13 +948,9 @@ async fn leftovers_clean(
         // Prise et non copiée : une recherche ne sert qu'une fois.
         let (found, keys) = {
             let mut g = s.leftovers.lock().unwrap_or_else(|e| e.into_inner());
-            match g.take() {
-                Some((id, l, k)) if id == scan_id => (l, k),
-                other => {
-                    *g = other;
-                    return Err(stale());
-                }
-            }
+            let at = g.iter().position(|(id, ..)| *id == scan_id);
+            let (_, l, k) = g.remove(at.ok_or_else(stale)?);
+            (l, k)
         };
         let ids: std::collections::BTreeSet<u32> = ids.into_iter().collect();
         let chosen = ids
@@ -1340,7 +1340,7 @@ pub fn run() {
         sampler: Mutex::new(Sampler::new()),
         storage: Mutex::new(None),
         duplicates: Mutex::new(None),
-        leftovers: Mutex::new(None),
+        leftovers: Mutex::new(vec![]),
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),

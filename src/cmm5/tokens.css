@@ -57,11 +57,11 @@
    illustration et texte. Modèle : dégradé vertical gauche (haut → bas) + trois halos
    (milieu gauche, coin haut droit, coin bas droit). */
 
-/* Halo derrière l'illustration (audit Codex 2026-12-18) : centre à 41 % × 49 % de la fenêtre,
+/* Halo derrière l'illustration (audit Codex 2026-12-18) : centre sur celle-ci (60,6 % × 37 % de la fenêtre),
    couleur = médiane officielle relevée entre l'illustration et le texte (point 720 × 345 du kit). */
 .cm-bg {
   background:
-    radial-gradient(46% 62% at 41% 49%, var(--hl, transparent) 0%, var(--hl, transparent) 38%, transparent 100%),
+    radial-gradient(48% 62% at 60.6% 37%, var(--hl, transparent) 0%, var(--hl, transparent) 38%, transparent 100%),
     radial-gradient(80% 95% at 100% 100%, var(--br), transparent 72%),
     radial-gradient(75% 85% at 100% 0%, var(--tr), transparent 75%),
     radial-gradient(60% 70% at 0% 42%, var(--ml), transparent 78%),

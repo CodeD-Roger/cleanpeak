@@ -1,0 +1,429 @@
+/* Gestionnaire (feuille claire). Cotes : démonstration 4 min 16 s, 5 min 10 s et 8 min 51 s, en points
+   de la fenêtre 1256 × 754. Rangée 73 pt, sous-rangée 50 pt, pied 70 pt, colonne de groupes 316 pt. */
+.mg {
+  --u: var(--pt, 1px);
+  position: absolute;
+  inset: 0 calc(8 * var(--u)) calc(8 * var(--u)) 0;
+  display: flex;
+  padding-top: calc(55 * var(--u));
+  overflow: hidden;
+  color: var(--text);
+  user-select: none;
+}
+/* Recherche et tri occupent la droite de la barre de titre : les raccourcis s'effacent. */
+.cp-shell:has(.sw:not(.sw-out) .mg) .cm-tools {
+  display: none;
+}
+.mg-tools {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: calc(20 * var(--u));
+  height: calc(55 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(22 * var(--u));
+}
+.mg button {
+  font: inherit;
+  cursor: pointer;
+}
+.mg-loupe,
+.mg-search button {
+  display: grid;
+  place-items: center;
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  padding: 0;
+  border: 0;
+  border-radius: calc(8 * var(--u));
+  background: none;
+  color: var(--accent);
+}
+.mg-loupe:hover,
+.mg-search button:hover {
+  background: var(--surface-hover);
+}
+.mg-tools svg {
+  width: calc(17 * var(--u));
+  height: calc(17 * var(--u));
+  stroke-width: 2.4;
+}
+.mg-search {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  height: calc(32 * var(--u));
+  padding-left: calc(9 * var(--u));
+  border: 1px solid var(--line-strong);
+  border-radius: calc(9 * var(--u));
+  color: var(--accent);
+  animation: mg-unroll 200ms cubic-bezier(0.1, 0.7, 0.3, 1);
+}
+.mg-search input {
+  width: calc(170 * var(--u));
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: calc(14 * var(--u));
+}
+.mg-search:focus-within {
+  box-shadow: var(--focus);
+}
+@keyframes mg-unroll {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 0 80%);
+  }
+}
+.mg-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  font-size: calc(14 * var(--u));
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mg-menu select {
+  field-sizing: content;
+  padding: calc(4 * var(--u)) calc(20 * var(--u)) calc(4 * var(--u)) calc(3 * var(--u));
+  border: 0;
+  border-radius: calc(6 * var(--u));
+  appearance: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23b5179e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") right calc(4 * var(--u)) center / calc(10 * var(--u)) no-repeat;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mg-menu option {
+  background: var(--bg-elev);
+  color: var(--text);
+}
+.mg-side {
+  flex: none;
+  width: calc(316 * var(--u));
+  padding: calc(20 * var(--u)) calc(12 * var(--u));
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mg-side h1,
+.mg h2 {
+  margin: 0;
+  font-size: calc(16.5 * var(--u));
+  font-weight: 650;
+  line-height: 1.3;
+}
+.mg-side h1,
+.mg-side > p {
+  padding: 0 calc(14 * var(--u));
+}
+.mg-side > p,
+.mg-text {
+  margin: calc(7 * var(--u)) 0 0;
+  font-size: calc(13.5 * var(--u));
+  line-height: 1.42;
+  color: var(--text-muted);
+}
+.mg-text {
+  max-width: calc(560 * var(--u));
+}
+.mg-side ul,
+.mg-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mg-side ul {
+  margin-top: calc(18 * var(--u));
+}
+.mg-side li button {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  width: 100%;
+  height: calc(66 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  border: 0;
+  border-radius: calc(8 * var(--u));
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.mg-side li button:hover {
+  background: var(--surface-hover);
+}
+.mg-side li button[aria-current] {
+  background: var(--sheet-pick);
+}
+.mg-side li button.mg-off {
+  opacity: 0.55;
+}
+.mg-side li img {
+  flex: none;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  object-fit: contain;
+}
+.mg-side li span {
+  flex: 1;
+  min-width: 0;
+}
+.mg-side li b,
+.mg-name b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(14.5 * var(--u));
+  font-weight: 600;
+}
+.mg-side li small,
+.mg-name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(12.5 * var(--u));
+  color: var(--text-muted);
+}
+.mg-side li em {
+  flex: none;
+  padding: calc(3 * var(--u)) calc(7 * var(--u));
+  border-radius: calc(5 * var(--u));
+  background: var(--accent);
+  color: #fff;
+  font-size: calc(11.5 * var(--u));
+  font-style: normal;
+  font-weight: 650;
+}
+.mg-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.mg-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: calc(20 * var(--u)) calc(13 * var(--u)) calc(16 * var(--u));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mg-two .mg-scroll {
+  animation: mv-fade-in 160ms linear;
+}
+.mg-scroll > :is(h2, .mg-text, .mg-pick, .mg-empty, .note, .error-note) {
+  margin-left: calc(13 * var(--u));
+}
+.mg-pick {
+  margin-top: calc(20 * var(--u));
+}
+.mg-rows {
+  margin-top: calc(10 * var(--u));
+}
+.mg-empty {
+  margin-top: calc(40 * var(--u));
+  color: var(--text-muted);
+  font-size: calc(15 * var(--u));
+}
+.mg-row {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  min-height: calc(66 * var(--u));
+  padding: calc(6 * var(--u)) calc(14 * var(--u));
+  border-radius: calc(8 * var(--u));
+}
+.mg-row:hover {
+  background: var(--surface-hover);
+}
+.mg-row.mg-open {
+  background: var(--sheet-pick);
+}
+.mg input[type="checkbox"] {
+  flex: none;
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  margin: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: calc(5 * var(--u));
+  appearance: none;
+  background: var(--surface) center / 72% no-repeat;
+  cursor: pointer;
+}
+.mg input[type="checkbox"]:is(:checked, :indeterminate) {
+  border-color: transparent;
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 7.5l3 3 6-7'/%3E%3C/svg%3E");
+}
+.mg input[type="checkbox"]:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M3 7h8'/%3E%3C/svg%3E");
+}
+.mg input[type="checkbox"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.mg-row > img,
+.mg-glyph {
+  flex: none;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  object-fit: contain;
+}
+.mg-glyph {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M8 4h13l7 7v21H8z' fill='%23fff' stroke='%23b9b2c4'/%3E%3Cpath d='M21 4v7h7' fill='%23ece8f1' stroke='%23b9b2c4'/%3E%3Cpath d='M12 17h12M12 21h12M12 25h8' stroke='%23cfc8da' stroke-width='1.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.mg-glyph.mg-dir {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M3 9q0-2 2-2h8l3 3h15q2 0 2 2v15q0 2-2 2H5q-2 0-2-2z' fill='%2338a3e8'/%3E%3Cpath d='M3 14h30v13q0 2-2 2H5q-2 0-2-2z' fill='%235cc3fb'/%3E%3C/svg%3E");
+}
+.mg-name {
+  flex: 1;
+  min-width: 0;
+  user-select: text;
+}
+.mg-name small.mg-about {
+  margin-top: calc(4 * var(--u));
+  white-space: normal;
+  line-height: 1.4;
+  animation: mv-fade-in 160ms linear;
+}
+.mg-date,
+.mg-size {
+  flex: none;
+  font-size: calc(13.5 * var(--u));
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mg-size {
+  min-width: calc(74 * var(--u));
+  text-align: right;
+}
+.mg-fold,
+.mg-i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  padding: 0;
+  border: 0;
+  border-radius: calc(7 * var(--u));
+  background: none;
+  color: var(--accent);
+}
+.mg-i {
+  color: var(--text-muted);
+}
+.mg-fold:hover,
+.mg-i:hover {
+  background: var(--accent-soft);
+}
+.mg-fold svg,
+.mg-i svg {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  transition: rotate 180ms cubic-bezier(0.1, 0.7, 0.3, 1);
+}
+.mg-open .mg-fold svg {
+  rotate: 90deg;
+}
+/* Contenu déplié : filet violet à gauche, rangées resserrées, sans pictogramme de dossier. */
+.mg-kids {
+  margin-left: calc(23 * var(--u));
+  padding-left: calc(18 * var(--u));
+  border-left: 3px solid #d9bdf5;
+  animation: mg-unfold 190ms cubic-bezier(0.1, 0.7, 0.3, 1);
+}
+.mg-kids .mg-rows {
+  margin-top: calc(4 * var(--u));
+}
+.mg-kids .mg-row {
+  min-height: calc(50 * var(--u));
+}
+.mg-kids .mg-glyph {
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+}
+@keyframes mg-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-10 * var(--u)));
+  }
+}
+.mg-more {
+  margin: calc(12 * var(--u)) calc(13 * var(--u));
+  padding: calc(8 * var(--u)) calc(14 * var(--u));
+  border: 1px solid var(--line-strong);
+  border-radius: calc(8 * var(--u));
+  background: var(--surface);
+  color: var(--text);
+  font-size: calc(14 * var(--u));
+}
+.mg-foot {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(66 * var(--u));
+  padding: 0 calc(170 * var(--u));
+  background: var(--bg-sunken);
+}
+.mg-foot p {
+  margin: 0;
+  text-align: center;
+  font-size: calc(14 * var(--u));
+}
+.mg-foot b {
+  font-weight: 650;
+}
+.mg-foot span {
+  margin-left: calc(10 * var(--u));
+  padding-left: calc(10 * var(--u));
+  border-left: 1px solid var(--line-strong);
+  color: var(--text-muted);
+}
+.mg-foot .mg-go {
+  position: absolute;
+  right: calc(16 * var(--u));
+  height: calc(40 * var(--u));
+  max-width: calc(220 * var(--u));
+  padding: 0 calc(17 * var(--u));
+  border: 0;
+  border-radius: calc(9 * var(--u));
+  background: linear-gradient(180deg, #d01fae, #a3128e);
+  color: #fff;
+  font-size: calc(14.5 * var(--u));
+  font-weight: 650;
+  transition: filter 140ms linear;
+}
+.mg-foot .mg-go:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.mg-foot .mg-go:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.mg :is(button, select, input[type="checkbox"]):focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+@media (max-width: 1040px) {
+  .mg-side {
+    width: calc(270 * var(--u));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mg-kids,
+  .mg-search,
+  .mg-about,
+  .mg-two .mg-scroll {
+    animation: none;
+  }
+}

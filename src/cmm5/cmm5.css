@@ -7,93 +7,51 @@
 .cm-intro {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template-columns: 50.4% 1fr;
-  /* Centre vertical de l'illustration à 367 pt sur 754 (48,7 %). */
-  grid-template-rows: 48.7% 51.3%;
   color: #fff;
+  text-align: center;
   user-select: none;
 }
 .cm-intro-hero {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: end;
-  justify-self: center;
-  /* Boîte 380 pt centrée à 25,1 % de la zone de contenu (x = 512 pt fenêtre). */
-  width: calc(380 * var(--pt, 1px));
-  height: calc(380 * var(--pt, 1px));
-  margin-bottom: calc(-190 * var(--pt, 1px));
-  margin-right: calc(0.4% + 2 * var(--pt, 1px));
-  position: relative;
+  position: absolute;
+  left: 50%;
+  top: 36.6%;
+  width: calc(405 * var(--pt, 1px));
+  height: calc(405 * var(--pt, 1px));
+  margin: calc(-202.5 * var(--pt, 1px)) 0 0 calc(-202.5 * var(--pt, 1px));
 }
 .cm-intro-hero .cm-intro-img {
   width: 100% !important;
   height: 100% !important;
 }
 .cm-intro-text {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: center;
-  /* Bloc texte centré à 354 pt (bande 465..1031 px) : 13 pt au-dessus du centre de l'image. */
-  translate: 0 calc((-13 + var(--cm-text-dy, 0)) * var(--pt, 1px) - 1.3%);
-  max-width: calc(440 * var(--pt, 1px));
-  padding-right: calc(24 * var(--pt, 1px));
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(36.6% + 192 * var(--pt, 1px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 calc(24 * var(--pt, 1px));
 }
-/* Recalage vertical par module : écart mesuré entre le haut du titre officiel et le nôtre
-   (audit Codex 2026-12-18, 1256 × 754). */
-.cm-intro.cm-mod-smart-care { --cm-text-dy: -7; }
-.cm-intro.cm-mod-cleanup { --cm-text-dy: 31; }
-.cm-intro.cm-mod-protection { --cm-text-dy: -35; }
-.cm-intro.cm-mod-performance { --cm-text-dy: 17; }
-.cm-intro.cm-mod-applications { --cm-text-dy: 20; }
-.cm-intro.cm-mod-myclutter { --cm-text-dy: -53; }
-
-/* Titre : x = 763,5 pt, capitale 64 px → SF ≈ 46 pt ; Inter, chasse plus large, calé à la
-   largeur mesurée (« Smart Care » = 463 px = 231,5 pt). */
 .cm-intro-title {
   margin: 0;
-  font-size: calc(var(--cm-title-size, 44) * var(--pt, 1px));
-  font-weight: 400;
+  font-size: calc(var(--cm-title-size, 43) * var(--pt, 1px));
+  font-weight: 350;
   line-height: 1.12;
-  letter-spacing: calc(-0.5 * var(--pt, 1px));
+  letter-spacing: calc(-0.6 * var(--pt, 1px));
   color: #fff;
 }
-/* Sous-titre : 1re ligne 63 pt sous le haut des capitales du titre, pas de ligne 25 pt, 19 pt,
-   lilas translucide (≈ #d9c3f2 sur Smart Care). */
 .cm-intro-sub {
-  margin: calc(11 * var(--pt, 1px)) 0 0;
-  max-width: calc(340 * var(--pt, 1px));
-  font-size: calc(19 * var(--pt, 1px));
+  margin: calc(13 * var(--pt, 1px)) 0 0;
+  max-width: calc(525 * var(--pt, 1px));
+  font-size: calc(18 * var(--pt, 1px));
   font-weight: 400;
-  line-height: calc(25 * var(--pt, 1px));
-  color: #ffffffb0;
-}
-/* Puces : pas de 54 pt, icône 32 pt (PNG @2x 64 px du bundle), texte 15,5 pt Semibold à 813 pt. */
-.cm-intro-list {
-  list-style: none;
-  margin: calc(46 * var(--pt, 1px)) 0 0;
-  padding: 0;
-  display: grid;
-  gap: calc(22 * var(--pt, 1px));
-}
-.cm-intro-list li {
-  display: flex;
-  align-items: center;
-  gap: calc(17.5 * var(--pt, 1px));
-  height: calc(32 * var(--pt, 1px));
-  font-size: calc(15.5 * var(--pt, 1px));
-  font-weight: 600;
-  letter-spacing: calc(-0.1 * var(--pt, 1px));
-}
-.cm-intro-list img,
-.cm-intro-list i {
-  flex: none;
-  width: calc(32 * var(--pt, 1px));
-  height: calc(32 * var(--pt, 1px));
-  margin-left: calc(-2 * var(--pt, 1px));
+  line-height: calc(24.5 * var(--pt, 1px));
+  text-wrap: balance;
+  color: #ffffffc4;
 }
 .cm-intro-extra {
-  margin-top: calc(26 * var(--pt, 1px));
+  margin-top: calc(12 * var(--pt, 1px));
   font-size: calc(13 * var(--pt, 1px));
   line-height: 1.45;
   color: #ffffffc0;

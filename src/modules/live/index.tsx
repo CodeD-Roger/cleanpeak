@@ -18,8 +18,8 @@ import { BULLET_ICONS } from "../../cmm5/modules";
 import { ErrorNote, PageHead } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
-import { Apps } from "../Apps";
-import { Duplicates, withoutFiles } from "../Duplicates";
+import { AppsManager, hasLeftovers, LeftoversManager, type Removed } from "../AppsManager";
+import { ClutterManager, withoutFiles } from "../ClutterManager";
 import { Startup } from "../Startup";
 import { Storage } from "../Storage";
 import { Board, type BoardCard } from "./Board";
@@ -47,10 +47,9 @@ export function PerformanceLive() {
       scanTitle={t("cm.live.pf.scanning")}
       load={() => api.startupList()}
       detail={(l, key, update) => (
-        <Startup
-          initial={filterStartup(l, key as StartFilter)}
-          onChange={(e) => update((all) => all.map((x) => (x.id === e.id ? e : x)))}
-        />
+        <div className="wm cm-sheet" data-sheet>
+          <Startup initial={filterStartup(l, key as StartFilter)} onChange={(e) => update((all) => all.map((x) => (x.id === e.id ? e : x)))} />
+        </div>
       )}
       results={(l, review) => {
         const n = (f: StartFilter) => filterStartup(l, f).length;
@@ -80,24 +79,34 @@ export function PerformanceLive() {
   );
 }
 
+type AppsData = { apps: InstalledApp[]; removed: Removed[] };
+
 export function ApplicationsLive() {
   const { t, locale } = useI18n();
   const { info } = useStore();
   return (
-    <LiveModule<InstalledApp[]>
+    <LiveModule<AppsData>
       module="applications"
       hero="applications"
       available={info.capabilities.apps}
       scanTitle={t("cm.live.ap.scanning")}
-      load={() => api.appsList()}
-      detail={(l, key, update) => (
-        <Apps
-          initial={filterApps(l, key as AppFilter)}
-          initialSort={key === "heavy" ? "size" : "name"}
-          onRemoved={(id) => update((all) => all.filter((a) => a.id !== id))}
+      load={async () => ({ apps: await api.appsList(), removed: [] })}
+      detail={(d, key, update, ctl) => key === "leftovers" ? (
+        <LeftoversManager
+          removed={d.removed}
+          run={ctl.run}
+          onClean={(ids) => update((x) => ({ ...x, removed: x.removed.filter((r) => !ids.includes(r.removal.scan_id ?? "")) }))}
+        />
+      ) : (
+        <AppsManager
+          apps={d.apps}
+          active={key as AppFilter}
+          onActive={ctl.show}
+          run={ctl.run}
+          onRemoved={(id, r) => update((x) => ({ apps: x.apps.filter((a) => a.id !== id), removed: hasLeftovers(r.removal) ? [...x.removed, r] : x.removed }))}
         />
       )}
-      results={(l, review) => {
+      results={({ apps: l, removed }, review) => {
         const heavy = filterApps(l, "heavy");
         const size = formatBytes(sum(heavy.map((a) => a.estimated_size)), locale);
         const card = (f: AppFilter, icon: string): BoardCard | null => {
@@ -125,6 +134,15 @@ export function ApplicationsLive() {
                   { label: t("cm.live.uninstall"), primary: true, onClick: () => review("heavy") },
                 ],
               },
+          removed.length > 0
+            ? {
+                id: "leftovers",
+                title: t("left.manager"),
+                text: t("cm.ap.found"),
+                icons: [art("app-leftovers")],
+                actions: [{ label: t("cm.card.review"), onClick: () => review("leftovers") }],
+              }
+            : null,
           card("recent", "updater"),
           card("x86", "app-leftovers"),
           card("nopublisher", "uninstaller"),
@@ -185,17 +203,30 @@ export function ClutterLive() {
       scanTitle={t("cm.live.mc.scanning")}
       load={load}
       stop={() => api.storageCancel()}
-      detail={(d, key, update) => key === "dups" && d.dups ? (
-        <Duplicates
-          report={d.dups}
-          onGone={(ids) => update((x) => (x.dups ? { ...x, dups: withoutFiles(x.dups, ids) } : x))}
-        />
+      detail={(d, key, update, ctl) => key === "folder" ? (
+        <div className="wm cm-sheet" data-sheet>
+          <Storage
+            onGone={(ids) => update((x) => ({ ...x, files: x.files.filter((f) => !ids.includes(f.id)) }))}
+            initial={{ summary: d.summary, level: d.level, files: d.files }}
+            initialTab="folders"
+            title={t("cm.mc.title")}
+          />
+        </div>
       ) : (
-        <Storage
-          onGone={(ids) => update((x) => ({ ...x, files: x.files.filter((f) => !ids.includes(f.id)) }))}
-          initial={{ summary: d.summary, level: d.level, files: filterFiles(d.files, key as FileFilter) }}
-          initialTab={key === "folder" ? "folders" : "files"}
-          title={t("cm.mc.title")}
+        <ClutterManager
+          scanId={d.summary.scan_id}
+          files={d.files}
+          dups={d.dups}
+          active={key}
+          onActive={ctl.show}
+          run={ctl.run}
+          onGone={(source, ids) =>
+            update((x) =>
+              source === "largest"
+                ? { ...x, files: x.files.filter((f) => !ids.includes(f.id)) }
+                : { ...x, dups: x.dups && withoutFiles(x.dups, ids) },
+            )
+          }
         />
       )}
       results={(d, review) => {

@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { api } from "../../bridge/api";
 import type { AppInfo, CleanupOutcome, DuplicateReport, SecurityStatus } from "../../bridge/types";
 import { StoreProvider } from "../../app/store";
 import { I18nProvider } from "../../i18n";
 import { activityOf, diskHealth } from "./Activity";
 import { activeAntivirus, filterApps, filterFiles, packBubbles } from "./facts";
-import { Duplicates, withoutFiles } from "../Duplicates";
+import { LeftoversManager, type Removed } from "../AppsManager";
+import { ClutterManager, keepOne, withoutFiles } from "../ClutterManager";
+import { JobCard, type Job } from "../../cmm5/job";
 import { securityLevel } from "../Home";
-import { Leftovers } from "../Leftovers";
 import { Security } from "../Security";
 import { Startup } from "../Startup";
 import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from ".";
@@ -31,6 +32,12 @@ const mount = (el: ReactElement, on = true) =>
       </StoreProvider>
     </I18nProvider>,
   );
+/** Comme `LiveModule` : la feuille laisse place à la carte d'exécution. */
+function Host({ children }: { children: (run: (j: Job) => void) => ReactElement }) {
+  const [job, setJob] = useState<Job | null>(null);
+  return job ? <JobCard hero="storage" job={job} onEnd={() => {}} onClose={() => setJob(null)} /> : children(setJob);
+}
+const unfold = () => screen.getAllByRole("button", { name: /^Contenu de/ }).forEach((b) => fireEvent.click(b));
 const scan = () => fireEvent.click(screen.getByRole("button", { name: "Analyser" }));
 
 describe("modules branchés sur le moteur", () => {
@@ -201,27 +208,60 @@ describe("doublons et Corbeille", () => {
   });
   const box = (n: string) => screen.getByLabelText<HTMLInputElement>(`Choisir ${n} dans Images`);
 
+  const dups = (onGone = vi.fn()) =>
+    mount(
+      <Host>
+        {(run) => <ClutterManager scanId="l0" files={[]} dups={report()} active="dups" onActive={() => {}} run={run} onGone={onGone} />}
+      </Host>,
+    );
+
   it("rien n'est coché d'avance ; un exemplaire reste toujours ; un fichier protégé jamais", () => {
-    mount(<Duplicates report={report()} onGone={() => {}} />);
+    dups();
+    unfold();
     expect(screen.getAllByRole<HTMLInputElement>("checkbox").some((x) => x.checked)).toBe(false);
+    const menu = screen.getByLabelText<HTMLSelectElement>("Sélectionner :");
+    const on = () => ["a", "b", "c", "d", "e"].filter((n) => box(n).checked);
     fireEvent.click(box("a"));
-    expect(box("b").disabled).toBe(true);
     expect(box("d").disabled).toBe(true);
-    fireEvent.click(screen.getByText("Sélectionner les copies"));
-    expect(["a", "b", "c", "d", "e"].filter((n) => box(n).checked)).toEqual(["b", "e"]);
+    fireEvent.change(menu, { target: { value: "smart" } });
+    expect(on()).toEqual(["b", "e"]);
+    fireEvent.click(box("a"));
+    expect(on()).toEqual(["b", "e"]);
+    // « Tout » garde quand même un exemplaire de chaque groupe.
+    fireEvent.change(menu, { target: { value: "all" } });
+    expect(on()).toEqual(["b", "c", "e"]);
+  });
+  it("keepOne : à défaut de connaître l'exemplaire laissé, le plus ancien reste", () => {
+    expect([...keepOne(report().groups, new Set(["0", "1"]), new Set())]).toEqual(["1"]);
   });
   it("confirmation obligatoire, puis bilan et retrait des seuls fichiers partis", async () => {
     const onGone = vi.fn();
     const outcome = { contract: 3, operation_id: "x", mode: "recycle_bin", requested: 2, moved: 1, bytes_selected: 20, bytes_moved: 10, bytes_freed: 0, skipped: [{ reason: "last_copy", count: 1 }], warning: null } as CleanupOutcome;
     const call = vi.spyOn(api, "personalTrash").mockResolvedValue({ outcome, gone: [1] });
-    mount(<Duplicates report={report()} onGone={onGone} />);
+    dups(onGone);
+    unfold();
     fireEvent.click(box("b"));
+    fireEvent.click(box("e"));
     fireEvent.click(screen.getByText("Mettre à la Corbeille"));
     expect(call).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByText("Mettre à la Corbeille").at(-1)!);
     expect(await screen.findByText(/dernier exemplaire/)).toBeTruthy();
-    expect(call).toHaveBeenCalledWith("duplicates", "s1", [1]);
-    expect(onGone).toHaveBeenCalledWith([1]);
+    expect(screen.getByText("Une partie des fichiers est restée en place")).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("duplicates", "s1", [1, 4]);
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(onGone).toHaveBeenCalledWith("duplicates", [1]);
+    fireEvent.click(screen.getByText("Afficher l'historique"));
+    expect(screen.getAllByRole("img", { name: "Laissé en place" }).length).toBe(1);
+  });
+  it("un échec du moteur est un échec, pas un bilan vide", async () => {
+    vi.spyOn(api, "personalTrash").mockRejectedValue(new Error("disque parti"));
+    dups();
+    unfold();
+    fireEvent.click(box("b"));
+    fireEvent.click(screen.getByText("Mettre à la Corbeille"));
+    fireEvent.click(screen.getAllByText("Mettre à la Corbeille").at(-1)!);
+    expect(await screen.findByText("disque parti")).toBeTruthy();
+    expect(screen.getByText("L'opération n'a pas abouti")).toBeTruthy();
   });
   it("withoutFiles : un groupe à un seul exemplaire disparaît, la place gagnée suit", () => {
     const r = withoutFiles(report(), [1, 4]);
@@ -235,15 +275,18 @@ describe("restes d'une application désinstallée", () => {
     cleanup();
     vi.restoreAllMocks();
   });
-  const removal = { removed: true, scan_id: "l1", leftovers: [{ id: 0, display_path: "C:\\A", bytes: 10, files: 1 }, { id: 1, display_path: "C:\\B", bytes: 5, files: 2 }], registry: ["Truc", "Acme\\Truc"], leftovers_error: null };
+  const removal = { removed: true as const, scan_id: "l1", leftovers: [{ id: 0, display_path: "C:\\A", bytes: 10, files: 1 }, { id: 1, display_path: "C:\\B", bytes: 5, files: 2 }], registry: ["Truc", "Acme\\Truc"], leftovers_error: null };
+  const list: Removed[] = [{ name: "Truc", removal }];
+  const show = () => mount(<Host>{(run) => <LeftoversManager removed={list} run={run} onClean={() => {}} />}</Host>);
   it("rien n'est coché ; le mode des Réglages est relu et confirmé ; seuls les dossiers choisis partent", async () => {
     vi.spyOn(api, "settingsGet").mockResolvedValue({ deletion_mode: "permanent" } as Awaited<ReturnType<typeof api.settingsGet>>);
     const outcome = { contract: 3, operation_id: "x", mode: "permanent", requested: 2, moved: 2, bytes_selected: 5, bytes_moved: 5, bytes_freed: 5, skipped: [], warning: null } as CleanupOutcome;
     const call = vi.spyOn(api, "leftoversClean").mockResolvedValue({ outcome, registry_removed: 0, registry_failed: [] });
-    mount(<Leftovers name="Truc" removal={removal} onClose={() => {}} />);
+    show();
+    unfold();
     const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
     expect(boxes.some((b) => b.checked)).toBe(false);
-    fireEvent.click(boxes[1]);
+    fireEvent.click(boxes[2]);
     fireEvent.click(screen.getByText("Retirer les restes"));
     expect(await screen.findByText("Suppression définitive")).toBeTruthy();
     expect(call).not.toHaveBeenCalled();
@@ -254,8 +297,9 @@ describe("restes d'une application désinstallée", () => {
   it("registre seul : copie annoncée avant, échec affiché après", async () => {
     vi.spyOn(api, "settingsGet").mockResolvedValue({ deletion_mode: "permanent" } as Awaited<ReturnType<typeof api.settingsGet>>);
     const call = vi.spyOn(api, "leftoversClean").mockResolvedValue({ outcome: null, registry_removed: 1, registry_failed: ["Truc laissée en place"] });
-    mount(<Leftovers name="Truc" removal={removal} onClose={() => {}} />);
-    for (const i of [2, 3]) fireEvent.click(screen.getAllByRole("checkbox")[i]);
+    show();
+    unfold();
+    for (const i of [3, 4]) fireEvent.click(screen.getAllByRole("checkbox")[i]);
     fireEvent.click(screen.getByText("Retirer les restes"));
     expect(await screen.findByText(/une copie de chaque clé est gardée/)).toBeTruthy();
     expect(screen.queryByText("Suppression définitive")).toBeNull();

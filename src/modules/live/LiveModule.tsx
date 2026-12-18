@@ -3,20 +3,29 @@
 // moteur est affichée, jamais remplacée par une liste vide. Fonction absente du système : bouton
 // désactivé, avec le motif.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../../app/store";
 import { useChrome, type ChromeSpec } from "../../cmm5/chrome";
 import { ModuleIntro } from "../../cmm5/ModuleIntro";
 import { ScanButton } from "../../cmm5/ScanButton";
 import { INTROS, type Cmm5Module } from "../../cmm5/modules";
+import { JobCard, type Job } from "../../cmm5/job";
 import { ScanHero, Swap, minScan } from "../../cmm5/Swap";
 import type { HeroModule } from "../../components/HeroImage";
 import { ApiError } from "../../bridge/api";
 import { useI18n } from "../../i18n";
 import { useReducedMotion } from "../../motion-engine";
+import { Treated, type TreatedStore } from "./Board";
 import "./live.css";
 
 type Phase<T> = { s: "intro" } | { s: "scanning" } | { s: "results"; data: T } | { s: "error"; error: unknown };
+
+export interface DetailControl {
+  /** Lance une action : carte d'exécution, bilan, puis retour aux cartes. */
+  run: (job: Job) => void;
+  /** Change de groupe sans quitter la feuille. */
+  show: (key: string) => void;
+}
 
 export interface LiveModuleProps<T> {
   module: Cmm5Module;
@@ -37,7 +46,7 @@ export interface LiveModuleProps<T> {
   /** Écran plein cadre ouvert depuis les résultats (`null` : examen en feuille, `detail`). */
   scene?: (data: T, key: string, ctl: { back: () => void; setBusy: (on: boolean) => void; lock: (on: boolean) => void }) => ReactNode | null;
   /** Examen détaillé ouvert par « Examiner ». */
-  detail?: (data: T, key: string, update: (f: (data: T) => T) => void) => ReactNode;
+  detail?: (data: T, key: string, update: (f: (data: T) => T) => void, ctl: DetailControl) => ReactNode;
 }
 
 export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, alert, results, resultsBg = "results", sceneBg, scene, detail }: LiveModuleProps<T>) {
@@ -51,6 +60,11 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
   const [inner, setInner] = useState(false);
   /** Action en cours dont il faut attendre le bilan : pas de retour. */
   const [locked, setLocked] = useState(false);
+  const [job, setJob] = useState<{ job: Job; key: string; ended: boolean } | null>(null);
+  /** Cartes traitées pendant cette analyse (« OK », vidéo 5 min 34 s). */
+  const [treated, setTreated] = useState<ReadonlySet<string>>(new Set());
+  const memo = useRef<TreatedStore["memo"]>(new Map());
+  const treatedStore = useMemo<TreatedStore>(() => ({ done: treated, memo: memo.current }), [treated]);
   const run = useRef(0);
   const busy = useRef(false);
   const alive = useRef(true);
@@ -76,6 +90,9 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
     const t0 = performance.now();
     busy.current = true;
     setReview(null);
+    setJob(null);
+    setTreated(new Set());
+    memo.current.clear();
     setProgress("");
     setPhase({ s: "scanning" });
     try {
@@ -101,6 +118,7 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
     run.current++;
     busy.current = false;
     setReview(null);
+    setJob(null);
     setPhase({ s: "intro" });
   };
 
@@ -110,18 +128,19 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
     setInner(false);
     setLocked(false);
   };
-  const full = s === "results" && review !== null ? (scene?.(phase.data, review, { back: closeReview, setBusy: setInner, lock: setLocked }) ?? null) : null;
+  const acting = s === "results" ? job : null;
+  const full = s === "results" && review !== null && !acting ? (scene?.(phase.data, review, { back: closeReview, setBusy: setInner, lock: setLocked }) ?? null) : null;
   useChrome(
     s === "intro" || s === "error"
       ? { rail: false, bg: "intro" }
       : {
           rail: true,
           bg: s === "results" ? (full ? (sceneBg ?? "results") : resultsBg) : "results",
-          sheet: s === "results" && review !== null && !full,
+          sheet: s === "results" && review !== null && !full && !acting,
           title: spec ? t(spec.titleKey) : undefined,
-          badge: s === "scanning" || inner ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
+          badge: s === "scanning" || inner || (acting && !acting.ended) ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
           back:
-            s === "scanning"
+            s === "scanning" || acting
               ? undefined
               : review
                 ? locked ? undefined : { label: t("cm.back"), onClick: closeReview, icon: "chevron" }
@@ -149,9 +168,10 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
       </Swap>
     );
   }
-  const sheet = s === "results" && review !== null && !!detail && !full;
+  const sheet = s === "results" && review !== null && !!detail && !full && !acting;
   return (
-    <Swap id={s === "scanning" ? "scanning" : sheet ? "review" : full ? `plein-${review}` : "results"} level={s === "scanning" ? 1 : sheet ? 3 : 2}>
+    <Treated.Provider value={treatedStore}>
+    <Swap id={s === "scanning" ? "scanning" : acting ? "exec" : sheet ? "review" : full ? `plein-${review}` : "results"} level={s === "scanning" || acting ? 1 : sheet ? 3 : 2}>
     <div className="lv">
       {demo && (
         <p className="cm-demo" role="status">
@@ -165,14 +185,28 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
           <ScanHero module={hero} className="lv-hero mv-hero" />
           <ScanButton module={module} label={t("cm.btn.stop")} onClick={onStop} progress={null} />
         </section>
+      ) : acting ? (
+        <JobCard
+          hero={hero}
+          job={acting.job}
+          onEnd={(ok) => {
+            setJob((j) => j && { ...j, ended: true });
+            if (ok) setTreated((d) => new Set(d).add(acting.key));
+          }}
+          onClose={(next) => {
+            setJob(null);
+            setReview(next ?? null);
+          }}
+        />
       ) : full ? (
         full
       ) : review !== null && detail ? (
-        <div className="wm cm-sheet" data-sheet>{detail(phase.data, review, update)}</div>
+        detail(phase.data, review, update, { show: setReview, run: (j) => setJob({ job: j, key: review, ended: false }) })
       ) : (
         results(phase.data, setReview, update)
       )}
     </div>
     </Swap>
+    </Treated.Provider>
   );
 }

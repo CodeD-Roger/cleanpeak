@@ -39,6 +39,24 @@ import { useChrome } from "../cmm5/chrome";
 import { Swap } from "../cmm5/Swap";
 import "./smart-care.css";
 
+/** « Bienvenue » au premier lancement, « Heureux de vous revoir ! » dès qu'une analyse a été lancée une
+ *  fois (vidéo, 2 min 22 s puis 16 min 04 s). Lu une seule fois : le titre ne change pas en route. */
+const KNOWN = "cmm.deja-venu";
+const known = (() => {
+  try {
+    return localStorage.getItem(KNOWN) !== null;
+  } catch {
+    return false; // Stockage refusé : on souhaite simplement la bienvenue à chaque fois.
+  }
+})();
+const markKnown = () => {
+  try {
+    localStorage.setItem(KNOWN, "1");
+  } catch (e) {
+    console.warn("préférence d'accueil non enregistrée", e);
+  }
+};
+
 /** Arc = `CABasicAnimation("strokeEnd")` de CMProgressIndicator, 0,389 s EaseInEaseOut. */
 const STROKE_END_MS = 389;
 
@@ -266,9 +284,15 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         module="smart-care"
         signature={state === "intro"}
         demo={demo ? t("app.demo") : null}
-        title={state === "cancelled" ? t("cm.sc.cancelledTitle") : state === "error" ? t("cm.sc.errorTitle") : undefined}
-        subtitle={state === "cancelled" ? t("ss.cancelledText") : err}
-        button={{ label: t("cm.btn.scan"), onClick: () => void controller.current?.run() }}
+        title={state === "cancelled" ? t("cm.sc.cancelledTitle") : state === "error" ? t("cm.sc.errorTitle") : t(known ? "cm.sc.helloAgain" : "cm.sc.hello")}
+        subtitle={state === "cancelled" ? t("ss.cancelledText") : (err ?? t("cm.sc.helloText"))}
+        button={{
+          label: t("cm.btn.scan"),
+          onClick: () => {
+            markKnown();
+            void controller.current?.run();
+          },
+        }}
       />
       </Swap>
     );

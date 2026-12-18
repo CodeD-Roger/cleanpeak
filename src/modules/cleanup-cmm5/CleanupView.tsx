@@ -24,33 +24,30 @@
 // de nettoyage ou de lecture des Réglages affichée).
 
 import { outcomeComplete, scanHealth } from "../../app/scanHealth";
+import { ExecCard } from "../../cmm5/Exec";
+import { Manager, byFolder, type ManagerProps } from "../../cmm5/Manager";
 import { ModuleIntro } from "../../cmm5/ModuleIntro";
 import { ScanButton } from "../../cmm5/ScanButton";
 import { useChrome, type ChromeSpec } from "../../cmm5/chrome";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { ScanFeed, curves, strictScanFraction, useFrame } from "../../motion-engine";
 import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
-import { formatBytes, formatDate, formatNumber } from "../../lib/format";
+import { formatBytes, formatNumber } from "../../lib/format";
 import type { CandidateView, DeletionMode } from "../../bridge/types";
 import { api } from "../../bridge/api";
 import { Dialog } from "../../components/ui";
 import {
   filesByGroup,
   resultCards,
-  groupState,
   selectionTotals,
-  setMany,
-  toggleOne,
   visibleSelection,
   type CategorySummary,
   type GroupFiles,
 } from "./selection";
 import {
-  CLEANUP_CATEGORIES,
   CLEANUP_GROUPS,
   groupForRule,
-  isGroupAvailable,
   type CleanupCategoryId,
   type CleanupGroup,
 } from "./groups";
@@ -451,7 +448,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const scene = exec ? "exec" : hasJunk ? (review ? "review" : "results") : phase;
   return (
     <Swap id={scene} level={exec || phase === "scanning" ? 1 : scene === "review" ? 3 : 2}>
-    <section className={`cc5 cc5-${phase}${review ? " cc5-reviewing" : ""}`} aria-labelledby="cc5-heading" onKeyDown={onKeyDown}>
+    <section className={`cc5 cc5-${phase}${review ? " cc5-reviewing" : ""}`} aria-labelledby={review ? undefined : "cc5-heading"} aria-label={review ? tr("cc5.review.title") : undefined} onKeyDown={onKeyDown}>
       {demo && (
         <p className="cc5-demo" role="status">
           {t("app.demo")}
@@ -469,6 +466,8 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           selection={selection}
           onSelection={onSelection}
           selectedText={canClean ? `${selectedText} · ${modeText}` : selectedText}
+          notice={notice}
+          action={{ label: deletion.mode === "permanent" ? tr("cc5.btn.delete") : tr("cc5.btn.clean"), onClick: () => void onPrimary(), disabled: primaryDisabled, reason: disabledReason || undefined }}
           tr={tr}
           locale={locale}
         />
@@ -517,18 +516,30 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         </div>
       ) : exec ? (
         <ExecCard
+          hero="cleanup"
+          headingId="cc5-heading"
           done={phase === "done"}
           title={heading}
           text={text}
-          rows={sent.current}
-          tr={tr}
-          locale={locale}
+          historyTitle={t("exec.history", { module: tr("cc5.chrome.title") })}
+          rows={sent.current.map((r) => {
+            const g = CLEANUP_GROUPS.find((x) => x.id === r.id);
+            const o = controller.current?.outcome;
+            return {
+              id: r.id,
+              label: g ? tr(g.labelKey) : tr(`cc5.card.${r.id}`, { size: "" }),
+              icon: g ? groupIcon(g) : CATEGORY_ICON[r.id as CleanupCategoryId],
+              detail: formatBytes(r.selectedBytes, locale),
+              // Le moteur rend un bilan global : la coche par ligne n'est posée que si TOUT est parti.
+              state: phase !== "done" ? ("run" as const) : o && outcomeComplete(o) ? ("ok" as const) : undefined,
+            };
+          })}
           extra={phase === "done" && showBin && <RecycleBinPanel card={false} state={bin} blocked={binBlocked} tr={tr} locale={locale} />}
           actions={
             phase === "done" && (
               <>
                 <button type="button" className="cc5-glass-btn" onClick={() => go("recovery")}>
-                  {t("cm.sc.viewLog")}
+                  {t("menu.quarantine")}
                 </button>
                 <button type="button" className="cc5-glass-btn cc5-white" onClick={startOver}>
                   {tr("cc5.done.close")}
@@ -561,7 +572,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
 
       {phase === "scanning" ? (
         <ScanButton module="cleanup" label={t("cm.btn.stop")} onClick={cancelScan} progress={prog} />
-      ) : exec ? null : hasJunk ? (
+      ) : exec || (hasJunk && review) ? null : hasJunk ? (
         <ScanButton
           module="cleanup"
           label={deletion.mode === "permanent" ? tr("cc5.btn.delete") : tr("cc5.btn.clean")}
@@ -614,62 +625,6 @@ export function CleanupView(_props: CleanupViewProps = {}) {
       )}
     </section>
     </Swap>
-  );
-}
-
-/** Carte d'exécution (démonstration, 5 min 10 s) : petite illustration à gauche, ce qui part à
- *  droite ; à la fin l'illustration grandit et déborde de la carte, le bilan remplace la liste.
- *  Le moteur ne rend compte qu'à la fin : les lignes tournent, sans pourcentage inventé. */
-function ExecCard({
-  done,
-  title,
-  text,
-  rows,
-  actions,
-  extra,
-  tr,
-  locale,
-}: {
-  done: boolean;
-  title: string;
-  text: string;
-  rows: CategorySummary[];
-  actions: ReactNode;
-  extra: ReactNode;
-  tr: Tr;
-  locale: "fr" | "en";
-}) {
-  const more = rows.length - 5;
-  return (
-    <div className={`cc5-exec mv${done ? " cc5-exec-done" : ""}`} data-exec>
-      <div className="cc5-exec-glass" aria-hidden="true" />
-      <div className="cc5-exec-art" aria-hidden="true">
-        <HeroImage module="cleanup" state="intro" size={190} />
-      </div>
-      <div className="cc5-exec-body" key={done ? "done" : "run"}>
-        <h1 id="cc5-heading">{title}</h1>
-        <p>{text}</p>
-        {done ? (
-          extra
-        ) : (
-          <ul role="list">
-            {rows.slice(0, 5).map((r) => {
-              const g = CLEANUP_GROUPS.find((x) => x.id === r.id);
-              return (
-                <li key={r.id}>
-                  <img src={g ? groupIcon(g) : CATEGORY_ICON[r.id as CleanupCategoryId]} alt="" draggable={false} />
-                  <span>{g ? tr(g.labelKey) : tr(`cc5.card.${r.id}`, { size: "" })}</span>
-                  <small>{formatBytes(r.selectedBytes, locale)}</small>
-                  <i className="cc5-exec-pie" aria-hidden="true" />
-                </li>
-              );
-            })}
-            {more > 0 && <li className="cc5-exec-more">{tr("cc5.exec.more", { count: more })}</li>}
-          </ul>
-        )}
-      </div>
-      {actions && <div className="cc5-exec-foot">{actions}</div>}
-    </div>
   );
 }
 
@@ -727,7 +682,8 @@ function ResultCard({
   );
 }
 
-/** Examen détaillé : groupes à gauche, fichiers du groupe actif à droite (chacun cochable). */
+/** Gestionnaire de nettoyage (démonstration, 4 min 16 s et 5 min 10 s) : groupes trouvés à gauche,
+ *  fichiers rangés par dossier à droite. La case d'un dossier vaut pour tout son contenu. */
 function ReviewPanel({
   active,
   onActive,
@@ -735,6 +691,8 @@ function ReviewPanel({
   selection,
   onSelection,
   selectedText,
+  action,
+  notice,
   tr,
   locale,
 }: {
@@ -744,191 +702,52 @@ function ReviewPanel({
   selection: Set<string>;
   onSelection: (s: Set<string>) => void;
   selectedText: string;
+  action: ManagerProps["action"];
+  notice: string | null;
   tr: Tr;
   locale: "fr" | "en";
 }) {
-  const g = CLEANUP_GROUPS.find((x) => x.id === active) ?? null;
-  const gf = g ? groupsFiles.get(g.id) : undefined;
-  const hasData = !!gf && gf.files.length > 0;
-  const state = gf ? groupState(gf.files, selection) : "none";
-  const listId = `cc5-files-${active}`;
-  return (
-    <div className="cc5-review cm-sheet" data-sheet>
-      <aside className="cc5-rv-side">
-        <h1 id="cc5-heading" className="cc5-rv-title">
-          {tr("cc5.review.title")}
-        </h1>
-        <p className="cc5-rv-total" aria-live="polite">
-          {selectedText}
-        </p>
-        <div className="cc5-rv-groups">
-          {CLEANUP_CATEGORIES.map((cat) => (
-            <section key={cat.id} className="cc5-rv-cat" aria-label={tr(cat.titleKey)}>
-              <h2 className="cc5-rv-cat-title">{tr(cat.titleKey)}</h2>
-              <ul role="list">
-                {CLEANUP_GROUPS.filter((x) => x.category === cat.id).map((x) => {
-                  const xf = groupsFiles.get(x.id);
-                  const avail = isGroupAvailable(x);
-                  const data = avail && !!xf && xf.files.length > 0;
-                  const label = tr(x.labelKey);
-                  return (
-                    <li
-                      key={x.id}
-                      className={`cc5-rv-row${x.id === active ? " cc5-rv-row-on" : ""}${data ? "" : " cc5-rv-row-empty"}${avail ? "" : " cc5-rv-row-na"}`}
-                    >
-                      <TriCheckbox
-                        className="cc5-check"
-                        label={label}
-                        state={xf ? groupState(xf.files, selection) : "none"}
-                        disabled={!data}
-                        onChange={() => {
-                          if (!xf) return;
-                          onSelection(setMany(selection, xf.files, groupState(xf.files, selection) !== "all"));
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="cc5-rv-pick"
-                        aria-current={x.id === active ? "true" : undefined}
-                        onClick={() => onActive(x.id)}
-                      >
-                        <img src={groupIcon(x)} alt="" aria-hidden="true" draggable={false} />
-                        <span className="cc5-rv-label">{label}</span>
-                        {/* Groupe sans analyse sous Windows : « — », motif en infobulle et à droite. */}
-                        <span className="cc5-rv-size" title={avail ? undefined : tr(x.reasonKey ?? "cc5.unavailable.alpha")}>
-                          {data ? formatBytes(xf!.bytes, locale) : avail ? "0" : "—"}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </aside>
-      <div className="cc5-rv-main">
-        {g ? (
-          <>
-            <header className="cc5-rv-head">
-              <img src={groupIcon(g)} alt="" aria-hidden="true" draggable={false} />
-              <div>
-                <h2 className="cc5-rv-gtitle">{tr(g.labelKey)}</h2>
-                <p className="cc5-rv-gdesc">{tr(g.descriptionKey)}</p>
-                <p className="cc5-rv-gmeta">
-                  {hasData
-                    ? tr("cc5.group.files", {
-                        count: formatNumber(gf!.files.length, locale),
-                        size: formatBytes(gf!.bytes, locale),
-                      })
-                    : isGroupAvailable(g)
-                      ? tr("cc5.group.empty")
-                      : tr(g.reasonKey ?? "cc5.unavailable.alpha")}
-                </p>
-              </div>
-              {hasData && (
-                <label className="cc5-rv-all">
-                  <TriCheckbox
-                    className="cc5-check"
-                    label={tr("cc5.review.all")}
-                    state={state}
-                    disabled={false}
-                    onChange={() => onSelection(setMany(selection, gf!.files, state !== "all"))}
-                  />
-                  <span aria-hidden="true">{tr("cc5.review.all")}</span>
-                </label>
-              )}
-            </header>
-            {hasData && (
-              <FileList key={active} id={listId} files={gf!.files} selection={selection} onSelection={onSelection} tr={tr} locale={locale} />
-            )}
-          </>
-        ) : (
-          <p className="cc5-rv-gdesc">{tr("cc5.review.pick")}</p>
-        )}
-      </div>
-    </div>
+  const g = CLEANUP_GROUPS.find((x) => x.id === active);
+  const files = groupsFiles.get(active)?.files;
+  const items = useMemo(
+    () =>
+      byFolder(files ?? [], (f: CandidateView) => f.display_path, (f, name) => ({
+        id: f.id,
+        name,
+        size: f.size,
+        date: f.modified,
+        label: f.display_path,
+      })),
+    [files],
   );
-}
-
-/** Case à cocher à trois états (toutes / certaines / aucune) : `indeterminate` n'existe qu'en DOM. */
-function TriCheckbox({
-  className,
-  label,
-  state,
-  disabled,
-  onChange,
-}: {
-  className: string;
-  label: string;
-  state: "all" | "some" | "none";
-  disabled: boolean;
-  onChange: () => void;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = state === "some";
-  }, [state]);
   return (
-    <input
-      ref={ref}
-      type="checkbox"
-      className={className}
-      aria-label={label}
-      aria-checked={state === "some" ? "mixed" : state === "all"}
-      checked={state === "all"}
-      disabled={disabled}
-      onChange={onChange}
+    <Manager
+      title={g ? tr(g.labelKey) : ""}
+      text={g && tr(g.descriptionKey)}
+      groups={{
+        title: tr("cc5.review.title"),
+        text: tr("cc5.review.pick"),
+        active,
+        onActive,
+        list: CLEANUP_GROUPS.flatMap((x) => {
+          const xf = groupsFiles.get(x.id);
+          return xf?.files.length ? [{ id: x.id, name: tr(x.labelKey), icon: groupIcon(x), badge: formatBytes(xf.bytes, locale) }] : [];
+        }),
+      }}
+      items={items}
+      sorts={["size", "name", "date"]}
+      selected={selection}
+      onSelected={onSelection}
+      empty={tr("cc5.group.empty")}
+      summary={selectedText}
+      head={
+        notice && (
+          <p className="mg-text" role="alert">
+            {notice}
+          </p>
+        )
+      }
+      action={action}
     />
-  );
-}
-
-/** Une page = 200 lignes : une analyse de 30 000 fichiers temporaires reste fluide. */
-const PAGE = 200;
-
-function FileList({
-  id,
-  files,
-  selection,
-  onSelection,
-  tr,
-  locale,
-}: {
-  id: string;
-  files: readonly CandidateView[];
-  selection: Set<string>;
-  onSelection: (s: Set<string>) => void;
-  tr: Tr;
-  locale: "fr" | "en";
-}) {
-  const [shown, setShown] = useState(PAGE);
-  const rest = files.length - shown;
-  return (
-    <div className="cc5-files" id={id}>
-      <ul role="list">
-        {files.slice(0, shown).map((f) => (
-          <li key={f.id} className="cc5-file">
-            <label>
-              <input
-                type="checkbox"
-                className="cc5-check cc5-check-sm"
-                checked={selection.has(f.id)}
-                onChange={() => onSelection(toggleOne(selection, f.id))}
-              />
-              <span className="cc5-file-path" title={f.display_path}>
-                <bdi>{f.display_path}</bdi>
-              </span>
-            </label>
-            <span className="cc5-file-date">{formatDate(f.modified, locale)}</span>
-            <span className="cc5-file-size">{formatBytes(f.size, locale)}</span>
-          </li>
-        ))}
-      </ul>
-      {rest > 0 && (
-        <button type="button" className="cc5-glass-btn cc5-more" onClick={() => setShown((n) => n + PAGE)}>
-          {tr("cc5.results.more", { count: formatNumber(Math.min(PAGE, rest), locale), rest: formatNumber(rest, locale) })}
-        </button>
-      )}
-    </div>
   );
 }

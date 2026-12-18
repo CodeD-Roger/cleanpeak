@@ -845,3 +845,30 @@ button.sl-bubble:hover {
 .left-box .list-meta {
   white-space: normal;
 }
+
+/* Carte traitée (vidéo, 5 min 34 s) : elle s'assombrit, pastille verte « OK » en bas à gauche. */
+.lb-card {
+  transition: background-color 300ms linear;
+}
+.lb-done {
+  background: linear-gradient(160deg, #00000038, #00000024);
+}
+.lb-done .lb-art {
+  opacity: 0.55;
+}
+.lb-ok {
+  margin-right: auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  font-size: calc(15 * var(--u));
+  font-weight: 600;
+}
+.lb-ok::before {
+  content: "";
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
+  border-radius: 50%;
+  background: #3ddc6b;
+}

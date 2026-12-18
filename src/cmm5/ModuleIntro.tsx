@@ -1,11 +1,7 @@
-// Écran d'accueil d'un module CMM 5 : illustration à gauche, titre + sous-titre + puces à droite,
-// bouton universel en bas au centre de la zone de contenu. Gabarit commun à tous les modules
-// (kit presse `cmm.<module>.intro.jpg`, 2744 × 1740 px Retina, fenêtre 1256 × 754 pt) :
-//   - illustration : boîte carrée de 380 pt centrée à 25,1 % de la zone de contenu, 48,7 % en
-//     hauteur (Smart Care 743 px visibles pour 779 px utiles du HEIF 800 → 380 pt) ;
-//   - texte : bord gauche à 50,4 % de la zone de contenu, bloc centré verticalement sur l'image ;
-//   - bouton : centré sur la zone de contenu.
-// Toutes les mesures : docs/motion-design/mesures-kit-presse.md §3.
+// Écran d'accueil d'un module CMM 5 : illustration au centre, titre et une phrase dessous, bouton
+// universel en bas. Gabarit commun, d'après la démonstration de 20 min (2 min 22 s, 16 min 04 s…) en
+// points de la fenêtre 1256 × 754 : illustration de 405 pt centrée à 294 pt du haut, titre à 514 pt,
+// phrase à partir de 565 pt. Tout est remonté de 18 pt : ici le bouton ne déborde pas de la fenêtre.
 
 import type { CSSProperties, ReactNode } from "react";
 import { useI18n } from "../i18n";
@@ -34,7 +30,7 @@ export interface ModuleIntroProps {
   title?: string;
   /** Remplace le sous-titre officiel. */
   subtitle?: string;
-  /** Contenu sous les puces (mode de suppression, lien vers un panneau Windows…). */
+  /** Contenu sous la phrase (mode de suppression, lien vers un panneau Windows…). */
   extra?: ReactNode;
   /** « by MacPaw » en bas à droite (accueil Smart Care seulement, comme CMM 5). */
   signature?: boolean;
@@ -54,24 +50,14 @@ export function ModuleIntro({ module, button, title, subtitle, extra, signature,
         </p>
       )}
       <div className="cm-intro-hero mv" data-morph>
-        {hero && <HeroImage module={hero} state="intro" size={380} className="cm-intro-img" />}
-        {module === "smart-care" && !title && <Wiper />}
+        {hero && <HeroImage module={hero} state="intro" size={405} className="cm-intro-img" />}
+        {module === "smart-care" && button && !button.disabled && <Wiper />}
       </div>
       <div className="cm-intro-text mv" style={{ "--mv-i": 1 } as CSSProperties}>
         <h1 id={`cm-intro-${module}`} className="cm-intro-title">
           {title ?? (spec ? t(spec.titleKey) : "")}
         </h1>
         <p className="cm-intro-sub">{subtitle ?? (spec ? t(spec.subtitleKey) : "")}</p>
-        {spec && spec.bullets.length > 0 && !title && (
-          <ul className="cm-intro-list">
-            {spec.bullets.map((b) => (
-              <li key={b.key}>
-                {b.icon ? <img src={b.icon} alt="" aria-hidden="true" draggable={false} /> : <i aria-hidden="true" />}
-                <span>{t(b.key)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
         {extra && <div className="cm-intro-extra">{extra}</div>}
       </div>
       {button && <ScanButton module={module} {...button} />}

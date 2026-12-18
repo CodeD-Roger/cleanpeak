@@ -1075,3 +1075,19 @@ Planches (une image toutes les 6 s) : `~/atelier/projet-nettoyeur/2026-12-18-vid
 - 8:46 tâches d'entretien ; 9:40 éléments d'ouverture ; 10:40 Applications : cartes affichées PENDANT l'analyse ; 11:46 désinstallation.
 - 12:46 choix du dossier avant analyse ; 13:40 doublons avec aperçu du fichier.
 - 17:16 exécution dans la grille ; 17:22 « en pleine forme » ; 17:46 Assistant (santé, recommandations) ; 18:34 menu près de l'horloge ; 19:10 réglages à onglets.
+
+### Vidéo Moonlock de 10 min (ajoutée par CodeD-Roger le 2026-12-18 à 20:25 UTC) et décisions de la soirée
+Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-youtube/moonlock10/` (`pl/` = une image toutes les
+5 s, `b1.jpg` à `b3.jpg` = écrans nets). À reproduire comme la vidéo de 20 min (dessin seulement, rien d'extrait du logiciel) :
+- 2:05 film d'accueil (main, cinq bandes de couleur), 2:45 accueil « Bienvenue à bord » + « Explorer », 2:50 tableau de bord (violet au
+  départ, VERT « protégé » à 6:15), 3:00 réglages de l'analyse (type Approfondi / Équilibré / Rapide, archives…).
+- 3:45 **Protection du système** (olive, parapluie) : accueil → « Vérification des réglages… » → « 7 paramètres ont besoin de ton attention » →
+  feuille : réglages à gauche (pastilles « ✓ Terminé » / « En attente… »), mode d'emploi à droite, « Envoyer pour vérifier », pied « Dernière
+  vérification » + « Vérifier ». 6:20 **Coach sécurité** (indigo, feuilles) : 12 conseils, « Marché conclu ».
+- 6:45 Inspecteur réseau (vert) et 7:20 VPN (bleu) : **non repris** (il faut des serveurs et un filtrage réseau réels ; pas de faux bouton).
+- 8:10 détecteur : menu Rapide / Équilibré / Approfondi / Configurer qui s'ouvre vers le haut ; anneau de progression autour du bouton.
+- Décisions : tous les accueils passent à l'**image centrée, texte dessous, sans puces** (vidéo de 20 min) ; Protection suit la vidéo de 20 min, avec
+  Moonlock comme outil d'analyse à l'intérieur. Briques communes en cours : `src/cmm5/Manager.tsx` (feuille « Gestionnaire »), `src/cmm5/Exec.tsx`.
+- CI de la branche (run 50378808438, avant les derniers correctifs) : Windows 30/31, Linux 10/12 ; EICAR détecté sur les deux. À relancer.
+- Codex, l'un après l'autre, dans `worktree-entretien` (branche `entretien`) : `maintenance.rs` puis `hardening.rs` ; missions et comptes rendus dans
+  `~/atelier/projet-nettoyeur/2026-12-18-entretien/`. À relire avant fusion.
