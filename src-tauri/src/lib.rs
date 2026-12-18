@@ -14,6 +14,7 @@ use cleanpeak_core::personal::{find_duplicates, DuplicateReport, Duplicates};
 use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
+use cleanpeak_platform::clamav;
 use cleanpeak_platform::system::Sampler;
 use cleanpeak_platform::{
     Capabilities, InstalledApp, PlatformError, RecycleBin, SecurityStatus, StartupEntry,
@@ -107,6 +108,7 @@ struct Inner {
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
+    clam: ClamState,
     defender_running: AtomicBool,
     defender_cancel: AtomicBool,
 }
@@ -1026,6 +1028,169 @@ async fn security_status() -> Res<SecurityStatus> {
     blocking(|| cleanpeak_platform::security::status().map_err(platform_err)).await
 }
 
+type ClamSelection =
+    std::collections::HashMap<String, (cleanpeak_core::personal::PersonalFile, String)>;
+
+#[derive(Default)]
+struct ClamState {
+    session: Mutex<Option<(std::time::Instant, ClamSelection)>>,
+    cancel: AtomicBool,
+}
+
+fn clam_error(e: std::io::Error) -> IpcError {
+    err("clamav", e.to_string())
+}
+
+async fn clam_job<T: Send + 'static>(
+    state: State<'_, AppState>,
+    job: impl FnOnce(&Inner, &std::path::Path, &mut Option<(std::time::Instant, ClamSelection)>) -> Res<T>
+        + Send
+        + 'static,
+) -> Res<T> {
+    let s = state.0.clone();
+    blocking(move || {
+        let data = s
+            .data_dir
+            .as_deref()
+            .ok_or_else(|| err("clamav", "dossier de données introuvable"))?;
+        let mut session = s
+            .clam
+            .session
+            .try_lock()
+            .map_err(|_| err("busy", "ClamAV occupé"))?;
+        s.clam.cancel.store(false, Ordering::SeqCst);
+        job(&s, data, &mut session)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn clamav_status(state: State<'_, AppState>) -> Res<clamav::Status> {
+    clam_job(state, |_, data, _| clamav::status(data).map_err(clam_error)).await
+}
+
+#[tauri::command]
+async fn clamav_install(app: AppHandle, state: State<'_, AppState>) -> Res<clamav::Status> {
+    clam_job(state, move |s, data, _| {
+        let mut error = None;
+        let status = clamav::install(data, &s.clam.cancel, |p| {
+            if let Err(e) = app.emit("clamav-progress", p) {
+                error = Some(err("event", e.to_string()));
+            }
+        })
+        .map_err(clam_error)?;
+        error.map_or(Ok(status), Err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn clamav_update(app: AppHandle, state: State<'_, AppState>) -> Res<clamav::Status> {
+    clam_job(state, move |s, data, _| {
+        let mut error = None;
+        let status = clamav::update_db(data, &s.clam.cancel, |p| {
+            if let Err(e) = app.emit("clamav-progress", p) {
+                error = Some(err("event", e.to_string()));
+            }
+        })
+        .map_err(clam_error)?;
+        error.map_or(Ok(status), Err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn clamav_scan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mode: clamav::Mode,
+) -> Res<clamav::Scan> {
+    clam_job(state, move |s, data, session| {
+        *session = None;
+        let mut paths = Vec::new();
+        if mode == clamav::Mode::Folder {
+            let picked = app
+                .dialog()
+                .file()
+                .blocking_pick_folder()
+                .ok_or_else(|| err("cancelled", "sélection annulée"))?;
+            paths.push(
+                picked
+                    .into_path()
+                    .map_err(|e| err("invalid", e.to_string()))?,
+            );
+        }
+        let mut event_error = None;
+        let mut report = clamav::scan(&paths, mode, data, &s.clam.cancel, |p| {
+            if let Err(e) = app.emit("clamav-progress", p) {
+                event_error = Some(e.to_string());
+            }
+        });
+        if let Some(message) = event_error {
+            report.incomplete = true;
+            report.reason.get_or_insert(message);
+        }
+        let settings = s.settings();
+        let mut files = ClamSelection::new();
+        for hit in &mut report.detections {
+            if let Some(file) = hit.candidate.take().filter(|f| {
+                s.engine
+                    .as_ref()
+                    .is_ok_and(|e| e.antivirus_allowed(f, &settings))
+            }) {
+                let id = cleanpeak_core::engine::random_id();
+                files.insert(id.clone(), (file, hit.signature.clone()));
+                hit.id = Some(id);
+            }
+        }
+        *session = Some((std::time::Instant::now(), files));
+        Ok(report)
+    })
+    .await
+}
+
+#[tauri::command]
+fn clamav_cancel(state: State<AppState>) {
+    state.0.clam.cancel.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+async fn clamav_quarantine(state: State<'_, AppState>, ids: Vec<String>) -> Res<CleanupOutcome> {
+    #[cfg(not(windows))]
+    {
+        let _ = (state, ids);
+        Err(err(
+            "unsupported",
+            "quarantaine disponible sous Windows uniquement",
+        ))
+    }
+    #[cfg(windows)]
+    clam_job(state, move |s, data, session| {
+        let invalid = || err("plan_invalid", "sélection ClamAV invalide");
+        let (start, mut files) = session.take().ok_or_else(invalid)?;
+        if start.elapsed().as_secs() >= 1800 {
+            return Err(err("plan_expired", "analyse expirée"));
+        }
+        let engine = s.engine()?;
+        let mut chosen = Vec::new();
+        for id in ids {
+            let (file, signature) = files.remove(&id).ok_or_else(invalid)?;
+            if !engine.antivirus_allowed(&file, &s.settings()) {
+                return Err(invalid());
+            }
+            clamav::confirm(data, &file, &signature, &s.clam.cancel).map_err(clam_error)?;
+            chosen.push(file);
+        }
+        if s.clam.cancel.load(Ordering::SeqCst) {
+            return Err(err("cancelled", "opération arrêtée"));
+        }
+        engine
+            .quarantine_detections(&chosen, &s.settings())
+            .map_err(|e| err(e.code(), e.to_string()))
+    })
+    .await
+}
+
 /// Analyse antivirus rapide par Microsoft Defender ; rend la main à la fin.
 #[tauri::command]
 async fn defender_scan(state: State<'_, AppState>) -> Res<cleanpeak_platform::DefenderScan> {
@@ -1154,6 +1319,7 @@ pub fn run() {
         )
         .map(|e| {
             e.with_app_check(cleanpeak_platform::system::any_process_running)
+                .with_antivirus_root(cleanpeak_platform::roots::home_dir())
                 .with_personal_protected(cleanpeak_platform::roots::system_dirs())
                 .with_leftover_roots(cleanpeak_platform::roots::leftover_roots())
         })
@@ -1178,6 +1344,7 @@ pub fn run() {
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
+        clam: ClamState::default(),
         defender_running: AtomicBool::new(false),
         defender_cancel: AtomicBool::new(false),
     }));
@@ -1225,6 +1392,12 @@ pub fn run() {
             security_status,
             defender_scan,
             defender_cancel,
+            clamav_status,
+            clamav_install,
+            clamav_update,
+            clamav_scan,
+            clamav_cancel,
+            clamav_quarantine,
             recycle_bin_status,
             recycle_bin_empty,
             open_panel,

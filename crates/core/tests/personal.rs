@@ -199,3 +199,38 @@ fn a_duplicate_goes_to_the_recycle_bin_and_the_other_stays() {
         assert_eq!(o.skipped[0].reason, SkipReason::Unsupported);
     }
 }
+
+#[test]
+fn antivirus_guards_and_restore() {
+    use cleanpeak_core::{
+        personal::PersonalFile,
+        safefs::{probe, Expected},
+    };
+    let e = env();
+    let engine = engine(&e).with_antivirus_root(Some(e.home.clone()));
+    let file = |path: PathBuf| PersonalFile {
+        root: e.home.clone(),
+        expected: Expected::from_facts(&probe(&path).unwrap()),
+        path,
+    };
+    let system = file(put(&e.system.join("system"), 1, 128));
+    let settings = Settings::default();
+    assert!(engine.quarantine_detections(&[system], &settings).is_err());
+    let path = put(&e.home.join("test"), 1, 128);
+    let stale = file(path.clone());
+    put(&path, 2, 256);
+    assert_eq!(
+        engine
+            .quarantine_detections(&[stale], &settings)
+            .unwrap()
+            .moved,
+        0
+    );
+    let out = engine
+        .quarantine_detections(&[file(path.clone())], &settings)
+        .unwrap();
+    assert_eq!(out.moved, 1);
+    assert!(!path.exists());
+    assert_eq!(engine.restore(&out.operation_id, None).unwrap().restored, 1);
+    assert_eq!(std::fs::read(path).unwrap(), vec![2; 256]);
+}
