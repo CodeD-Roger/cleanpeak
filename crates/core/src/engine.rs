@@ -147,7 +147,7 @@ impl Engine {
             rules: builtin_rules(),
             _instance_lock: lock,
         };
-        let repaired = engine.quarantine.recover();
+        let repaired = engine.quarantine.recover()?;
         if repaired > 0 {
             let _ = engine.history.append(&HistoryEntry {
                 id: operation_id(),

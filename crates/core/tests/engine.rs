@@ -96,7 +96,7 @@ fn cleanup_moves_to_quarantine_and_reports_honest_metrics() {
     assert_eq!(out.bytes_moved, 1500);
     assert_eq!(out.bytes_freed, 0, "la quarantaine ne libère rien");
     assert!(!e.temp.join("a.tmp").exists());
-    let ops = eng.quarantine().list().operations;
+    let ops = eng.quarantine().list().unwrap().operations;
     assert_eq!(ops.len(), 1);
     assert_eq!(ops[0].in_quarantine, 2);
 }
@@ -314,7 +314,7 @@ fn restore_brings_files_back_without_overwriting() {
         vec![7u8; 10]
     );
     assert!(e.temp.join("b.tmp").exists());
-    let ops = eng.quarantine().list().operations;
+    let ops = eng.quarantine().list().unwrap().operations;
     assert_eq!(ops[0].in_quarantine, 0);
     assert_eq!(ops[0].restored, 2);
     // Une seconde restauration ne fait rien.
@@ -490,7 +490,7 @@ fn crash_during_cleanup_is_recovered() {
     // Simule un arrêt brutal juste après le déplacement du premier fichier.
     std::fs::rename(&f, e.data.join("quarantine/1-crash/files/0")).unwrap();
     let eng = engine(&e);
-    let ops = eng.quarantine().list().operations;
+    let ops = eng.quarantine().list().unwrap().operations;
     assert_eq!(ops.len(), 1);
     assert_eq!(ops[0].in_quarantine, 1);
     assert!(g.exists());
@@ -600,7 +600,7 @@ fn tampered_manifest_is_reported_and_cannot_redirect_restore() {
     let mut v: serde_json::Value = serde_json::from_str(&original).unwrap();
     v["operation_id"] = serde_json::json!("1-other");
     std::fs::write(&mpath, serde_json::to_vec(&v).unwrap()).unwrap();
-    let l = eng.quarantine().list();
+    let l = eng.quarantine().list().unwrap();
     assert_eq!(l.invalid_manifests, 1);
     assert!(eng.restore(&out.operation_id, None).is_err());
     // 3. Manifeste d'origine : la restauration fonctionne.
@@ -640,7 +640,7 @@ fn interrupted_restore_is_reconciled() {
     )
     .unwrap();
     let eng = engine(&e);
-    let ops = eng.quarantine().list().operations;
+    let ops = eng.quarantine().list().unwrap().operations;
     assert_eq!(ops[0].restored, 1);
     assert_eq!(ops[0].unresolved, 0);
 }
@@ -679,4 +679,21 @@ fn a_single_selected_file_is_the_only_one_moved() {
     assert_eq!((o.requested, o.moved, o.bytes_moved), (1, 1, 20));
     assert!(e.temp.join("keep.tmp").exists());
     assert!(!e.temp.join("go.tmp").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_quarantine_is_an_error_not_an_empty_list() {
+    // Audit Codex E7 : une quarantaine illisible passait pour vide.
+    use std::os::unix::fs::PermissionsExt;
+    let e = env();
+    let eng = engine(&e);
+    let base = eng.quarantine().base().to_path_buf();
+    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let res = eng.quarantine().list();
+    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
+    // root lit tout : le test n'a de sens que pour un utilisateur ordinaire.
+    if unsafe { libc::geteuid() } != 0 {
+        assert!(res.is_err());
+    }
 }

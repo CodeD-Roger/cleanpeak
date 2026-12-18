@@ -249,7 +249,13 @@ async fn cleanup_execute(
 #[tauri::command]
 async fn quarantine_list(state: State<'_, AppState>) -> Res<QuarantineList> {
     let s = state.0.clone();
-    blocking(move || Ok(s.engine()?.quarantine().list())).await
+    blocking(move || {
+        s.engine()?
+            .quarantine()
+            .list()
+            .map_err(|e| err("quarantine_unreadable", format!("quarantaine illisible : {e}")))
+    })
+    .await
 }
 
 #[tauri::command]

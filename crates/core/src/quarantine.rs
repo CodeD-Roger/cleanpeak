@@ -206,23 +206,28 @@ impl Quarantine {
         res.map(|_| ())
     }
 
-    fn op_ids(&self) -> (Vec<String>, u64) {
+    /// Opérations présentes. Une quarantaine inexistante est vide ; une quarantaine ILLISIBLE est
+    /// une erreur (audit Codex E7 : elle passait pour vide). Une entrée illisible est comptée.
+    fn op_ids(&self) -> std::io::Result<(Vec<String>, u64)> {
         let mut ids = vec![];
         let mut invalid = 0;
-        if let Ok(entries) = std::fs::read_dir(&self.base) {
-            for e in entries.flatten() {
-                match e.file_name().to_str() {
-                    Some(n) if valid_op_id(n).is_ok() => ids.push(n.to_owned()),
-                    // Fichiers temporaires ou intrus à la racine : signalés.
-                    _ => invalid += 1,
-                }
+        let entries = match std::fs::read_dir(&self.base) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((ids, 0)),
+            Err(e) => return Err(e),
+        };
+        for e in entries {
+            match e.as_ref().ok().and_then(|e| e.file_name().to_str().map(str::to_owned)) {
+                Some(n) if valid_op_id(&n).is_ok() => ids.push(n),
+                // Fichiers temporaires, intrus à la racine ou entrées illisibles : signalés.
+                _ => invalid += 1,
             }
         }
-        (ids, invalid)
+        Ok((ids, invalid))
     }
 
-    pub fn list(&self) -> QuarantineList {
-        let (ids, mut invalid) = self.op_ids();
+    pub fn list(&self) -> std::io::Result<QuarantineList> {
+        let (ids, mut invalid) = self.op_ids()?;
         let mut operations = vec![];
         for id in ids {
             let m = match self.load(&id) {
@@ -275,16 +280,16 @@ impl Quarantine {
             }
         }
         operations.sort_by_key(|o| std::cmp::Reverse(o.created_at));
-        QuarantineList {
+        Ok(QuarantineList {
             operations,
             invalid_manifests: invalid,
-        }
+        })
     }
 
     /// Réconcilie les opérations interrompues. Renvoie le nombre d'opérations réparées.
-    pub fn recover(&self) -> usize {
+    pub fn recover(&self) -> std::io::Result<usize> {
         let mut repaired = 0;
-        let (ids, _) = self.op_ids();
+        let (ids, _) = self.op_ids()?;
         for id in ids {
             let Ok(mut m) = self.load(&id) else { continue };
             let open = m.state == OpState::InProgress
@@ -341,7 +346,7 @@ impl Quarantine {
                 repaired += 1;
             }
         }
-        repaired
+        Ok(repaired)
     }
 
     /// Restaure tout ou partie d'une opération. Jamais d'écrasement : en cas de collision,
