@@ -67,6 +67,22 @@ pub async fn update_check(app: AppHandle, pending: State<'_, Pending>) -> Res<Up
     Ok(UpdateCheck { current, available })
 }
 
+/// Libère la réservation d'installation à la sortie de la commande (échec).
+struct Reservation<'a>(&'a AtomicBool);
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Dégèle le moteur que cette installation a gelé (échec).
+struct Frozen<'a>(&'a cleanpeak_core::Engine);
+impl Drop for Frozen<'_> {
+    fn drop(&mut self) {
+        self.0.unfreeze();
+    }
+}
+
 /// Télécharge, vérifie la signature, installe puis relance. Sous Windows, l'installateur NSIS
 /// (mode passif) ferme l'application et la relance lui-même : cette commande ne revient pas.
 #[tauri::command]
@@ -75,41 +91,44 @@ pub async fn update_install(
     pending: State<'_, Pending>,
     state: State<'_, crate::AppState>,
 ) -> Res<()> {
-    // Jamais pendant un nettoyage ou une restauration (audit Codex E10) : le moteur refuse s'il
-    // travaille, puis n'accepte plus aucune opération jusqu'au redémarrage (ou à l'échec).
-    let engine = state.0.engine().ok();
-    if let Some(eng) = engine {
-        eng.freeze().map_err(|_| {
-            err(
-                "busy",
-                "une analyse, un nettoyage ou une restauration est en cours : réessayez à la fin",
-            )
-        })?;
+    // Une seule installation : réservée AVANT de toucher au moteur ou à la mise à jour trouvée, et
+    // libérée par celle qui l'a réservée, quelle que soit la sortie (revue Codex E17).
+    if pending.installing.swap(true, Ordering::SeqCst) {
+        return Err(err("busy", "installation déjà en cours"));
     }
-    let unfreeze = || {
-        if let Some(eng) = engine {
-            eng.unfreeze();
+    let _reservation = Reservation(&pending.installing);
+    // Une autre fenêtre tient le moteur : elle peut être en plein nettoyage, on ne peut pas la geler.
+    if state.0.other_instance {
+        return Err(err(
+            "busy",
+            "l'application est déjà ouverte dans une autre fenêtre : fermez-la avant d'installer",
+        ));
+    }
+    // Jamais pendant un nettoyage ou une restauration (audit Codex E10) : le moteur refuse s'il
+    // travaille, puis n'accepte plus aucune opération jusqu'au redémarrage (ou à l'échec). Moteur
+    // indisponible pour une autre raison : aucune opération possible, et la mise à jour est
+    // peut-être justement le correctif.
+    let _freeze = match state.0.engine() {
+        Ok(eng) => {
+            eng.freeze().map_err(|_| {
+                err(
+                    "busy",
+                    "une analyse, un nettoyage ou une restauration est en cours : réessayez à la fin",
+                )
+            })?;
+            Some(Frozen(eng))
         }
+        Err(_) => None,
     };
-    let update = match pending
+    let update = pending
         .update
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .take()
-    {
-        Some(u) => u,
-        None => {
-            unfreeze();
-            return Err(err("no_update", "aucune mise à jour vérifiée à installer"));
-        }
-    };
-    if pending.installing.swap(true, Ordering::SeqCst) {
-        // Une autre installation tient déjà le moteur gelé : ne pas le dégeler ici.
-        return Err(err("busy", "installation déjà en cours"));
-    }
+        .ok_or_else(|| err("no_update", "aucune mise à jour vérifiée à installer"))?;
     let mut downloaded: u64 = 0;
     let emitter = app.clone();
-    let result = update
+    update
         .download_and_install(
             move |chunk, total| {
                 downloaded += chunk as u64;
@@ -117,11 +136,7 @@ pub async fn update_install(
             },
             || {},
         )
-        .await;
-    if let Err(e) = result {
-        pending.installing.store(false, Ordering::SeqCst);
-        unfreeze();
-        return Err(err("update_install", e));
-    }
+        .await
+        .map_err(|e| err("update_install", e))?;
     app.restart();
 }

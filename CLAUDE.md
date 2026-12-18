@@ -951,3 +951,8 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   étendu, désinstallateur + restes, démarrage activable, doublons, Defender ; (3) Entretien intelligent sur
   les 5 modules ; (4) portage Linux + installateur ; (5) cloud.
 - Bout en bout Linux : 10/10 (run 50308257491).
+- **Sécurité de la suppression (18/12, fait, branche `audit-fonctionnel`)** : E12 = chemin réel EXACT exigé
+  (`safefs::same_path`) ; E13 = `$I` tenu par son handle ; E16 = `crates/core/src/journal.rs`
+  (`<données>/operations/*.jsonl`, intention synchronisée par lots de 64, reprise qui constate sans jamais
+  relancer) ; E17 = installation réservée d'abord, refusée si une autre fenêtre tient le moteur ; E20 =
+  `safefs::DirGuard` sur les dossiers de quarantaine. Restent : E14/E15 (Corbeille, vrai Windows), M13-M21.

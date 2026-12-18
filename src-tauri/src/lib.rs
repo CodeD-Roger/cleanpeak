@@ -87,6 +87,8 @@ impl Default for Prefs {
 
 struct Inner {
     engine: Result<Engine, String>,
+    /// Une autre fenêtre de l'application tient déjà le moteur.
+    other_instance: bool,
     data_dir: Option<PathBuf>,
     prefs: Mutex<Prefs>,
     /// Dernier échec de la purge automatique, affiché dans Réglages (jamais avalé).
@@ -722,17 +724,22 @@ fn spawn_auto_purge(s: Arc<Inner>) {
 pub fn run() {
     let data_dir = cleanpeak_platform::roots::data_dir();
     let (prefs, prefs_warning) = load_prefs(&data_dir);
+    let mut other_instance = false;
     let engine = match &data_dir {
         Some(d) => Engine::new(
             cleanpeak_platform::roots::cleanup_roots(),
             d,
             cleanpeak_platform::capabilities().cleanup,
         )
-        .map_err(|e| format!("moteur indisponible : {e}")),
+        .map_err(|e| {
+            other_instance = e.kind() == std::io::ErrorKind::WouldBlock;
+            format!("moteur indisponible : {e}")
+        }),
         None => Err("dossier de données introuvable".to_string()),
     };
     let state = AppState(Arc::new(Inner {
         engine,
+        other_instance,
         data_dir,
         prefs: Mutex::new(prefs),
         auto_purge_error: Mutex::new(None),

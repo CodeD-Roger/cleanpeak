@@ -169,7 +169,21 @@ pub fn mtime_secs(meta: &Metadata) -> Option<i64> {
     }
 }
 
-pub use imp::{delete_verified, move_verified, probe, recycle_verified};
+pub use imp::{delete_verified, move_verified, probe, recycle_verified, DirGuard};
+
+/// Le chemin réel d'un fichier ouvert est-il exactement celui qu'on attend ? Plus strict que « sous
+/// la racine » : un dossier intermédiaire redirigé entre l'analyse et l'action est refusé, donc les
+/// exclusions vérifiées sur le chemin analysé valent pour le fichier réel (revue Codex E12).
+fn same_path(a: &Path, b: &Path) -> bool {
+    fn plain(p: &Path) -> std::ffi::OsString {
+        #[cfg(windows)]
+        if let Some(s) = p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+            return s.into();
+        }
+        p.as_os_str().to_owned()
+    }
+    plain(a) == plain(b)
+}
 
 /// Fichier d'information `$I` de la Corbeille Windows (format 2, Windows 10 et suivants) :
 /// version (2), taille, date de suppression (FILETIME), longueur du chemin en caractères UTF-16
@@ -224,6 +238,21 @@ mod imp {
         }
     }
 
+    /// Dossier vérifié (vrai dossier, au chemin exact attendu). Unix : contrôle à l'ouverture.
+    pub struct DirGuard(#[allow(dead_code)] std::fs::File);
+    impl DirGuard {
+        pub fn open(dir: &Path) -> io::Result<Self> {
+            let f = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY)
+                .open(dir)?;
+            match real_path(f.as_raw_fd(), dir) {
+                Ok(real) if same_path(dir, &real) => Ok(Self(f)),
+                _ => Err(io::Error::other("dossier redirigé")),
+            }
+        }
+    }
+
     /// Relève les faits d'un chemin sans suivre de lien.
     pub fn probe(path: &Path) -> io::Result<FileFacts> {
         Ok(facts(&std::fs::symlink_metadata(path)?))
@@ -254,7 +283,8 @@ mod imp {
             .map_err(map_io)?;
         let f = facts(&file.metadata().map_err(map_io)?);
         check_facts(&f, expected)?;
-        if !is_within(root, &real_path(file.as_raw_fd(), src)?) {
+        let real = real_path(file.as_raw_fd(), src)?;
+        if !is_within(root, &real) || !same_path(src, &real) {
             return Err(SkipReason::OutsideRoot);
         }
         let dir = std::fs::OpenOptions::new()
@@ -319,7 +349,8 @@ mod imp {
             .open(src)
             .map_err(map_io)?;
         check_facts(&facts(&file.metadata().map_err(map_io)?), expected)?;
-        if !is_within(root, &real_path(file.as_raw_fd(), src)?) {
+        let real = real_path(file.as_raw_fd(), src)?;
+        if !is_within(root, &real) || !same_path(src, &real) {
             return Err(SkipReason::OutsideRoot);
         }
         drop(file);
@@ -385,11 +416,14 @@ fn check_facts(f: &FileFacts, expected: &Expected) -> Result<(), SkipReason> {
 #[cfg(windows)]
 mod imp {
     use super::*;
+    use std::io::Write;
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS,
         ERROR_FILE_NOT_FOUND, ERROR_LOCK_VIOLATION, ERROR_NOT_SAME_DEVICE, ERROR_PATH_NOT_FOUND,
-        ERROR_SHARING_VIOLATION, FILETIME, HANDLE, INVALID_HANDLE_VALUE,
+        ERROR_SHARING_VIOLATION, FILETIME, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FileDispositionInfo, FileRenameInfo, GetFileInformationByHandle,
@@ -406,6 +440,29 @@ mod imp {
             unsafe {
                 CloseHandle(self.0);
             }
+        }
+    }
+
+    /// Dossier tenu ouvert sans partage de suppression : tant que la garde vit, ni lui ni ses
+    /// parents ne peuvent être renommés ou remplacés par une jonction (revue Codex E20).
+    pub struct DirGuard(#[allow(dead_code)] Handle);
+    // Un HANDLE de fichier peut être utilisé et fermé depuis n'importe quel fil.
+    unsafe impl Send for DirGuard {}
+    impl DirGuard {
+        pub fn open(dir: &Path) -> io::Result<Self> {
+            let os = |c: u32| io::Error::from_raw_os_error(c as i32);
+            let h = open(
+                dir,
+                FILE_TRAVERSE | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+            )
+            .map_err(os)?;
+            if info(&h).map_err(os)?.kind != FileKind::Directory
+                || !same_path(dir, &final_path(&h).map_err(os)?)
+            {
+                return Err(io::Error::other("dossier redirigé"));
+            }
+            Ok(Self(h))
         }
     }
 
@@ -603,7 +660,7 @@ mod imp {
         let f = info(&h).map_err(map_err)?;
         check_facts(&f, expected)?;
         let real = final_path(&h).map_err(map_err)?;
-        if !is_within(root, &real) {
+        if !is_within(root, &real) || !same_path(src, &real) {
             return Err(SkipReason::OutsideRoot);
         }
         Ok((h, f, real))
@@ -614,19 +671,23 @@ mod imp {
     /// pas ses attributs). Le fichier disparaît à la fermeture du handle, unique (partage nul).
     pub fn delete_verified(src: &Path, expected: &Expected, root: &Path) -> Result<(), SkipReason> {
         let (h, _, _) = open_verified(src, expected, root)?;
+        dispose(h.0).map_err(map_err)
+    }
+
+    /// Marque pour suppression le fichier ouvert ; il disparaît à la fermeture du handle.
+    fn dispose(h: HANDLE) -> Result<(), u32> {
         let disp = FILE_DISPOSITION_INFO { DeleteFile: true };
         let ok = unsafe {
             SetFileInformationByHandle(
-                h.0,
+                h,
                 FileDispositionInfo,
                 &disp as *const _ as *const _,
                 std::mem::size_of::<FILE_DISPOSITION_INFO>() as u32,
             )
         };
         if ok == 0 {
-            return Err(map_err(unsafe { GetLastError() }));
+            return Err(unsafe { GetLastError() });
         }
-        drop(h);
         Ok(())
     }
 
@@ -686,29 +747,36 @@ mod imp {
             let r_path = bin_real.join(format!("$R{suffix}"));
             // `$I` d'abord (création exclusive) : sans lui l'Explorateur ne verrait pas l'élément.
             let info_bytes = recycle_info_v2(f.size, now_filetime, &plain);
-            match std::fs::OpenOptions::new()
+            // Le handle de `$I` reste ouvert, sans partage d'écriture ni de suppression, jusqu'à la
+            // fin : personne ne peut le retirer ou le modifier avant l'arrivée de `$R`, et un `$I`
+            // orphelin est retiré par CE handle, jamais par son chemin (revue Codex E13).
+            let mut info_file = match std::fs::OpenOptions::new()
                 .write(true)
+                .access_mode(GENERIC_WRITE | DELETE)
+                .share_mode(FILE_SHARE_READ)
                 .create_new(true)
                 .open(&i_path)
             {
-                Ok(mut file) => {
-                    use std::io::Write;
-                    if file
-                        .write_all(&info_bytes)
-                        .and_then(|_| file.sync_all())
-                        .is_err()
-                    {
-                        drop(file);
-                        let _ = std::fs::remove_file(&i_path);
-                        return Err(SkipReason::IoError);
-                    }
-                }
+                Ok(file) => file,
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(_) => return Err(SkipReason::AccessDenied),
+            };
+            let written = info_file
+                .write_all(&info_bytes)
+                .and_then(|_| info_file.sync_all());
+            let drop_info = |file: &std::fs::File| {
+                // Échec sans conséquence pour le fichier : un `$I` seul est ignoré par Windows.
+                if let Err(c) = dispose(file.as_raw_handle() as HANDLE) {
+                    eprintln!("cleanpeak: $I orphelin non retiré (erreur Win32 {c})");
+                }
+            };
+            if written.is_err() {
+                drop_info(&info_file);
+                return Err(SkipReason::IoError);
             }
             if let Err(c) = rename_by_handle(&h, &r_path) {
                 // Rien n'a bougé : on retire le `$I` orphelin.
-                let _ = std::fs::remove_file(&i_path);
+                drop_info(&info_file);
                 if c == ERROR_ALREADY_EXISTS || c == ERROR_FILE_EXISTS {
                     continue;
                 }

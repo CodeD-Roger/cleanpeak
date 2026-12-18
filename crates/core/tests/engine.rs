@@ -1152,3 +1152,76 @@ fn an_interrupted_restore_is_never_purged() {
     assert_eq!(out.restored, 1);
     assert!(e.temp.join("a.tmp").exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn file_reached_through_a_redirected_folder_is_refused_even_inside_the_root() {
+    // Revue Codex E12 : le dossier est déplacé puis remplacé par un lien vers son nouvel
+    // emplacement (éventuellement exclu), dans la MÊME racine : même fichier, autre chemin réel.
+    let e = env();
+    old_file(&e.temp.join("cache/a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    std::fs::rename(e.temp.join("cache"), e.temp.join("garde")).unwrap();
+    std::os::unix::fs::symlink(e.temp.join("garde"), e.temp.join("cache")).unwrap();
+    let out = eng
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Permanent,
+        )
+        .unwrap();
+    assert_eq!(out.moved, 0);
+    assert_eq!(out.skipped[0].reason, SkipReason::OutsideRoot);
+    assert!(e.temp.join("garde/a.tmp").exists());
+}
+
+#[test]
+fn permanent_mode_leaves_no_journal_once_recorded_and_refuses_without_one() {
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let ops = e.data.join("operations");
+    // Journal impossible à créer : rien n'est supprimé.
+    std::fs::write(&ops, b"").unwrap();
+    let r = scan(&eng, &Settings::default());
+    let s = Settings::default();
+    let err = eng.clean(&r.session_id, &ids(&r), &s, DeletionMode::Permanent);
+    assert!(matches!(err, Err(EngineError::Io(_))));
+    assert!(e.temp.join("a.tmp").exists());
+    std::fs::remove_file(&ops).unwrap();
+    let r = scan(&eng, &s);
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &s, DeletionMode::Permanent)
+        .unwrap();
+    assert_eq!((out.moved, out.warning), (1, None));
+    assert_eq!(std::fs::read_dir(&ops).unwrap().count(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn redirected_quarantine_folder_is_never_used() {
+    // Revue Codex E20 : le dossier d'une opération remplacé par un lien est refusé partout.
+    let e = env();
+    old_file(&e.temp.join("a.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let out = eng
+        .clean(
+            &r.session_id,
+            &ids(&r),
+            &Settings::default(),
+            DeletionMode::Quarantine,
+        )
+        .unwrap();
+    let op = eng.quarantine().base().join(&out.operation_id);
+    let elsewhere = e.lad.join("ailleurs");
+    std::fs::rename(&op, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &op).unwrap();
+    assert!(eng.restore(&out.operation_id, None).is_err());
+    let p = eng.purge_items(&[(out.operation_id.clone(), 0)]).unwrap();
+    assert_eq!(p.purged, 0);
+    assert!(p.warning.is_some());
+    assert!(elsewhere.join("files/0").exists());
+}

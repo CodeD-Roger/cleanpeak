@@ -1,6 +1,7 @@
 //! Orchestration : session d'analyse à usage unique, nettoyage réversible, historique.
 
 use crate::history::{History, HistoryEntry, OpKind, OpStatus};
+use crate::journal::{self, Intent, Journal};
 use crate::model::{
     count_skips, now_secs, CandidateView, CleanupOutcome, DeletionMode, PurgeOutcome, ScanProgress,
     ScanReport, SkipReason, CONTRACT_VERSION,
@@ -63,6 +64,8 @@ pub struct Engine {
     roots: Roots,
     quarantine: Quarantine,
     history: History,
+    /// Journaux des suppressions définitives et envois à la Corbeille en cours.
+    operations: PathBuf,
     protected: Vec<PathBuf>,
     mutation_enabled: bool,
     ttl: Duration,
@@ -140,6 +143,7 @@ impl Engine {
         let engine = Self {
             roots,
             history: History::new(&data_canon),
+            operations: data_canon.join("operations"),
             protected: vec![data_canon, quarantine.base().to_path_buf()],
             quarantine,
             mutation_enabled,
@@ -150,6 +154,7 @@ impl Engine {
             rules: builtin_rules(),
             _instance_lock: lock,
         };
+        engine.recover_operations()?;
         let repaired = engine.quarantine.recover()?;
         if repaired > 0 {
             let _ = engine.history.append(&HistoryEntry {
@@ -167,6 +172,115 @@ impl Engine {
             });
         }
         Ok(engine)
+    }
+
+    /// Consigne dans l'historique les suppressions interrompues par un arrêt brutal.
+    fn recover_operations(&self) -> std::io::Result<()> {
+        let (past, _) = self.history.recent(usize::MAX)?;
+        let known: HashSet<String> = past
+            .into_iter()
+            .filter(|e| e.kind == OpKind::Cleanup)
+            .map(|e| e.id)
+            .collect();
+        let (_, invalid) = journal::recover(&self.operations, &|id| known.contains(id), &|e| {
+            self.history.append(e)
+        })?;
+        if invalid > 0 {
+            self.history.append(&HistoryEntry {
+                id: operation_id(),
+                at: now_secs(),
+                kind: OpKind::Recovery,
+                status: OpStatus::Failed,
+                files: 0,
+                bytes_selected: 0,
+                bytes_moved: 0,
+                bytes_freed: 0,
+                skipped: vec![],
+                error: Some(format!(
+                    "{invalid} journal(aux) de suppression illisible(s), mis de côté"
+                )),
+                mode: None,
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Suppression définitive ou Corbeille : fichier par fichier, par le handle vérifié. Aucun repli
+    /// vers un mode plus destructeur en cas d'échec. Rend le journal, à fermer une fois
+    /// l'historique écrit.
+    fn run_journaled(
+        &self,
+        op: &str,
+        mode: DeletionMode,
+        items: &[Item],
+        outcome: &mut CleanupOutcome,
+        skipped: &mut Vec<SkipReason>,
+    ) -> Result<Journal, EngineError> {
+        let now = now_secs();
+        let filetime_now = now * 10_000_000 + 116_444_736_000_000_000;
+        let mut journal = Journal::create(
+            &self.operations,
+            op,
+            now,
+            mode,
+            items.len() as u64,
+            items.iter().map(|i| i.size).sum(),
+        )
+        .map_err(|e| EngineError::Io(format!("journal non écrit, rien n'a été touché : {e}")))?;
+        for (k, lot) in items.chunks(journal::BATCH).enumerate() {
+            let plan = lot
+                .iter()
+                .map(|i| Intent::new(&i.original, &i.expected()))
+                .collect();
+            let mut stop = |e: std::io::Error, untouched: usize| {
+                outcome.warning = Some(format!(
+                    "journal non écrit ({e}) : nettoyage arrêté, le reste n'est pas touché"
+                ));
+                skipped.extend(std::iter::repeat_n(SkipReason::IoError, untouched));
+            };
+            let before = k * journal::BATCH;
+            if let Err(e) = journal.intent(plan) {
+                stop(e, items.len() - before);
+                return Ok(journal);
+            }
+            let results: Vec<Option<SkipReason>> = lot
+                .iter()
+                .map(|it| {
+                    let (src, exp) = (&it.original, it.expected());
+                    match mode {
+                        DeletionMode::Permanent => {
+                            crate::safefs::delete_verified(src, &exp, &it.root)
+                        }
+                        _ => crate::safefs::recycle_verified(src, &exp, &it.root, filetime_now)
+                            .map(|_| ()),
+                    }
+                    .err()
+                })
+                .collect();
+            let written = journal.result(results.clone());
+            if let Err(e) = written {
+                stop(e, items.len() - before - lot.len());
+            }
+            for (it, r) in lot.iter().zip(results) {
+                match r {
+                    None => {
+                        outcome.moved += 1;
+                        outcome.bytes_moved += it.size;
+                        if mode == DeletionMode::Permanent {
+                            outcome.bytes_freed += it.size;
+                        }
+                    }
+                    Some(r) => skipped.push(r),
+                }
+            }
+            if outcome.warning.is_some() {
+                return Ok(journal);
+            }
+        }
+        if skipped.contains(&SkipReason::Uncertain) {
+            outcome.warning = Some("certains fichiers n'ont pas pu être confirmés dans la Corbeille : vérifiez-la dans l'Explorateur".into());
+        }
+        Ok(journal)
     }
 
     /// Réservé aux tests : raccourcit la validité d'un plan.
@@ -396,43 +510,11 @@ impl Engine {
             skipped: vec![],
             warning: None,
         };
+        let mut journal = None;
         if mode != DeletionMode::Quarantine {
-            // Suppression définitive ou Corbeille : fichier par fichier, par le handle vérifié.
-            // Aucun repli vers un mode plus destructeur en cas d'échec.
-            let filetime_now = now_secs() * 10_000_000 + 116_444_736_000_000_000;
-            for it in &items {
-                let expected = crate::safefs::Expected {
-                    identity: it.identity,
-                    size: it.size,
-                    modified: it.modified,
-                    precise_mtime: it.precise_mtime,
-                    birth: it.birth,
-                };
-                let res = match mode {
-                    DeletionMode::Permanent => {
-                        crate::safefs::delete_verified(&it.original, &expected, &it.root)
-                    }
-                    _ => crate::safefs::recycle_verified(
-                        &it.original,
-                        &expected,
-                        &it.root,
-                        filetime_now,
-                    )
-                    .map(|_| ()),
-                };
-                match res {
-                    Ok(()) => {
-                        outcome.moved += 1;
-                        outcome.bytes_moved += it.size;
-                        if mode == DeletionMode::Permanent {
-                            outcome.bytes_freed += it.size;
-                        }
-                    }
-                    Err(r) => skipped.push(r),
-                }
-            }
-            if skipped.contains(&SkipReason::Uncertain) {
-                outcome.warning = Some("certains fichiers n'ont pas pu être confirmés dans la Corbeille : vérifiez-la dans l'Explorateur".into());
+            if !items.is_empty() {
+                journal =
+                    Some(self.run_journaled(&op, mode, &items, &mut outcome, &mut skipped)?);
             }
         } else if !items.is_empty() {
             let mut manifest = new_manifest(op.clone(), items);
@@ -479,7 +561,7 @@ impl Engine {
         } else {
             OpStatus::Partial
         };
-        let _ = self.history.append(&HistoryEntry {
+        let logged = self.history.append(&HistoryEntry {
             id: op,
             at: now_secs(),
             kind: OpKind::Cleanup,
@@ -492,6 +574,21 @@ impl Engine {
             error: outcome.warning.clone(),
             mode: Some(mode),
         });
+        match (logged, journal) {
+            // Le journal n'est retiré qu'une fois l'opération consignée ; sinon la reprise du
+            // prochain démarrage la consignera.
+            (Ok(()), Some(j)) => {
+                if let Err(e) = j.close() {
+                    eprintln!("cleanpeak: journal d'opération non retiré : {e}");
+                }
+            }
+            (Ok(()), None) => {}
+            (Err(e), _) => {
+                outcome
+                    .warning
+                    .get_or_insert(format!("opération faite, mais historique non écrit : {e}"));
+            }
+        }
         Ok(outcome)
     }
 

@@ -71,7 +71,7 @@ pub struct Item {
 }
 
 impl Item {
-    fn expected(&self) -> Expected {
+    pub(crate) fn expected(&self) -> Expected {
         Expected {
             identity: self.identity,
             size: self.size,
@@ -151,6 +151,13 @@ impl Quarantine {
         self.op_dir(op).join("files")
     }
 
+    /// Verrouille le dossier des fichiers d'une opération (et, sous Windows, tous ses parents)
+    /// contre le remplacement pendant qu'on y travaille.
+    fn guard(&self, op: &str) -> std::io::Result<safefs::DirGuard> {
+        valid_op_id(op)?;
+        safefs::DirGuard::open(&self.files_dir(op))
+    }
+
     pub fn begin(&self, manifest: &Manifest) -> std::io::Result<()> {
         valid_op_id(&manifest.operation_id)?;
         let dir = self.op_dir(&manifest.operation_id);
@@ -165,6 +172,7 @@ impl Quarantine {
     pub fn save(&self, m: &Manifest) -> std::io::Result<()> {
         valid_op_id(&m.operation_id)?;
         let dir = self.op_dir(&m.operation_id);
+        let _guard = safefs::DirGuard::open(&dir)?;
         atomic_write(&dir, "manifest.json", &serde_json::to_vec_pretty(m)?)
     }
 
@@ -172,6 +180,7 @@ impl Quarantine {
     /// d'éléments égaux à leur position, chemins sans composant relatif.
     pub fn load(&self, op: &str) -> std::io::Result<Manifest> {
         valid_op_id(op)?;
+        let _guard = safefs::DirGuard::open(&self.op_dir(op))?;
         let raw = std::fs::read(self.op_dir(op).join("manifest.json"))?;
         let m: Manifest = serde_json::from_slice(&raw).map_err(std::io::Error::other)?;
         let bad = |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why.to_string());
@@ -203,14 +212,19 @@ impl Quarantine {
     /// Déplace un élément en quarantaine (sans sauvegarder : l'appelant sauvegarde par lots).
     pub fn move_in(&self, m: &mut Manifest, idx: usize) -> Result<(), SkipReason> {
         let item = &m.items[idx];
-        let res = move_verified(
-            &item.original,
-            &item.expected(),
-            &item.root,
-            &self.files_dir(&m.operation_id),
-            &item.n.to_string(),
-            &self.base,
-        );
+        let res = self
+            .guard(&m.operation_id)
+            .map_err(|_| SkipReason::OutsideRoot)
+            .and_then(|_guard| {
+                move_verified(
+                    &item.original,
+                    &item.expected(),
+                    &item.root,
+                    &self.files_dir(&m.operation_id),
+                    &item.n.to_string(),
+                    &self.base,
+                )
+            });
         m.items[idx].status = match res {
             Ok(_) => ItemStatus::Moved,
             // Peut-être déplacé : reste suivi et visible, réconcilié au démarrage suivant.
@@ -425,6 +439,10 @@ impl Quarantine {
             if targets.is_empty() {
                 continue;
             }
+            let Ok(_guard) = self.guard(&m.operation_id) else {
+                unreadable += 1;
+                continue;
+            };
             // Intention journalisée avant toute suppression.
             for &i in &targets {
                 m.items[i].status = ItemStatus::Purging;
@@ -511,6 +529,7 @@ impl Quarantine {
         if targets.is_empty() {
             return Ok(out);
         }
+        let _guard = self.guard(op)?;
         // Intention journalisée avant tout renommage.
         for &i in &targets {
             m.items[i].status = ItemStatus::Restoring;
