@@ -370,6 +370,9 @@ export interface SettingsView {
   auto_purge_days: number | null;
   auto_purge_error: string | null;
   recycle_bin_available: boolean;
+  /** Menu près de l'horloge : activé, et possible sur ce système. */
+  tray: boolean;
+  tray_available: boolean;
 }
 
 export interface IpcError {
@@ -448,4 +451,26 @@ export interface ClamScan {
   detections: { id: string | null; path: string; signature: string }[];
   incomplete: boolean;
   reason: string | null;
+}
+
+export type PrivacyDevice = "camera" | "microphone";
+
+export interface AppPermission {
+  id: string;
+  device: PrivacyDevice;
+  name: string;
+  /** Valeur enregistrée pour cette application, avant les restrictions globales. */
+  allowed: boolean | null;
+  /** Fin de la dernière utilisation, en secondes Unix. */
+  last_used: number | null;
+  in_use: boolean;
+  revocable: boolean;
+}
+
+export type BrowserId = "chrome" | "edge" | "brave" | "firefox";
+
+export interface BrowserStatus {
+  id: BrowserId;
+  /** Inclut les processus en arrière-plan, même sans fenêtre visible. */
+  still_open: boolean;
 }

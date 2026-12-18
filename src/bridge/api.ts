@@ -4,6 +4,10 @@
 
 import type {
   AppRemoval,
+  AppPermission,
+  PrivacyDevice,
+  BrowserId,
+  BrowserStatus,
   DuplicateReport,
   PersonalTrash,
   HardeningPanel,
@@ -103,6 +107,11 @@ export const api = {
   /** Purge des seules opérations affichées et confirmées. */
   quarantinePurge: (items: { operation_id: string; n: number }[]) =>
     call<PurgeOutcome>("quarantine_purge", { items }),
+  traySet: (enabled: boolean) => call<void>("tray_set", { enabled }),
+  menuOpen: (route: string) => call<void>("menu_open", { route }),
+  menuQuit: () => call<void>("menu_quit"),
+  onMenuShown: (cb: () => void) => listen<null>("menu-shown", cb),
+  onNavigate: (cb: (route: string) => void) => listen<string>("navigate", cb),
   deletionModeSet: (mode: DeletionMode) => call<void>("deletion_mode_set", { mode }),
   autoPurgeSet: (days: number | null) => call<void>("auto_purge_set", { days }),
   quarantineList: () => call<QuarantineList>("quarantine_list"),
@@ -151,6 +160,14 @@ export const api = {
     listen<MaintenanceProgress>("maintenance-progress", cb),
   hardeningCheck: () => call<HardeningSetting[]>("hardening_check"),
   hardeningOpen: (id: HardeningPanel) => call<void>("hardening_open", { id }),
+  privacyPermissions: () => call<AppPermission[]>("privacy_permissions"),
+  privacyRevoke: (id: string) => call<AppPermission>("privacy_revoke", { id }),
+  privacyOpen: (device: PrivacyDevice) => call<void>("privacy_open", { device }),
+  recentStatus: () => call<number>("recent_status"),
+  /** Efface tout l’historique d’usage du Shell et renvoie le nombre de .lnk restants dans Récent. */
+  recentClear: () => call<number>("recent_clear"),
+  browsersOpen: (names: BrowserId[]) => call<BrowserId[]>("browsers_open", { names }),
+  browserClose: (id: BrowserId) => call<BrowserStatus>("browser_close", { id }),
   clamavStatus: () => call<ClamStatus>("clamav_status"),
   clamavInstall: () => call<ClamStatus>("clamav_install"),
   clamavUpdate: () => call<ClamStatus>("clamav_update"),

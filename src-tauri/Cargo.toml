@@ -20,3 +20,11 @@ serde.workspace = true
 serde_json.workspace = true
 cleanpeak-core.workspace = true
 cleanpeak-platform.workspace = true
+
+# Menu près de l'horloge : sous Linux il demanderait une bibliothèque système de plus (appindicator).
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+
+# Rangée près de l'horloge, l'application doit revenir quand on la relance, pas s'ouvrir deux fois.
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2"

@@ -1,0 +1,79 @@
+.mn {
+  --c1: #37d2f5;
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 12px 0;
+  overflow: hidden;
+  background: radial-gradient(120% 60% at 50% 0, color-mix(in srgb, var(--c1) 30%, transparent), transparent 70%), linear-gradient(180deg, #4b3285, #2a1b55);
+  color: #fff;
+  font-size: 13px;
+  user-select: none;
+}
+.mn-fair { --c1: #ffd479; }
+.mn-poor { --c1: #ff7a88; }
+.mn-unknown, .mn-loading { --c1: #a99bd8; }
+.mn h1, .mn h2, .mn p { margin: 0; }
+.mn h1 { font-size: 15px; font-weight: 500; text-align: center; }
+.mn h1 b { color: var(--c1); }
+.mn-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+.mn-card, .mn-tip {
+  border: 1px solid #ffffff1f;
+  border-radius: 12px;
+  background: #ffffff1a;
+}
+.mn-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 96px;
+  padding: 10px 11px;
+}
+.mn-card > svg { position: absolute; right: 10px; top: 10px; width: 18px; height: 18px; opacity: 0.75; }
+.mn-card h2 { padding-right: 24px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mn-card p { color: #ffffffc9; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mn-card > i { height: 4px; margin-top: 4px; border-radius: 2px; background: #ffffff2b; overflow: hidden; }
+.mn-card > i > i { display: block; height: 100%; border-radius: 2px; background: var(--c1); transition: width 500ms ease-out; }
+.mn button { font: inherit; color: inherit; cursor: pointer; }
+.mn-card > button, .mn-tip > button {
+  align-self: flex-end;
+  margin-top: auto;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: #ffffff2e;
+  font-size: 12px;
+}
+.mn button:hover { background: #ffffff47; }
+.mn button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.mn-wide { grid-column: 1 / -1; min-height: 66px; }
+.mn-wide > button { position: absolute; right: 11px; bottom: 10px; }
+.mn-tip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 9px 11px; }
+.mn-tip img { width: 30px; height: 30px; }
+.mn-tip div { flex: 1 1 220px; min-width: 0; }
+.mn-tip small { color: #ffffffb8; font-size: 11px; }
+.mn-tip h2 { font-size: 12px; font-weight: 600; }
+.mn-tip > button { align-self: center; margin: 0 0 0 auto; }
+.mn-error { color: #ffd0d5; font-size: 12px; overflow-wrap: anywhere; max-height: 34px; overflow: auto; }
+.mn footer { display: flex; align-items: center; justify-content: space-between; margin: 0 -12px; padding: 8px 12px; background: #0000002e; }
+.mn footer button { padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; }
+.mn-more { position: relative; }
+.mn-more > button { display: grid; }
+.mn-more svg { width: 18px; height: 18px; }
+.mn-more ul { position: absolute; right: 0; bottom: 38px; min-width: 130px; margin: 0; padding: 5px; list-style: none; border-radius: 10px; background: #1c123c; box-shadow: 0 8px 24px #0008; }
+.mn-more li button { width: 100%; text-align: left; }
+@media (prefers-reduced-motion: reduce) {
+  .mn-card > i > i { transition: none; }
+}

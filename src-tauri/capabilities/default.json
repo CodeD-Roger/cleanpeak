@@ -44,6 +44,13 @@
     "allow-startup-set-enabled",
     "allow-hardening-check",
     "allow-hardening-open",
+    "allow-privacy-permissions",
+    "allow-privacy-revoke",
+    "allow-privacy-open",
+    "allow-recent-status",
+    "allow-recent-clear",
+    "allow-browsers-open",
+    "allow-browser-close",
     "allow-security-status",
     "allow-defender-scan",
     "allow-defender-cancel",
@@ -60,6 +67,7 @@
     "allow-recycle-bin-empty",
     "allow-open-panel",
     "allow-update-check",
-    "allow-update-install"
+    "allow-update-install",
+    "allow-tray-set"
   ]
 }

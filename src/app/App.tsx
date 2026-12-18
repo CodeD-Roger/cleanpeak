@@ -127,6 +127,8 @@ const TOOLS: { route: Route; key: string; Icon: typeof Settings2 }[] = [
   { route: "settings", key: "cm.settings", Icon: Settings2 },
 ];
 
+const MENU_ROUTES: Route[] = ["home", "cleanup", "security", "startup", "apps", "storage", "spacelens", "monitor", "recovery", "settings"];
+
 export function Shell() {
   // Film d'ouverture au tout premier lancement (ou redemandé dans Réglages), puis l'accueil arrive.
   const [film, setFilm] = useState(filmDue);
@@ -151,6 +153,21 @@ function ShellInner() {
   const { caps } = useTier();
   const chrome = useChromeOf(route);
   const { status: updateStatus } = useUpdate();
+  // Le menu près de l'horloge ouvre un écran précis (liste fermée, vérifiée aussi par le moteur).
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let gone = false;
+    api
+      .onNavigate((r) => {
+        if (MENU_ROUTES.includes(r as Route)) go(r as Route);
+      })
+      .then((f) => (gone ? f() : (off = f)))
+      .catch((e: unknown) => console.error("navigate", e));
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [go]);
   // Vues montées, dans l'ordre d'insertion : la vue courante et celles qui sortent. Une vue qui
   // sort reste le temps du fondu enchaîné, puis est démontée ; y revenir pendant ce temps la
   // reprend telle quelle. `enter` : insérée par une navigation (pas d'entrée au démarrage).

@@ -41,6 +41,7 @@ import { ExecRows, type ExecRow } from "../cmm5/Exec";
 import { cleanFraction, cleanPlan, groupIcon, planRows, type CleanPlan } from "../modules/cleanup-cmm5/execRows";
 import { labelFor } from "../modules/cleanup-cmm5/labels";
 import iconJunk from "../modules/cleanup-cmm5/assets/system-junk.png";
+import { useCloseApps } from "../cmm5/CloseApps";
 import { useChrome } from "../cmm5/chrome";
 import { Swap } from "../cmm5/Swap";
 import "./smart-care.css";
@@ -243,6 +244,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   /** Mode affiché devenu périmé au moment du clic (Réglages changé entre-temps), ou relecture impossible. */
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useConfirm();
+  const closeApps = useCloseApps();
   const cleaning = run.status === "cleaning";
   const finished = run.status === "done" || run.status === "failed";
 
@@ -329,6 +331,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     if (blocker || !report) return;
     const ids = [...selectedIds];
     const session = report.session_id;
+    if (!(await closeApps.ask(report.candidates.filter((c) => scan.selection.has(c.id)).map((c) => c.rule_id)))) return;
     // M12 : le mode affiché peut être périmé (Réglages modifié pendant que la vue restait montée).
     // On le relit ; s'il a changé, on affiche le nouveau et on n'exécute RIEN : l'utilisateur
     // reclique en connaissance de cause.
@@ -485,6 +488,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         </p>
       )}
 
+      {closeApps.dialog}
       {confirming && (
         <Dialog
           title={t("cm.sc.confirm.title")}

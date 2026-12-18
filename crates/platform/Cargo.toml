@@ -21,6 +21,7 @@ tempfile = "3"
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 winreg = "0.56"
 windows = { version = "0.62", features = [
+    "ApplicationModel", "Management_Deployment", "Win32_System_WinRT",
     "Win32_NetworkManagement_WindowsFirewall", "Win32_Security",
     "Win32_System_Com", "Win32_System_Ole", "Win32_System_Rpc",
     "Win32_System_SystemInformation", "Win32_System_Threading",

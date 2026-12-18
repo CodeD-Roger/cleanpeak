@@ -1112,3 +1112,14 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - **En cours** : Codex écrit `crates/platform/src/privacy.rs` (caméra/micro, éléments récents, navigateurs ouverts) dans
   `worktree-vie-privee` (branche `vie-privee`) ; mission et compte rendu : `~/atelier/projet-nettoyeur/2026-12-18-vie-privee/`. Ensuite :
   résultats de Protection en cartes (vidéo 14 min 58 s) avec Moonlock à l'intérieur, fenêtre « fermez ces applications », réglages à onglets.
+
+### POINT DE REPRISE (2026-12-18, ~21:50 UTC, limite d'utilisation atteinte)
+- **Accord de CodeD-Roger (18/12)** : continuer jusqu'à ≥ 75-80 % de la vidéo, puis fusionner `animations-video` dans `main`, pousser et
+  publier. **Condition ajoutée** : juste avant, faire tout relire par Codex `gpt-6.3-astra` (design, bugs, sécurité), trier sa réponse, corriger.
+- Ajouté, vu en captures avec un faux moteur, **jamais compilé ni lancé sous Windows** : menu près de l'horloge (`src-tauri/src/tray*`,
+  `src/modules/menu/`, fenêtre `menu`, désactivé par défaut, `single-instance` sous Windows), Réglages à onglets, Protection en cartes
+  (`moonlock/ProtectionBoard.tsx`, moteur `privacy.rs` écrit par Codex et relu), « Certaines applications doivent être fermées »
+  (`src/cmm5/CloseApps.tsx`), cartes montrées pendant l'analyse (`LiveModule`, `show`) : cet état intermédiaire n'a pas été vu en capture.
+- Run 50391716846 (avant ces ajouts) : Linux 11/12, seul échec = le test attendait 10 entrées de menu au lieu de 11, corrigé.
+- **Suite** : lire la CI de la branche (`gh run list --branch animations-video -L 1`), corriger ; relecture Codex ; CI complète verte ;
+  fusion dans `main`, push, `gh workflow run ci.yml --ref main`, vérifier `gh release list -R CodeD-Roger/cleanpeak-releases -L 1`.

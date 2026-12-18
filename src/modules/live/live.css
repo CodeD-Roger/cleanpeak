@@ -872,3 +872,31 @@ button.sl-bubble:hover {
   border-radius: 50%;
   background: #3ddc6b;
 }
+
+/* Cartes montrées pendant que l'analyse continue : en retrait, sous le bouton Stop. */
+.lv-live,
+.lv-live > [inert] {
+  position: absolute;
+  inset: 0;
+}
+.lv-live > [inert] .lb-cards {
+  opacity: 0.55;
+}
+.lv-live > p {
+  --u: var(--pt, 1px);
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(148 * var(--u));
+  translate: -50% 0;
+  max-width: 60%;
+  margin: 0;
+  padding: calc(5 * var(--u)) calc(14 * var(--u));
+  border-radius: calc(14 * var(--u));
+  background: #1b1033d9;
+  color: #fff;
+  font-size: calc(13 * var(--u));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

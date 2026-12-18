@@ -1,0 +1,55 @@
+.ca {
+  margin: 14px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.ca li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.ca li > span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+.ca small {
+  display: block;
+  font-weight: 400;
+  opacity: 0.75;
+}
+.ca em {
+  font-style: normal;
+  opacity: 0.75;
+}
+.ca-ic {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--c, #666);
+  color: #fff;
+  font-style: normal;
+  font-weight: 700;
+}
+.ca-chrome { --c: #1a73e8; }
+.ca-edge { --c: #0b7a75; }
+.ca-brave { --c: #d1440c; }
+.ca-firefox { --c: #8a3ffc; }
+
+/* « Configurer l'analyse » sous le texte d'accueil de Protection (hors de la grille `.lb`, qui porte l'unité). */
+.pb-conf {
+  --u: var(--pt, 1px);
+  min-height: calc(30 * var(--u));
+  margin-top: calc(6 * var(--u));
+  padding: 0 calc(14 * var(--u));
+  border: 1px solid #ffffff2e;
+  border-radius: calc(8 * var(--u));
+  background: #ffffff24;
+  color: #fff;
+  font-size: calc(13 * var(--u));
+  font-weight: 600;
+}

@@ -217,10 +217,12 @@ export function ClutterLive() {
   const { t, locale } = useI18n();
   const { target, menu } = useFolder();
   const home = useHomeScan(target);
-  const load = async (progress: (text: string) => void): Promise<ClutterDups | null> => {
+  const load = async (progress: (text: string) => void, show: (d: ClutterDups) => void): Promise<ClutterDups | null> => {
     const d = await home(progress);
     // Arrêtée pendant la première passe : on ne lance pas la seconde.
     if (!d || d.summary.cancelled) return d && { ...d, dups: null };
+    // Gros fichiers et dossiers sont déjà lus : ils s'affichent pendant la recherche des doublons.
+    show({ ...d, dups: null });
     const un = await api.onDuplicatesProgress(([, bytes]) => progress(t("dup.progress", { size: formatBytes(bytes, locale) })));
     try {
       progress(t("dup.progress", { size: formatBytes(0, locale) }));

@@ -18,7 +18,8 @@ import { useReducedMotion } from "../../motion-engine";
 import { Treated, type TreatedStore } from "./Board";
 import "./live.css";
 
-type Phase<T> = { s: "intro" } | { s: "scanning" } | { s: "results"; data: T } | { s: "error"; error: unknown };
+/** `data` pendant l'analyse : cartes déjà lues, affichées sous le bouton Stop (vidéo, 10 min 40 s). */
+type Phase<T> = { s: "intro" } | { s: "scanning"; data?: T } | { s: "results"; data: T } | { s: "error"; error: unknown };
 
 export interface DetailControl {
   /** Lance une action : carte d'exécution, bilan, puis retour aux cartes. */
@@ -35,8 +36,9 @@ export interface LiveModuleProps<T> {
   scanTitle: string;
   /** Sous la phrase de l'accueil (choix du dossier). */
   intro?: ReactNode;
-  /** Analyse réelle. `progress` : texte sous le titre. `null` : rien à montrer (choix annulé). */
-  load: (progress: (text: string) => void) => Promise<T | null>;
+  /** Analyse réelle. `progress` : texte sous le titre ; `show` : résultats déjà connus, pendant que le
+   *  reste continue. `null` : rien à montrer (choix annulé). */
+  load: (progress: (text: string) => void, show: (data: T) => void) => Promise<T | null>;
   /** Interrompt l'analyse côté moteur, quand il sait le faire. */
   stop?: () => Promise<void>;
   /** Résultat qui demande une action : pastille jaune du rail (blanche sinon, comme le kit). */
@@ -100,7 +102,16 @@ export function LiveModule<T>({ module, hero, available, scanTitle, intro, load,
     setProgress("");
     setPhase({ s: "scanning" });
     try {
-      const data = await load((text) => id === run.current && setProgress(text));
+      const data = await load(
+        (text) => id === run.current && setProgress(text),
+        (partial) => {
+          // L'illustration garde sa durée minimale ; un résultat final arrivé entre-temps l'emporte.
+          setTimeout(
+            () => id === run.current && setPhase((p) => (p.s === "scanning" ? { s: "scanning", data: partial } : p)),
+            Math.max(0, shownFor - (performance.now() - t0)),
+          );
+        },
+      );
       const left = shownFor - (performance.now() - t0);
       if (data !== null && left > 0) await new Promise((r) => setTimeout(r, left));
       if (id === run.current) setPhase(data === null ? { s: "intro" } : { s: "results", data });
@@ -127,6 +138,7 @@ export function LiveModule<T>({ module, hero, available, scanTitle, intro, load,
   };
 
   const { s } = phase;
+  const partial = phase.s === "scanning" ? phase.data : undefined;
   const closeReview = () => {
     setReview((r) => (r && parent?.[r]) ?? null);
     setInner(false);
@@ -176,14 +188,20 @@ export function LiveModule<T>({ module, hero, available, scanTitle, intro, load,
   const sheet = s === "results" && review !== null && !!detail && !full && !acting;
   return (
     <Treated.Provider value={treatedStore}>
-    <Swap id={s === "scanning" ? "scanning" : acting ? "exec" : sheet ? "review" : full ? `plein-${review}` : "results"} level={s === "scanning" || acting ? 1 : sheet ? 3 : 2}>
+    <Swap id={s === "scanning" ? (partial === undefined ? "scanning" : "results") : acting ? "exec" : sheet ? "review" : full ? `plein-${review}` : "results"} level={(s === "scanning" && partial === undefined) || acting ? 1 : sheet ? 3 : 2}>
     <div className="lv">
       {demo && (
         <p className="cm-demo" role="status">
           {t("app.demo")}
         </p>
       )}
-      {s === "scanning" ? (
+      {partial !== undefined ? (
+        <div className="lv-live" aria-busy="true">
+          <div inert>{results(partial, setReview, update, () => {})}</div>
+          <p role="status">{progress || scanTitle}</p>
+          <ScanButton module={module} label={t("cm.btn.stop")} onClick={onStop} progress={null} />
+        </div>
+      ) : s === "scanning" ? (
         <section className="lv-stage" aria-busy="true">
           <h1 className="lb-title mv">{scanTitle}</h1>
           <p className="lv-progress mv">{progress}</p>
@@ -206,9 +224,9 @@ export function LiveModule<T>({ module, hero, available, scanTitle, intro, load,
       ) : full ? (
         full
       ) : review !== null && detail ? (
-        detail(phase.data, review, update, { show: setReview, run: (j) => setJob({ job: j, key: review, ended: false }) })
+        s === "results" && detail(phase.data, review, update, { show: setReview, run: (j) => setJob({ job: j, key: review, ended: false }) })
       ) : (
-        results(phase.data, setReview, update, (key, j) => setJob({ job: j, key, ended: false }))
+        s === "results" && results(phase.data, setReview, update, (key, j) => setJob({ job: j, key, ended: false }))
       )}
     </div>
     </Swap>

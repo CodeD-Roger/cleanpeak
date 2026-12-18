@@ -297,7 +297,7 @@ async function common() {
 
   await test("Toutes les entrées du menu s'ouvrent, sans erreur JavaScript", async () => {
     const names = await js("return [...document.querySelectorAll('.cp-side .cp-label')].map(x => x.textContent.trim())");
-    assert(names.length === 10, names.join());
+    assert(names.length === 11, names.join());
     for (const n of names) {
       await nav(n);
       await until(`du contenu dans ${n}`, `return (document.querySelector("${VIEW}")?.innerText ?? "").length > 20`);
@@ -475,7 +475,11 @@ async function windows() {
   await test("Protection : antivirus, Defender et pare-feu lus", async () => {
     await nav("Protection");
     await click("Analyser");
-    await until("les cartes", `return !!document.querySelector("${VIEW} .ml-dash")`, [], 40_000);
+    await until("les cartes", `return document.querySelectorAll("${VIEW} .lb-card").length > 0`, [], 80_000);
+    await shot("protection-cartes");
+    await click("Ouvrir le tableau de bord");
+    await until("le tableau de bord", `return !!document.querySelector("${VIEW} .ml-dash")`, [], 10_000);
+    await sleep(600);
     await seen("Recommandations");
     await shot("protection-resultats");
     await click("Analyse antivirus");
@@ -513,6 +517,9 @@ async function windows() {
     await nav("Nettoyage");
     await nav("Protection");
     await click("Analyser");
+    await until("les cartes", `return document.querySelectorAll("${VIEW} .lb-card").length > 0`, [], 80_000);
+    await click("Ouvrir le tableau de bord");
+    await sleep(700);
     await click("Ouvrir Protection du système");
     await click("Lancer");
     await until("le bilan", `return !!document.querySelector("${VIEW} .ml-after")`, [], 40_000);
@@ -566,6 +573,35 @@ async function windows() {
     // Les machines de CI coupent souvent Defender : un refus expliqué est accepté, pas un « PC sain ».
     assert(r.err || r.cancelled || Array.isArray(r.threats), JSON.stringify(r));
     return r.err ? `refus de Defender ici : ${r.err}` : r.cancelled ? "arrêtée" : `terminée, ${r.threats.length} menace(s)`;
+  });
+  await test("Vie privée : caméra, micro, éléments récents et navigateurs lus, rien de forcé", async () => {
+    const l = await invoke("privacy_permissions");
+    assert(Array.isArray(l) && l.every((p) => p.id.length === 64 && !/[\\#]/.test(p.name)), JSON.stringify(l).slice(0, 300));
+    await refused("privacy_revoke", { id: "inconnu" });
+    await refused("privacy_open", { device: "cmd.exe" });
+    await refused("browser_close", { id: "explorer" });
+    await refused("browsers_open", { names: ["explorer"] });
+    const doc = path.join(os.tmpdir(), `${tag}-recent.txt`);
+    fs.writeFileSync(doc, "x");
+    ps(`Add-Type -Namespace W -Name S -MemberDefinition '[DllImport("shell32.dll", CharSet=CharSet.Unicode)] public static extern void SHAddToRecentDocs(uint f, string p);'; [W.S]::SHAddToRecentDocs(3, '${doc}'); Start-Sleep 2`);
+    const before = await invoke("recent_status");
+    const left = await invoke("recent_clear");
+    assert(left <= before && fs.existsSync(doc), `avant ${before}, après ${left}`);
+    if (before > 0) assert(left === 0, `${left} raccourci(s) restant(s)`);
+    return `${l.length} accès, éléments récents ${before} puis ${left}`;
+  });
+  await test("Menu près de l'horloge : activé, fenêtre rangée puis rappelée, désactivé", async () => {
+    await tool("Réglages");
+    await click("Menu", ".set-tabs");
+    const sw = (v) => until(`l'interrupteur à ${v}`, `return document.querySelector("${VIEW} .wm-switch")?.getAttribute("aria-checked") === "${v}"`);
+    await sw(false);
+    await js(`document.querySelector("${VIEW} .wm-switch").click()`);
+    await sw(true);
+    assert((await invoke("settings_get")).tray === true, "réglage non enregistré");
+    await shot("reglages-menu");
+    await js(`document.querySelector("${VIEW} .wm-switch").click()`);
+    await sw(false);
+    assert((await invoke("settings_get")).tray === false, "réglage non retiré");
   });
   await test("Mes outils : les cinq panneaux Windows s'ouvrent", async () => {
     for (const panel of ["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security"]) await invoke("open_panel", { panel });
@@ -690,6 +726,7 @@ async function windows() {
   await test("Parcours à la souris : mode définitif → confirmation demandée avant suppression", async () => {
     const a = seed("confirmation.tmp");
     await tool("Réglages");
+    await click("Nettoyage", ".set-tabs");
     await until("le choix définitif", `const r = document.querySelectorAll("${VIEW} input[name=deletion-mode]")[2]; if (r) r.click(); return !!r;`);
     await until("le mode enregistré", `return document.querySelectorAll("${VIEW} input[name=deletion-mode]")[2].checked`);
     await nav("Entretien intelligent");

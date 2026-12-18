@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { api } from "../../bridge/api";
 import { useStore } from "../../app/store";
+import { Dialog, ErrorNote } from "../../components/ui";
 import { useChrome } from "../../cmm5/chrome";
 import { sidebarIcon } from "../../cmm5/modules";
 import { useI18n } from "../../i18n";
@@ -19,7 +20,29 @@ export function AssistantView() {
   const [errors, setErrors] = useState<string[]>([]);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [why, setWhy] = useState(false);
+  // Le menu près de l'horloge se propose une fois ; refusé, il reste dans Réglages.
+  const [menu, setMenu] = useState<"no" | "tip" | "ask">("no");
+  const [menuError, setMenuError] = useState<unknown>(null);
   useChrome({ rail: true, bg: "results", title: t("as.title") });
+  useEffect(() => {
+    if (menuDismissed()) return;
+    let live = true;
+    api
+      .settingsGet()
+      .then((s) => live && s.tray_available && !s.tray && setMenu("tip"))
+      .catch((e: unknown) => console.error("settings_get", e));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const refuseMenu = () => {
+    dismissMenu();
+    setMenu("no");
+  };
+  const enableMenu = () => {
+    setMenuError(null);
+    api.traySet(true).then(() => setMenu("no"), setMenuError);
+  };
 
   useEffect(() => {
     let live = true;
@@ -106,7 +129,7 @@ export function AssistantView() {
         </div>
       </div>
       <div className="as-side mv" style={{ "--mv-i": 1 } as CSSProperties}>
-        {tips.length > 0 ? (
+        {tips.length > 0 || menu !== "no" ? (
           <ul role="list">
             {tips.map((x) => (
               <li key={x.id}>
@@ -125,6 +148,23 @@ export function AssistantView() {
                 </div>
               </li>
             ))}
+            {menu !== "no" && (
+              <li>
+                <img src={sidebarIcon("smart-care", true)} alt="" draggable={false} />
+                <div>
+                  <h2>{t("tray.title")}</h2>
+                  <p>{t("tray.text")}</p>
+                  <footer>
+                    <button type="button" className="as-flat" onClick={refuseMenu}>
+                      {t("as.ignore")}
+                    </button>
+                    <button type="button" className="lb-btn" onClick={() => setMenu("ask")}>
+                      {t("tray.discover")}
+                    </button>
+                  </footer>
+                </div>
+              </li>
+            )}
           </ul>
         ) : (
           r &&
@@ -149,6 +189,42 @@ export function AssistantView() {
           ))
         )}
       </div>
+      {menu === "ask" && (
+        <Dialog
+          title={t("tray.title")}
+          onClose={() => setMenu("tip")}
+          actions={
+            <>
+              <button className="btn" onClick={() => setMenu("tip")}>
+                {t("tray.later")}
+              </button>
+              <button className="btn primary" onClick={enableMenu} disabled={demo}>
+                {t("tray.go")}
+              </button>
+            </>
+          }
+        >
+          <p>{t("tray.hint")}</p>
+          {menuError ? <ErrorNote error={menuError} /> : null}
+        </Dialog>
+      )}
     </section>
   );
+}
+
+const MENU_KEY = "cmm.menu.refused";
+function menuDismissed(): boolean {
+  try {
+    return localStorage.getItem(MENU_KEY) === "1";
+  } catch (e) {
+    console.warn("préférence illisible", e);
+    return false;
+  }
+}
+function dismissMenu() {
+  try {
+    localStorage.setItem(MENU_KEY, "1");
+  } catch (e) {
+    console.warn("préférence non enregistrée", e);
+  }
 }

@@ -52,6 +52,7 @@ import {
 } from "./groups";
 import { createCleanupController, type CleanupController, type CleanupPhase } from "./controller";
 import { cleanPlan, groupIcon, planRows, type CleanPlan } from "./execRows";
+import { useCloseApps } from "../../cmm5/CloseApps";
 import { ScanHero, Swap } from "../../cmm5/Swap";
 import { HeroImage } from "../../components/HeroImage";
 import { labelFor } from "./labels";
@@ -280,11 +281,14 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     badgeProgress: phase === "scanning" && prog !== null ? Math.round(prog * 20) / 20 : null,
   });
 
+  const closeApps = useCloseApps();
   const onPrimary = async () => {
     const c = controller.current;
     if (!c || engineDown) return;
     if (hasJunk) {
       if (!deletion.ready || storeCleaning) return;
+      const going = report?.candidates.filter((x) => selection.has(x.id)).map((x) => x.rule_id) ?? [];
+      if (!(await closeApps.ask(going))) return;
       // M12 : relecture du mode au moment du clic. S'il a changé, on affiche le nouveau et on
       // n'exécute rien : l'utilisateur reclique en connaissance de cause.
       let current: DeletionMode;
@@ -565,6 +569,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         <ScanButton module="cleanup" label={t("cm.btn.scan")} onClick={() => void onPrimary()} disabled={!!engineDown} live={false} />
       )}
 
+      {closeApps.dialog}
       {confirming && (
         <Dialog
           title={tr("cc5.confirm.title")}

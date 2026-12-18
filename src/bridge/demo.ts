@@ -4,6 +4,8 @@
 import type {
   DuplicateReport,
   AppInfo,
+  AppPermission,
+  BrowserId,
   HardeningSetting,
   HistoryPage,
   InstalledApp,
@@ -166,6 +168,8 @@ const settings: SettingsView = {
   auto_purge_days: 7,
   auto_purge_error: null,
   recycle_bin_available: true,
+  tray: false,
+  tray_available: true,
   rules: RULES.map(([id, category, risk, min_age_days, root_display]) => ({ id, category, risk, min_age_days, root_display })),
 };
 
@@ -319,6 +323,29 @@ export const demo = {
           { id: "memory_integrity", state: "ok", panel: "device_security", detail: null },
           { id: "standard_account", state: "attention", panel: "accounts", detail: null },
         ] satisfies HardeningSetting[]);
+      case "privacy_permissions":
+        return r([
+          { id: "demo-1", device: "camera", name: "Caméra", allowed: true, last_used: now() - DAY, in_use: false, revocable: false },
+          { id: "demo-2", device: "microphone", name: "firefox.exe", allowed: null, last_used: null, in_use: true, revocable: false },
+          { id: "demo-3", device: "microphone", name: "Enregistreur", allowed: false, last_used: null, in_use: false, revocable: false },
+        ] satisfies AppPermission[]);
+      case "recent_status":
+        return r(18);
+      case "browsers_open": {
+        const names = (_args?.names ?? []) as BrowserId[];
+        return r([...new Set(names)].filter(id => id === "edge" || id === "firefox"));
+      }
+      case "browser_close":
+        throw refused("la fermeture du navigateur");
+      case "recent_clear":
+        throw refused("l’effacement des éléments récents");
+      case "tray_set":
+      case "menu_open":
+      case "menu_quit":
+        throw refused("le menu près de l'horloge");
+      case "privacy_revoke":
+        throw refused("la révocation des autorisations");
+      case "privacy_open":
       case "hardening_open":
         throw refused("l’ouverture des paramètres système");
       case "clamav_status":

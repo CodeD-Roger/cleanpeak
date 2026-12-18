@@ -15,7 +15,7 @@ use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
 use cleanpeak_platform::system::Sampler;
-use cleanpeak_platform::{clamav, maintenance};
+use cleanpeak_platform::{clamav, maintenance, privacy};
 use cleanpeak_platform::{
     Capabilities, InstalledApp, PlatformError, RecycleBin, SecurityStatus, StartupEntry,
     SystemPanel, SystemSnapshot,
@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+mod tray;
 mod update;
 
 type Res<T> = Result<T, IpcError>;
@@ -70,6 +71,9 @@ struct Prefs {
     /// purge automatique, même si une durée est enregistrée (revue Codex 3, C2).
     #[serde(default)]
     auto_purge_since: Option<i64>,
+    /// Menu près de l'horloge : choix explicite dans Réglages ou l'Assistant.
+    #[serde(default)]
+    tray: bool,
 }
 
 /// Bornes de la purge automatique (jours). 0 n'est JAMAIS « tout » : c'est refusé.
@@ -84,6 +88,7 @@ impl Default for Prefs {
             deletion_mode: DeletionMode::Quarantine,
             auto_purge_days: None,
             auto_purge_since: None,
+            tray: false,
         }
     }
 }
@@ -419,6 +424,8 @@ struct SettingsView {
     auto_purge_error: Option<String>,
     /// La Corbeille n'existe que sous Windows.
     recycle_bin_available: bool,
+    tray: bool,
+    tray_available: bool,
 }
 
 #[derive(Serialize)]
@@ -466,6 +473,8 @@ fn settings_get(state: State<AppState>) -> Res<SettingsView> {
             .unwrap_or_else(|e| e.into_inner())
             .clone(),
         recycle_bin_available: cfg!(windows),
+        tray: p.tray,
+        tray_available: cfg!(not(target_os = "linux")),
     })
 }
 
@@ -1131,6 +1140,41 @@ fn hardening_open(id: String) -> Res<()> {
     cleanpeak_platform::hardening::open(&id).map_err(platform_err)
 }
 
+#[tauri::command]
+async fn privacy_permissions() -> Res<Vec<privacy::AppPermission>> {
+    blocking(|| privacy::permissions().map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn privacy_revoke(id: String) -> Res<privacy::AppPermission> {
+    blocking(move || privacy::revoke(&id).map_err(platform_err)).await
+}
+
+#[tauri::command]
+fn privacy_open(device: String) -> Res<()> {
+    privacy::open(&device).map_err(platform_err)
+}
+
+#[tauri::command]
+async fn recent_status() -> Res<usize> {
+    blocking(|| privacy::recent_count().map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn recent_clear() -> Res<usize> {
+    blocking(|| privacy::clear_recent().map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn browsers_open(names: Vec<String>) -> Res<Vec<&'static str>> {
+    blocking(move || privacy::open_apps(&names).map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn browser_close(id: String) -> Res<privacy::BrowserStatus> {
+    blocking(move || privacy::close_app(&id).map_err(platform_err)).await
+}
+
 type ClamSelection =
     std::collections::HashMap<String, (cleanpeak_core::personal::PersonalFile, String)>;
 
@@ -1531,7 +1575,14 @@ pub fn run() {
 
     spawn_auto_purge(state.0.clone());
 
-    tauri::Builder::default()
+    let tray = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner()).tray;
+    let builder = tauri::Builder::default();
+    // En premier : une seconde ouverture réveille la première et s'arrête là.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        tray::show_main(app)
+    }));
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Pending::default())
@@ -1574,6 +1625,13 @@ pub fn run() {
             startup_set_enabled,
             hardening_check,
             hardening_open,
+            privacy_permissions,
+            privacy_revoke,
+            privacy_open,
+            recent_status,
+            recent_clear,
+            browsers_open,
+            browser_close,
             security_status,
             defender_scan,
             defender_cancel,
@@ -1591,11 +1649,30 @@ pub fn run() {
             open_panel,
             update::update_check,
             update::update_install,
+            tray::tray_set,
+            tray::menu_open,
+            tray::menu_quit,
         ])
-        .setup(|app| {
+        .on_window_event(|w, e| {
+            // Menu activé : fermer la fenêtre la range près de l'horloge.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if w.label() == "main" && tray::enabled(w.app_handle()) {
+                    match w.hide() {
+                        Ok(()) => api.prevent_close(),
+                        Err(e) => eprintln!("cleanpeak: fenêtre non masquée : {e}"),
+                    }
+                }
+            }
+        })
+        .setup(move |app| {
             // Garde-fou : la fenêtre ne charge que le contenu local embarqué.
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title("CleanMyMac");
+            }
+            if tray {
+                if let Err(e) = tray::start(app.handle()) {
+                    eprintln!("cleanpeak: {}", e.message);
+                }
             }
             Ok(())
         })

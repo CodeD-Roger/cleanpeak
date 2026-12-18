@@ -10,6 +10,7 @@ pub mod defender;
 pub mod hardening;
 pub mod maintenance;
 pub mod panels;
+pub mod privacy;
 pub mod recycle;
 pub mod registry;
 pub mod roots;

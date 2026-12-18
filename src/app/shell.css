@@ -469,3 +469,8 @@
     animation: none;
   }
 }
+
+/* Pages claires (Réglages, Quarantaine, Surveillance) : cases et listes natives au ton de la page. */
+[data-theme="light"] .cp-view.main {
+  color-scheme: light;
+}

@@ -37,6 +37,13 @@ const COMMANDS: &[&str] = &[
     "startup_set_enabled",
     "hardening_check",
     "hardening_open",
+    "privacy_permissions",
+    "privacy_revoke",
+    "privacy_open",
+    "recent_status",
+    "recent_clear",
+    "browsers_open",
+    "browser_close",
     "security_status",
     "defender_scan",
     "defender_cancel",
@@ -54,6 +61,9 @@ const COMMANDS: &[&str] = &[
     "open_panel",
     "update_check",
     "update_install",
+    "tray_set",
+    "menu_open",
+    "menu_quit",
 ];
 
 fn main() {

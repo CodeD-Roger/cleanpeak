@@ -1,7 +1,7 @@
 // Faits et recommandations du tableau de bord Protection. Fonctions pures, testées : rien n'est
 // recommandé sans une lecture réelle qui le justifie, et « inconnu » ne devient jamais « protégé ».
 
-import type { ClamScan, ClamStatus, DefenderScan, HardeningSetting, SecurityStatus } from "../../bridge/types";
+import type { AppPermission, ClamScan, ClamStatus, DefenderScan, HardeningSetting, SecurityStatus } from "../../bridge/types";
 import { securityLevel } from "../Home";
 import { activeAntivirus, defenderPaused } from "../live/facts";
 
@@ -11,6 +11,10 @@ export interface ProtectionData {
   clam: ClamStatus | null;
   clamError: string | null;
   /** Réglages de Windows, lus à la demande (« Protection du système ») ; absent : jamais vérifiés. */
+  /** Accès à la caméra et au micro, éléments récents : `null` si la lecture a échoué ou n'existe pas ici. */
+  permissions?: AppPermission[] | null;
+  recent?: number | null;
+  privacyErrors?: string[];
   hardening?: { list: HardeningSetting[]; at: number } | null;
 }
 
