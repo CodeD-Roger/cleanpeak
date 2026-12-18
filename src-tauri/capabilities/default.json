@@ -17,6 +17,7 @@
     "allow-scan-start",
     "allow-scan-cancel",
     "allow-cleanup-execute",
+    "allow-cleanup-cancel",
     "allow-quarantine-list",
     "allow-quarantine-restore",
     "allow-quarantine-reveal",

@@ -640,6 +640,23 @@ async function windows() {
     assert(p.purged === 1, JSON.stringify(p));
     await refused("quarantine_purge", { items: [] }, "invalid");
   });
+  await test("Stop pendant un nettoyage : le reste n'est pas touché, le bilan est exact", async () => {
+    const files = Array.from({ length: 1500 }, (_, i) => seed(`stop-${i}.tmp`));
+    const r = await invoke("scan_start");
+    const ids = r.candidates.filter((c) => /stop-\d+\.tmp$/.test(c.display_path)).map((c) => c.id);
+    assert(ids.length === 1500, `${ids.length} candidats`);
+    await js(`window.__c = null; window.__TAURI_INTERNALS__.invoke('cleanup_execute', { sessionId: arguments[0], ids: arguments[1], mode: 'permanent' }).then(v => window.__c = v, e => window.__c = { err: e })`, [r.session_id, ids]);
+    await sleep(60);
+    await invoke("cleanup_cancel");
+    const o = await until("le bilan", "return window.__c", [], 60_000);
+    assert(!o.err, JSON.stringify(o));
+    const left = files.filter((f) => fs.existsSync(f));
+    assert(left.length === 1500 - o.moved, `${left.length} restants pour ${o.moved} retirés`);
+    const stopped = o.skipped.find((k) => k.reason === "stopped")?.count ?? 0;
+    assert(left.length === 0 || stopped > 0, JSON.stringify(o.skipped));
+    for (const f of left) fs.rmSync(f);
+    return left.length ? `arrêté après ${o.moved} fichiers` : "terminé avant l'arrêt";
+  });
   await test("Plan périmé ou identifiant inventé : refusé", async () => {
     await refused("cleanup_execute", { sessionId: "faux", ids: ["c0"], mode: "permanent" });
   });

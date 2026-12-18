@@ -49,20 +49,19 @@ import {
   CLEANUP_GROUPS,
   groupForRule,
   type CleanupCategoryId,
-  type CleanupGroup,
 } from "./groups";
 import { createCleanupController, type CleanupController, type CleanupPhase } from "./controller";
+import { cleanPlan, groupIcon, planRows, type CleanPlan } from "./execRows";
 import { ScanHero, Swap } from "../../cmm5/Swap";
 import { HeroImage } from "../../components/HeroImage";
 import { labelFor } from "./labels";
 import { RecycleBinPanel, binVisible, useRecycleBin } from "./RecycleBin";
+import iconSystemCache from "./assets/system-cache.png";
+import iconSystemLog from "./assets/system-log.png";
+import iconUserCache from "./assets/user-cache.png";
 import iconSystemJunk from "./assets/system-junk.png";
 import iconMail from "./assets/mail-attachments.png";
 import iconTrash from "./assets/trash-bins.png";
-import iconSystemCache from "./assets/system-cache.png";
-import iconUserCache from "./assets/user-cache.png";
-import iconSystemLog from "./assets/system-log.png";
-import iconUserLog from "./assets/user-log.png";
 import "./cleanup.css";
 
 /** Arc = `CABasicAnimation("strokeEnd")` de CMProgressIndicator, 0,389 s EaseInEaseOut. */
@@ -79,24 +78,6 @@ const CATEGORY_ICON: Record<CleanupCategoryId, string> = {
   mail: iconMail,
   trash: iconTrash,
 };
-
-/** Pictogramme d'un groupe (bundle CMM 5, `JunkCleanupModule`) ; repli : celui de la catégorie. */
-function groupIcon(g: CleanupGroup): string {
-  switch (g.id) {
-    case "system_junk_user_cache":
-      return iconUserCache;
-    case "system_junk_system_cache":
-    case "system_junk_app_caches":
-    case "system_junk_browser_caches":
-      return iconSystemCache;
-    case "system_junk_log_files":
-      return iconSystemLog;
-    case "system_junk_crash_reports":
-      return iconUserLog;
-    default:
-      return CATEGORY_ICON[g.category];
-  }
-}
 
 /** Sous-titre CMM 5 par catégorie en cours (spec §2.5). */
 function subtitleForRule(ruleId: string | undefined, locale: "fr" | "en"): string {
@@ -116,7 +97,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     return viaDict === key ? labelFor(key, locale, vars) : viaDict;
   };
 
-  const { startScan, cancelScan, clean: cleanApi, cleaning: storeCleaning, freshDeletionMode, route, info, demo, scan, go, setSelection, planExpired } = useStore();
+  const { startScan, cancelScan, clean: cleanApi, cleaning: storeCleaning, cleanSteps, stopClean, freshDeletionMode, route, info, demo, scan, go, setSelection, planExpired } = useStore();
 
   const feed = useMemo(() => {
     const f = new ScanFeed();
@@ -244,8 +225,8 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const cards = useMemo(() => resultCards(groupsFiles, selection, showBin), [groupsFiles, selection, showBin]);
   const cardCount = cards.length + (showBin ? 1 : 0);
   // Ce qui part au nettoyage, figé à l'instant des résultats (lignes de la carte d'exécution).
-  const sent = useRef<CategorySummary[]>([]);
-  if (phase === "results") sent.current = cards.filter((c) => c.selectedCount > 0);
+  const sent = useRef<CleanPlan[]>([]);
+  if (phase === "results" && report) sent.current = cleanPlan(report.candidates, selection);
   const totalBytes = useMemo(() => {
     let n = 0;
     for (const g of groupsFiles.values()) n += g.bytes;
@@ -522,21 +503,20 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           title={heading}
           text={text}
           historyTitle={t("exec.history", { module: tr("cc5.chrome.title") })}
-          rows={sent.current.map((r) => {
-            const g = CLEANUP_GROUPS.find((x) => x.id === r.id);
-            const o = controller.current?.outcome;
-            return {
-              id: r.id,
-              label: g ? tr(g.labelKey) : tr(`cc5.card.${r.id}`, { size: "" }),
-              icon: g ? groupIcon(g) : CATEGORY_ICON[r.id as CleanupCategoryId],
-              detail: formatBytes(r.selectedBytes, locale),
-              // Le moteur rend un bilan global : la coche par ligne n'est posée que si TOUT est parti.
-              state: phase !== "done" ? ("run" as const) : o && outcomeComplete(o) ? ("ok" as const) : undefined,
-            };
-          })}
+          rows={planRows(sent.current, cleanSteps, phase === "done").map(({ plan, state, bytes }) => ({
+            id: plan.group?.id ?? "other",
+            label: tr(plan.group?.labelKey ?? "cc5.category.system_junk"),
+            icon: plan.group ? groupIcon(plan.group) : iconSystemJunk,
+            detail: formatBytes(state === "wait" ? plan.bytes : bytes, locale),
+            state,
+          }))}
           extra={phase === "done" && showBin && <RecycleBinPanel card={false} state={bin} blocked={binBlocked} tr={tr} locale={locale} />}
           actions={
-            phase === "done" && (
+            phase === "cleaning" ? (
+              <button type="button" className="cc5-glass-btn" onClick={stopClean}>
+                {t("cm.btn.stop")}
+              </button>
+            ) : (
               <>
                 <button type="button" className="cc5-glass-btn" onClick={() => go("recovery")}>
                   {t("menu.quarantine")}

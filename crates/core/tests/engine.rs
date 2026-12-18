@@ -1253,3 +1253,45 @@ fn browser_cache_is_cleaned_only_when_closed_and_never_the_profile() {
     assert!(profile.join("Login Data").exists());
     assert!(profile.join("Network/Cookies").exists());
 }
+
+#[test]
+fn progress_is_real_and_stop_leaves_the_rest_untouched() {
+    let modes = [DeletionMode::Quarantine, DeletionMode::Permanent];
+    for mode in modes {
+        let e = env();
+        let eng = engine(&e);
+        // Plus de deux lots (64) : en suppression définitive, l'arrêt agit entre deux lots.
+        let files: Vec<PathBuf> = (0..200)
+            .map(|i| e.temp.join(format!("f{i:03}.tmp")))
+            .collect();
+        files.iter().for_each(|f| old_file(f, 10, 30));
+        let s = Settings::default();
+        let r = scan(&eng, &s);
+        assert_eq!(r.candidates.len(), 200);
+        let mut last = vec![];
+        let out = eng
+            .clean_watched(&r.session_id, &ids(&r), &s, mode, &mut |steps| {
+                last = steps.to_vec();
+                steps[0].seen < 5
+            })
+            .unwrap();
+        let left = files.iter().filter(|f| f.exists()).count() as u64;
+        assert!(
+            out.moved >= 5 && out.moved < 200,
+            "{mode:?} : {}",
+            out.moved
+        );
+        assert_eq!(left, 200 - out.moved);
+        assert_eq!(out.skipped.len(), 1);
+        assert_eq!(out.skipped[0].reason, SkipReason::Stopped);
+        assert_eq!(out.skipped[0].count, left);
+        assert_eq!(last.len(), 1);
+        assert_eq!((last[0].total, last[0].moved), (200, out.moved));
+        assert_eq!(last[0].bytes, out.bytes_moved);
+        if mode == DeletionMode::Quarantine {
+            // Un arrêt n'est pas un plantage : tout ce qui est parti se restaure.
+            let back = eng.restore(&out.operation_id, None).unwrap();
+            assert_eq!(back.restored, out.moved);
+        }
+    }
+}

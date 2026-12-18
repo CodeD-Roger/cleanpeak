@@ -19,6 +19,22 @@ export interface ExecRow {
   state?: RowState;
 }
 
+export function ExecRows({ rows, className }: { rows: ExecRow[]; className?: string }) {
+  const { t } = useI18n();
+  return (
+    <ul role="list" className={className}>
+      {rows.map((r) => (
+        <li key={r.id} className={r.state && `cc5-exec-${r.state}`}>
+          {r.icon && <img src={r.icon} alt="" draggable={false} />}
+          <span title={r.label}>{r.label}</span>
+          <small>{r.detail}</small>
+          {r.state && <State state={r.state} label={t(`exec.${r.state}`)} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ExecCard({
   hero,
   done,
@@ -54,16 +70,7 @@ export function ExecCard({
         <h1 id={headingId}>{history ? historyTitle : title}</h1>
         {text && !history && <div className="cc5-exec-text">{text}</div>}
         {list ? (
-          <ul role="list">
-            {rows.map((r) => (
-              <li key={r.id} className={r.state && `cc5-exec-${r.state}`}>
-                {r.icon && <img src={r.icon} alt="" draggable={false} />}
-                <span title={r.label}>{r.label}</span>
-                <small>{r.detail}</small>
-                {r.state && <State state={r.state} label={t(`exec.${r.state}`)} />}
-              </li>
-            ))}
-          </ul>
+          <ExecRows rows={rows} />
         ) : (
           extra
         )}

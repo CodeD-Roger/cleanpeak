@@ -114,6 +114,7 @@ export const fr = {
   "skip.unsupported": "non pris en charge",
   "skip.io_error": "erreur de lecture ou d'écriture",
   "skip.app_running": "application ouverte : fermez-la, puis relancez l'analyse",
+  "skip.stopped": "pas encore traités à l'arrêt",
   "skip.uncertain": "déplacement non confirmé (vérifié au prochain démarrage)",
 
   "rule.user_temp.label": "Fichiers temporaires",
@@ -570,7 +571,8 @@ export const fr = {
   "cm.card.cleanup.todo": "à nettoyer",
   "cm.card.cleanup.cleaning": "Nettoyage des fichiers inutiles…",
   "cm.card.cleanup.cleaned": "Nettoyés",
-  "cm.card.cleanup.partial": "{count} non nettoyé(s)",
+  "cm.card.cleanup.partial": "{count} fichiers laissés en place",
+  "cm.card.cleanup.partial.one": "1 fichier laissé en place",
   "cm.card.cleanup.failed": "Le nettoyage a échoué",
   "cm.card.cleanup.none": "Rien",
   "cm.card.cleanup.noneSub": "Votre PC est propre",

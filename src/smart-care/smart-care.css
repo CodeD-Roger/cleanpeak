@@ -465,12 +465,11 @@
   bottom: calc(60 * var(--pt, 1px));
 }
 
-/* « Afficher l'historique » du bilan : bouton vitré centré sous la grille. */
+/* « Afficher l'historique » du bilan : en bas à droite (démonstration, 17 min 22 s). */
 .scg-glass {
   position: absolute;
-  left: 50%;
-  bottom: calc(52 * var(--pt, 1px));
-  translate: -50% 0;
+  right: calc(32 * var(--pt, 1px));
+  bottom: calc(40 * var(--pt, 1px));
   padding: calc(9 * var(--pt, 1px)) calc(18 * var(--pt, 1px));
   border: 0;
   border-radius: calc(9 * var(--pt, 1px));
@@ -508,4 +507,65 @@
   outline: 2px solid #fff;
   outline-offset: 2px;
   border-radius: 3px;
+}
+
+/* Exécution dans la grille (démonstration, 17 min 16 s) : titre en haut, lignes à gauche, grande
+   illustration qui déborde à droite. Les voisines gardent leur résultat, voilées. */
+.scg-l-focus .scg-exec .scg-art {
+  top: 50%;
+  right: calc(-120 * var(--pt, 1px));
+  width: calc(310 * var(--pt, 1px));
+  height: calc(310 * var(--pt, 1px));
+  transform: translateY(-50%);
+}
+.scg-exec .scg-live {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: calc(30 * var(--pt, 1px)) calc(30 * var(--pt, 1px)) calc(16 * var(--pt, 1px)) calc(40 * var(--pt, 1px));
+  pointer-events: auto;
+}
+.scg-exec .scg-live-title {
+  width: 76%;
+  text-wrap: balance;
+}
+.scg-rows {
+  --u: var(--pt, 1px);
+  width: 62%;
+  min-height: 0;
+  margin: calc(18 * var(--u)) 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.scg-rows li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  height: calc(46 * var(--u));
+  font-size: calc(13.5 * var(--u));
+  font-weight: 600;
+}
+.scg-rows li img {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+}
+.scg-rows li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scg-rows li small {
+  font-size: calc(12.5 * var(--u));
+  color: #ffffffd9;
+  font-variant-numeric: tabular-nums;
+}
+.scg-good .scg-value span {
+  color: #7dfb8d;
+}
+.scg-value svg {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.4em;
+  vertical-align: -0.12em;
 }

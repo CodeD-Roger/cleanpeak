@@ -21,7 +21,8 @@ export type SkipReason =
   | "uncertain"
   | "app_running"
   | "last_copy"
-  | "protected";
+  | "protected"
+  | "stopped";
 
 /** Ce que devient un fichier nettoyé (Réglages). */
 export type DeletionMode = "quarantine" | "permanent" | "recycle_bin";
@@ -76,6 +77,15 @@ export interface ScanReport {
   total_bytes: number;
   skipped: SkipCount[];
   expires_in_secs: number;
+}
+
+/** Avancement réel d'un nettoyage, une entrée par règle du moteur. */
+export interface CleanStep {
+  rule_id: string;
+  total: number;
+  seen: number;
+  moved: number;
+  bytes: number;
 }
 
 export interface ScanProgress {

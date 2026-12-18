@@ -6,7 +6,8 @@
 //     module analysé s'agrandit (vidéo, 3 s : « Looking for junk… », fichier courant en bas).
 //   - Résultats : grille 3 + 2 (cmm.smartCare.results.withThreats.jpg), titre « Vos tâches sont
 //     prêtes… », coche + valeur + « Examiner » par carte, bouton Exécuter.
-//   - Exécution : la carte Nettoyage repasse au premier plan, puis bilan.
+//   - Exécution (démonstration, 17 min 16 s) : la carte Nettoyage repasse au premier plan, une ligne par
+//     groupe avec son état réel, Stop ; puis bilan, en vert seulement pour ce qui est vraiment bon.
 //
 // Après le nettoyage, la vedette passe de carte en carte (relais `tour`) au rythme des lectures.
 // Les quatre autres cartes sont lues en parallèle (`extras.ts`, lecture seule) et montrent un fait
@@ -21,6 +22,7 @@
 // l'arrivée des résultats et affiché sous le bouton. Suppression définitive : confirmation sur un
 // instantané des identifiants (même garde-fou que la vue Nettoyage, revue Codex E11).
 
+import { CircleCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScanFeed, curves, strictScanFraction, useFrame, useReducedMotion } from "../motion-engine";
 import { api } from "../bridge/api";
@@ -29,12 +31,16 @@ import { useStore, type Route } from "../app/store";
 import { useI18n, type T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { outcomeComplete, scanHealth, type ScanHealth } from "../app/scanHealth";
-import { extraValue, useCareExtras, type ExtraId } from "./extras";
+import { extraGood, extraValue, useCareExtras, type ExtraId } from "./extras";
 import { createCareController, type CareController, type CareState } from "./controller";
 import { HeroImage, type HeroModule } from "../components/HeroImage";
 import { Dialog } from "../components/ui";
 import { ModuleIntro } from "../cmm5/ModuleIntro";
 import { ScanButton } from "../cmm5/ScanButton";
+import { ExecRows, type ExecRow } from "../cmm5/Exec";
+import { cleanFraction, cleanPlan, groupIcon, planRows, type CleanPlan } from "../modules/cleanup-cmm5/execRows";
+import { labelFor } from "../modules/cleanup-cmm5/labels";
+import iconJunk from "../modules/cleanup-cmm5/assets/system-junk.png";
 import { useChrome } from "../cmm5/chrome";
 import { Swap } from "../cmm5/Swap";
 import "./smart-care.css";
@@ -97,7 +103,7 @@ const LIVE_TITLE: Record<CardId, string> = {
 /** Exécution du nettoyage depuis Smart Care. */
 type Run =
   | { status: "idle" }
-  | { status: "cleaning"; count: number }
+  | { status: "cleaning"; plan: CleanPlan[] }
   | { status: "done"; outcome: CleanupOutcome }
   | { status: "failed"; message: string };
 
@@ -127,7 +133,7 @@ export interface SmartCareViewProps {
 
 export function SmartCareView(_props: SmartCareViewProps = {}) {
   const { t, locale } = useI18n();
-  const { startScan, cancelScan, go, route, info, demo, scan, clean, cleaning: storeCleaning, freshDeletionMode, planExpired } = useStore();
+  const { startScan, cancelScan, go, route, info, demo, scan, clean, cleaning: storeCleaning, cleanSteps, stopClean, freshDeletionMode, planExpired } = useStore();
 
   const feed = useMemo(() => {
     const f = new ScanFeed();
@@ -254,7 +260,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           title: t("cm.sc.title"),
           back: state === "results" && !cleaning && !touring ? { label: t("cm.startOver"), onClick: reset, icon: "chevron" } : undefined,
           badge: scanning || cleaning || touring ? "progress" : "done",
-          badgeProgress: touring ? arcOf(tour, 0) : scanning && badgeP !== null ? arcOf(0, badgeP) : null,
+          badgeProgress: touring ? arcOf(tour, 0) : cleaning ? cleanFraction(cleanSteps) : scanning && badgeP !== null ? arcOf(0, badgeP) : null,
         },
   );
 
@@ -310,7 +316,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   });
 
   const execute = async (ids: string[], mode: DeletionMode) => {
-    setRun({ status: "cleaning", count: ids.length });
+    setRun({ status: "cleaning", plan: cleanPlan(report?.candidates ?? [], ids) });
     try {
       const outcome = await clean(mode, ids);
       setRun({ status: "done", outcome });
@@ -349,6 +355,20 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   // Disposition : « focus » = carte Nettoyage agrandie (analyse, exécution) ; « grid » = 3 + 2.
   const layout = (scanning && spread) || cleaning || touring ? "focus" : "grid";
   const front: CardId | null = (scanning && spread) || cleaning ? "cleanup" : touring ? CARDS[tour] : null;
+  const rows: ExecRow[] =
+    run.status !== "cleaning"
+      ? []
+      : planRows(run.plan, cleanSteps, false).map(({ plan, state, bytes }) => {
+          const key = plan.group?.labelKey ?? "cc5.category.system_junk";
+          const label = t(key);
+          return {
+            id: plan.group?.id ?? "other",
+            label: label === key ? labelFor(key, locale) : label,
+            icon: plan.group ? groupIcon(plan.group) : iconJunk,
+            detail: formatBytes(state === "wait" ? plan.bytes : bytes, locale),
+            state,
+          };
+        });
   let heading = "";
   if (touring) heading = "";
   else if (state === "results" && run.status === "idle") heading = t("cm.sc.resultsTitle");
@@ -390,13 +410,15 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             id={id}
             t={t}
             active={id === front}
-            phase={scanning || (touring && i >= tour) ? "scan" : cleaning ? "clean" : finished ? "done" : "results"}
+            rows={id === "cleanup" && cleaning ? rows : undefined}
+            good={finished && id === "cleanup" ? run.status === "done" && outcomeComplete(run.outcome) : finished && id !== "cleanup" && extraGood(id, extras)}
+            phase={scanning || (touring && i >= tour) ? "scan" : cleaning && id === "cleanup" ? "clean" : finished ? "done" : "results"}
             current={id === "cleanup" && scanning ? (feed.last?.current ?? "") : ""}
             value={id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : extraValue(id, extras, t, locale)}
-            checked={id === "cleanup" ? included : undefined}
+            checked={id === "cleanup" ? included && (!finished || (run.status === "done" && outcomeComplete(run.outcome))) : undefined}
             onCheck={id === "cleanup" && state === "results" && !touring && run.status === "idle" && selectedIds.length > 0 ? setIncluded : undefined}
             onReview={
-              touring
+              touring || cleaning
                 ? undefined
                 : id !== "cleanup"
                 ? () => go(CARD_ROUTE[id])
@@ -422,7 +444,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           }}
         />
       ) : cleaning ? (
-        <ScanButton module="smart-care" label={t("cm.btn.run")} disabled progress={null} />
+        <StopClean label={t("cm.btn.stop")} progress={cleanFraction(cleanSteps)} onClick={stopClean} />
       ) : finished ? (
         // Bilan (CMM 5) : pas de bouton rond ; « Afficher l'historique » ouvre la Récupération
         // (journal réel des opérations), « Recommencer » est dans la barre de titre.
@@ -523,7 +545,7 @@ function cleanupValue(
       big: t("cm.card.cleanup.value", { size: formatBytes(out.bytes_moved, locale) }),
       sub:
         out.moved < out.requested
-          ? t("cm.card.cleanup.partial", { count: formatNumber(out.requested - out.moved, locale) })
+          ? t(out.requested - out.moved === 1 ? "cm.card.cleanup.partial.one" : "cm.card.cleanup.partial", { count: formatNumber(out.requested - out.moved, locale) })
           : t("cm.card.cleanup.cleaned"),
     };
   }
@@ -551,6 +573,8 @@ function Card({
   checked,
   onCheck,
   onReview,
+  rows,
+  good,
 }: {
   id: CardId;
   t: T;
@@ -561,12 +585,16 @@ function Card({
   checked?: boolean;
   onCheck?: (v: boolean) => void;
   onReview?: () => void;
+  /** Nettoyage en cours : une ligne par groupe, état donné par le moteur. */
+  rows?: ExecRow[];
+  /** Constat réellement bon : affiché en vert, coché si l'on vient de le nettoyer. */
+  good?: boolean;
 }) {
   const real = id === "cleanup";
   const settled = phase === "results" || phase === "done";
   return (
     <article
-      className={`scg-card scg-${id}${active ? " scg-active" : ""}${settled ? " scg-settled" : ""}${value?.off && settled ? " scg-off" : ""}`}
+      className={`scg-card scg-${id}${active ? " scg-active" : ""}${rows ? " scg-exec" : ""}${good ? " scg-good" : ""}${settled ? " scg-settled" : ""}${value?.off && settled ? " scg-off" : ""}`}
       aria-label={t(`cm.card.${id}`)}
     >
       <div className="scg-fill" aria-hidden="true" />
@@ -587,9 +615,13 @@ function Card({
       {active && (
         <div className="scg-live">
           <p className="scg-live-title">{t(phase === "clean" ? "cm.card.cleanup.cleaning" : LIVE_TITLE[id])}</p>
-          <p className="scg-live-file" title={current}>
-            {current}
-          </p>
+          {rows ? (
+            <ExecRows rows={rows} className="scg-rows" />
+          ) : (
+            <p className="scg-live-file" title={current}>
+              {current}
+            </p>
+          )}
         </div>
       )}
       {settled && (
@@ -597,7 +629,12 @@ function Card({
           {value && (
             <>
               <strong className={value.off ? "scg-value-off" : undefined}>{value.big}</strong>
-              {value.sub && <span>{value.sub}</span>}
+              {value.sub && (
+                <span>
+                  {good && real && <CircleCheck aria-hidden />}
+                  {value.sub}
+                </span>
+              )}
             </>
           )}
         </div>
@@ -608,6 +645,26 @@ function Card({
         </button>
       )}
     </article>
+  );
+}
+
+/** Stop pendant l'exécution : le fichier en cours se termine, les suivants restent en place. Il prend la
+ *  place d'Exécuter, donc même garde contre le double-clic que pendant l'analyse. */
+function StopClean({ label, progress, onClick }: { label: string; progress: number | null; onClick: () => void }) {
+  const born = useRef(performance.now());
+  const [asked, setAsked] = useState(false);
+  return (
+    <ScanButton
+      module="smart-care"
+      label={label}
+      progress={progress}
+      disabled={asked}
+      onClick={() => {
+        if (performance.now() - born.current < 400) return;
+        setAsked(true);
+        onClick();
+      }}
+    />
   );
 }
 

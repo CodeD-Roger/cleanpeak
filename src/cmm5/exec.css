@@ -203,3 +203,11 @@
     animation: none;
   }
 }
+/* En attente : petit point, comme dans la démonstration (17 min 16 s). */
+.cc5-exec-wait .cc5-exec-mark::after {
+  content: "";
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
+  border-radius: 50%;
+  background: #ffffff59;
+}

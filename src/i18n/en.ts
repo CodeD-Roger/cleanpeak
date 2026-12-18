@@ -116,6 +116,7 @@ export const en: Dict = {
   "skip.unsupported": "not supported",
   "skip.io_error": "read or write error",
   "skip.app_running": "app is open: close it, then scan again",
+  "skip.stopped": "not processed when stopped",
   "skip.uncertain": "move not confirmed (checked at next start)",
 
   "rule.user_temp.label": "Temporary files",
@@ -572,7 +573,8 @@ export const en: Dict = {
   "cm.card.cleanup.todo": "to clean",
   "cm.card.cleanup.cleaning": "Cleaning junk…",
   "cm.card.cleanup.cleaned": "Cleaned",
-  "cm.card.cleanup.partial": "{count} not cleaned",
+  "cm.card.cleanup.partial": "{count} files left in place",
+  "cm.card.cleanup.partial.one": "1 file left in place",
   "cm.card.cleanup.failed": "Failed to clean up",
   "cm.card.cleanup.none": "Nothing",
   "cm.card.cleanup.noneSub": "Your PC is clean",

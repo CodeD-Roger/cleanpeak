@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "scan_start",
     "scan_cancel",
     "cleanup_execute",
+    "cleanup_cancel",
     "quarantine_list",
     "quarantine_restore",
     "quarantine_reveal",

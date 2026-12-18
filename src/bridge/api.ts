@@ -30,6 +30,7 @@ import type {
   PurgeOutcome,
   QuarantineList,
   RestoreOutcome,
+  CleanStep,
   ScanProgress,
   ScanReport,
   SecurityStatus,
@@ -96,6 +97,9 @@ export const api = {
   onScanProgress: (cb: (p: ScanProgress) => void) => listen<ScanProgress>("scan-progress", cb),
   cleanupExecute: (sessionId: string, ids: string[], mode: DeletionMode) =>
     call<CleanupOutcome>("cleanup_execute", { sessionId, ids, mode }),
+  /** Le fichier en cours se termine, les suivants restent en place. */
+  cleanupCancel: () => call<void>("cleanup_cancel"),
+  onCleanProgress: (cb: (p: CleanStep[]) => void) => listen<CleanStep[]>("cleanup-progress", cb),
   /** Purge des seules opérations affichées et confirmées. */
   quarantinePurge: (items: { operation_id: string; n: number }[]) =>
     call<PurgeOutcome>("quarantine_purge", { items }),

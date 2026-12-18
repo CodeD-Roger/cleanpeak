@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "../bridge/api";
-import type { AppInfo, CleanupOutcome, DeletionMode, ScanProgress, ScanReport } from "../bridge/types";
+import type { AppInfo, CleanStep, CleanupOutcome, DeletionMode, ScanProgress, ScanReport } from "../bridge/types";
 
 /**
  * Routes de l'app. Les six modules en volume (`src/modules-3d/`) n'ont pas encore de moteur :
@@ -64,6 +64,9 @@ interface Store {
   /** Un nettoyage est en cours, lancé depuis n'importe quelle vue : toutes les vues désactivent
    *  leurs actions de nettoyage (audit Codex 2026-12-18 : l'exécution n'était pas partagée). */
   cleaning: boolean;
+  /** Avancement réel du nettoyage en cours, puis du dernier terminé. */
+  cleanSteps: CleanStep[];
+  stopClean: () => void;
   /** Mode de suppression relu dans les Réglages À L'INSTANT (avant toute exécution) : le mode
    *  affiché par une vue peut être périmé si Réglages a changé entre-temps (M12). */
   freshDeletionMode: () => Promise<DeletionMode>;
@@ -160,6 +163,7 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
   }, [scan.report, scan.receivedAt]);
 
   const [cleaning, setCleaning] = useState(false);
+  const [cleanSteps, setCleanSteps] = useState<CleanStep[]>([]);
   const cleaningRef = useRef(false);
   const clean = useCallback(async (mode: DeletionMode, ids?: string[]) => {
     const r = scan.report;
@@ -167,10 +171,14 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     if (cleaningRef.current) throw new Error("cleanup already running");
     cleaningRef.current = true;
     setCleaning(true);
+    setCleanSteps([]);
     let outcome: CleanupOutcome;
+    let unlisten: (() => void) | null = null;
     try {
+      unlisten = await api.onCleanProgress(setCleanSteps);
       outcome = await api.cleanupExecute(r.session_id, ids ?? [...scan.selection], mode);
     } finally {
+      unlisten?.();
       cleaningRef.current = false;
       setCleaning(false);
     }
@@ -184,11 +192,15 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     return outcome;
   }, [scan.report, scan.selection]);
 
+  const stopClean = useCallback(() => {
+    api.cleanupCancel().catch((e: unknown) => console.error("cleanup_cancel", e));
+  }, []);
+
   const freshDeletionMode = useCallback(() => api.settingsGet().then((s) => s.deletion_mode), []);
 
   const value = useMemo<Store>(
-    () => ({ info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, freshDeletionMode, planExpired }),
-    [info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, freshDeletionMode, planExpired],
+    () => ({ info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired }),
+    [info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

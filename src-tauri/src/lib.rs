@@ -101,6 +101,8 @@ struct Inner {
     /// Dernier échec de la purge automatique, affiché dans Réglages (jamais avalé).
     auto_purge_error: Mutex<Option<String>>,
     scan_cancel: Arc<AtomicBool>,
+    /// « Stop » pendant un nettoyage : le fichier en cours se termine, les suivants restent.
+    clean_cancel: AtomicBool,
     scan_running: AtomicBool,
     sampler: Mutex<Sampler>,
     storage: Mutex<Option<StorageTree>>,
@@ -310,6 +312,7 @@ fn scan_cancel(state: State<AppState>) {
 
 #[tauri::command]
 async fn cleanup_execute(
+    app: AppHandle,
     state: State<'_, AppState>,
     session_id: String,
     ids: Vec<String>,
@@ -326,11 +329,30 @@ async fn cleanup_execute(
             .unwrap_or_else(|e| e.into_inner())
             .engine
             .clone();
-        s.engine()?
-            .clean(&session_id, &ids, &settings, mode)
+        let engine = s.engine()?;
+        s.clean_cancel.store(false, Ordering::SeqCst);
+        // Au plus ~10 événements par seconde, plus un à chaque règle terminée et à l'arrêt.
+        let (mut last, mut finished) = (None::<std::time::Instant>, 0);
+        engine
+            .clean_watched(&session_id, &ids, &settings, mode, &mut |steps| {
+                let ends = steps.iter().filter(|x| x.seen >= x.total).count();
+                let stop = s.clean_cancel.load(Ordering::SeqCst);
+                if stop || ends != finished || last.is_none_or(|t| t.elapsed().as_millis() >= 100) {
+                    (last, finished) = (Some(std::time::Instant::now()), ends);
+                    if let Err(e) = app.emit("cleanup-progress", steps) {
+                        eprintln!("cleanpeak: avancement non transmis : {e}");
+                    }
+                }
+                !stop
+            })
             .map_err(|e| err(e.code(), e.to_string()))
     })
     .await
+}
+
+#[tauri::command]
+fn cleanup_cancel(state: State<AppState>) {
+    state.0.clean_cancel.store(true, Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -1491,6 +1513,7 @@ pub fn run() {
         prefs: Mutex::new(prefs),
         auto_purge_error: Mutex::new(None),
         scan_cancel: Arc::new(AtomicBool::new(false)),
+        clean_cancel: AtomicBool::new(false),
         scan_running: AtomicBool::new(false),
         sampler: Mutex::new(Sampler::new()),
         storage: Mutex::new(None),
@@ -1523,6 +1546,7 @@ pub fn run() {
             system_snapshot,
             scan_start,
             scan_cancel,
+            cleanup_cancel,
             cleanup_execute,
             quarantine_list,
             quarantine_restore,

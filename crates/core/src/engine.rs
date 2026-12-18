@@ -4,8 +4,8 @@ use crate::history::{History, HistoryEntry, OpKind, OpStatus};
 use crate::journal::{self, Intent, Journal};
 use crate::leftovers::{self, AppIdentity, Leftover, LeftoverRoot, Shortcut};
 use crate::model::{
-    count_skips, now_secs, CandidateView, CleanupOutcome, DeletionMode, PurgeOutcome, ScanProgress,
-    ScanReport, SkipReason, CONTRACT_VERSION,
+    count_skips, now_secs, CandidateView, CleanStep, CleanupOutcome, DeletionMode, PurgeOutcome,
+    ScanProgress, ScanReport, SkipReason, CONTRACT_VERSION,
 };
 use crate::personal::{is_protected, resolve_protected, PersonalFile};
 use crate::quarantine::{new_manifest, Item, ItemStatus, OpState, Quarantine};
@@ -160,6 +160,65 @@ fn operation_id() -> String {
     format!("{}-{}", now_secs(), &random_id()[..8])
 }
 
+/// Reçoit l'avancement après chaque fichier ; `false` = arrêter.
+type Tell<'a> = &'a mut dyn FnMut(&[CleanStep]) -> bool;
+
+/// Suivi d'un nettoyage, règle par règle, et demande d'arrêt de l'utilisateur.
+struct Watch<'a> {
+    steps: Vec<CleanStep>,
+    tell: Option<Tell<'a>>,
+    stopped: bool,
+}
+
+impl<'a> Watch<'a> {
+    /// Opérations sans avancement affiché (restes, doublons, antivirus).
+    fn silent() -> Self {
+        Watch {
+            steps: vec![],
+            tell: None,
+            stopped: false,
+        }
+    }
+
+    fn new<'r>(rules: impl Iterator<Item = &'r str>, tell: Tell<'a>) -> Self {
+        let mut steps: Vec<CleanStep> = vec![];
+        for id in rules {
+            match steps.iter_mut().find(|s| s.rule_id == id) {
+                Some(s) => s.total += 1,
+                None => steps.push(CleanStep {
+                    rule_id: id.into(),
+                    total: 1,
+                    seen: 0,
+                    moved: 0,
+                    bytes: 0,
+                }),
+            }
+        }
+        Watch {
+            steps,
+            tell: Some(tell),
+            stopped: false,
+        }
+    }
+
+    /// Un fichier traité ; `moved` = sa taille s'il a vraiment été retiré.
+    fn note(&mut self, rule_id: &str, moved: Option<u64>) {
+        let Some(tell) = self.tell.as_mut() else {
+            return;
+        };
+        if let Some(s) = self.steps.iter_mut().find(|s| s.rule_id == rule_id) {
+            s.seen += 1;
+            if let Some(size) = moved {
+                s.moved += 1;
+                s.bytes += size;
+            }
+        }
+        if !tell(&self.steps) {
+            self.stopped = true;
+        }
+    }
+}
+
 impl Engine {
     /// `data_dir` : dossier de données de CleanPeak (quarantaine, historique).
     pub fn new(roots: Roots, data_dir: &Path, mutation_enabled: bool) -> std::io::Result<Self> {
@@ -247,6 +306,7 @@ impl Engine {
         items: &[Item],
         outcome: &mut CleanupOutcome,
         skipped: &mut Vec<SkipReason>,
+        watch: &mut Watch,
     ) -> Result<Journal, EngineError> {
         let now = now_secs();
         let filetime_now = now * 10_000_000 + 116_444_736_000_000_000;
@@ -271,6 +331,14 @@ impl Engine {
                 skipped.extend(std::iter::repeat_n(SkipReason::IoError, untouched));
             };
             let before = k * journal::BATCH;
+            // Arrêt entre deux lots : ceux qui restent n'ont même pas d'intention écrite.
+            if watch.stopped {
+                skipped.extend(std::iter::repeat_n(
+                    SkipReason::Stopped,
+                    items.len() - before,
+                ));
+                break;
+            }
             if let Err(e) = journal.intent(plan) {
                 stop(e, items.len() - before);
                 return Ok(journal);
@@ -287,6 +355,11 @@ impl Engine {
                             .map(|_| ()),
                     }
                     .err()
+                })
+                .zip(lot)
+                .map(|(r, it)| {
+                    watch.note(&it.rule_id, r.is_none().then_some(it.size));
+                    r
                 })
                 .collect();
             let written = journal.result(results.clone());
@@ -323,6 +396,7 @@ impl Engine {
         mut skipped: Vec<SkipReason>,
         bytes_selected: u64,
         mode: DeletionMode,
+        watch: &mut Watch,
     ) -> Result<CleanupOutcome, EngineError> {
         let op = operation_id();
         let mut outcome = CleanupOutcome {
@@ -340,8 +414,14 @@ impl Engine {
         let mut journal = None;
         if mode != DeletionMode::Quarantine {
             if !items.is_empty() {
-                journal =
-                    Some(self.run_journaled(&op, mode, &items, &mut outcome, &mut skipped)?);
+                journal = Some(self.run_journaled(
+                    &op,
+                    mode,
+                    &items,
+                    &mut outcome,
+                    &mut skipped,
+                    watch,
+                )?);
             }
         } else if !items.is_empty() {
             let mut manifest = new_manifest(op.clone(), items);
@@ -349,10 +429,21 @@ impl Engine {
                 .begin(&manifest)
                 .map_err(|e| EngineError::Io(e.to_string()))?;
             for i in 0..manifest.items.len() {
-                match self.quarantine.move_in(&mut manifest, i) {
+                if watch.stopped {
+                    let reason = SkipReason::Stopped;
+                    for it in &mut manifest.items[i..] {
+                        it.status = ItemStatus::Skipped { reason };
+                        skipped.push(reason);
+                    }
+                    break;
+                }
+                let moved = self.quarantine.move_in(&mut manifest, i);
+                let it = &manifest.items[i];
+                watch.note(&it.rule_id, moved.is_ok().then_some(it.size));
+                match moved {
                     Ok(()) => {
                         outcome.moved += 1;
-                        outcome.bytes_moved += manifest.items[i].size;
+                        outcome.bytes_moved += it.size;
                     }
                     Err(r) => skipped.push(r),
                 }
@@ -414,7 +505,7 @@ impl Engine {
                 }
             }
         }
-        let outcome = self.execute(items, skipped, bytes, mode)?;
+        let outcome = self.execute(items, skipped, bytes, mode, &mut Watch::silent())?;
         let gone = chosen
             .iter()
             .filter(|l| leftovers::remove_empty_dirs(l))
@@ -533,7 +624,13 @@ impl Engine {
             }
         }
         let bytes = files.iter().map(|f| f.expected.size).sum();
-        self.execute(items, skipped, bytes, DeletionMode::RecycleBin)
+        self.execute(
+            items,
+            skipped,
+            bytes,
+            DeletionMode::RecycleBin,
+            &mut Watch::silent(),
+        )
     }
 
     /// Racine stable pour la restauration, résolue par la plateforme à chaque démarrage.
@@ -567,7 +664,13 @@ impl Engine {
             items.push(item_of(items.len(), "clamav_profile", file));
         }
         let bytes = files.iter().map(|f| f.expected.size).sum();
-        self.execute(items, vec![], bytes, DeletionMode::Quarantine)
+        self.execute(
+            items,
+            vec![],
+            bytes,
+            DeletionMode::Quarantine,
+            &mut Watch::silent(),
+        )
     }
 
     /// Dossier ou fichier à ignorer en cherchant des doublons : protégé ou exclu par l'utilisateur.
@@ -751,6 +854,19 @@ impl Engine {
         settings: &Settings,
         mode: DeletionMode,
     ) -> Result<CleanupOutcome, EngineError> {
+        self.clean_watched(session_id, ids, settings, mode, &mut |_| true)
+    }
+
+    /// `clean`, en disant où il en est après chaque fichier. `tell` renvoie `false` pour arrêter :
+    /// les fichiers pas encore traités restent alors en place (`Stopped`).
+    pub fn clean_watched(
+        &self,
+        session_id: &str,
+        ids: &[String],
+        settings: &Settings,
+        mode: DeletionMode,
+        tell: &mut dyn FnMut(&[CleanStep]) -> bool,
+    ) -> Result<CleanupOutcome, EngineError> {
         if !self.mutation_enabled {
             return Err(EngineError::Unsupported);
         }
@@ -775,7 +891,10 @@ impl Engine {
             let rec = session.records.get(*id).ok_or(EngineError::PlanInvalid)?;
             selected.push(rec.clone());
         }
-        selected.sort_by(|a, b| a.path.cmp(&b.path));
+        // Règle par règle : l'avancement affiché finit une ligne avant de passer à la suivante.
+        let rank = |id: &str| self.rules.iter().position(|r| r.id == id);
+        selected.sort_by_cached_key(|r| (rank(r.rule_id), r.path.clone()));
+        let mut watch = Watch::new(selected.iter().map(|r| r.rule_id), tell);
 
         let ctx = ScanContext {
             roots: &self.roots,
@@ -820,11 +939,14 @@ impl Engine {
                     birth: rec.expected.birth,
                     status: ItemStatus::Pending,
                 }),
-                Err(r) => skipped.push(r),
+                Err(r) => {
+                    watch.note(rec.rule_id, None);
+                    skipped.push(r);
+                }
             }
         }
 
-        self.execute(items, skipped, bytes_selected, mode)
+        self.execute(items, skipped, bytes_selected, mode, &mut watch)
     }
 
     /// « Vider la quarantaine » : seulement les éléments affichés et confirmés (opération +

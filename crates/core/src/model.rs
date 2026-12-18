@@ -149,6 +149,19 @@ pub enum SkipReason {
     LastCopy,
     /// Dossier du système, d'une application ou de CleanPeak.
     Protected,
+    /// L'utilisateur a arrêté le nettoyage avant ce fichier : il n'a pas été touché.
+    Stopped,
+}
+
+/// Avancement réel d'un nettoyage pour une règle : fichiers demandés, déjà traités (retirés ou
+/// laissés en place) et octets effectivement retirés.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct CleanStep {
+    pub rule_id: String,
+    pub total: u64,
+    pub seen: u64,
+    pub moved: u64,
+    pub bytes: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

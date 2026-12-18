@@ -82,6 +82,12 @@ export function useCareExtras() {
   return { extras, start, stop };
 }
 
+/** Constat réellement bon : seule la protection peut être « bonne » ou non, le reste est un inventaire. */
+export function extraGood(id: ExtraId, extras: Extras): boolean {
+  const e = extras[id];
+  return id === "protection" && e.s === "ready" && securityLevel(e.data as SecurityStatus) === "ok";
+}
+
 /** Texte d'une carte, déduit des données réelles. Fonction pure (testée). */
 export function extraValue(id: ExtraId, extras: Extras, t: T, locale: "fr" | "en"): { big: string; sub: string; off?: boolean } {
   const e = extras[id];
