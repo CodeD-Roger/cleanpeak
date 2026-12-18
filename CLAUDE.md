@@ -922,3 +922,4 @@ bundle), chorégraphie d'exécution. **Décision CodeD-Roger : design d'abord, f
 (= publication), sécurité backend (E12-E20) ensuite.**
 Piège : `cdp.py` échoue parfois au démarrage de Chromium (« tabs is not defined ») : relancer, ou
 changer `CDP_PORT`.
+**Publiée : v0.2.31** (2026-12-18 12:56 UTC, run 50298605896 vert : Linux, Windows, macOS, publication) = habillage CMM 5 + corrections d'audit. À tester par CodeD-Roger via Réglages → Mises à jour.
