@@ -182,7 +182,12 @@ export const fr = {
   "monitor.noPlacebo": "CleanMyMac n'« optimise » pas la mémoire : Windows la gère mieux que n'importe quel outil.",
 
   "apps.title": "Applications",
-  "apps.subtitle": "Logiciels déclarés à Windows. La désinstallation se fait par Windows, pour être complète et sûre.",
+  "apps.subtitle": "Logiciels déclarés à Windows. Chaque désinstallation lance le désinstalleur de l'application.",
+  "apps.running": "Désinstallation…",
+  "apps.removed": "« {name} » est désinstallée.",
+  "apps.stillThere": "« {name} » est toujours installée : le désinstalleur a été annulé ou n'a pas terminé.",
+  "apps.askTitle": "Désinstaller « {name} » ?",
+  "apps.askBody": "Le désinstalleur de l'application va s'ouvrir : suivez ses étapes. Cette action ne s'annule pas depuis ici ; certains fichiers de réglages peuvent rester sur le disque.",
   "apps.uninstall": "Désinstaller via Windows",
   "apps.count": "{count} applications",
   "apps.publisher": "Éditeur",

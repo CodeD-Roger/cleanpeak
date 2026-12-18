@@ -11,6 +11,7 @@ pub mod security;
 pub mod startup;
 pub mod system;
 pub mod types;
+pub mod uninstall;
 
 pub use types::*;
 

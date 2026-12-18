@@ -31,6 +31,7 @@
     "allow-storage-top-files",
     "allow-storage-reveal",
     "allow-apps-list",
+    "allow-app-uninstall",
     "allow-startup-list",
     "allow-startup-set-enabled",
     "allow-security-status",

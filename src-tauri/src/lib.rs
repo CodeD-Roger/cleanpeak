@@ -99,6 +99,7 @@ struct Inner {
     storage: Mutex<Option<StorageTree>>,
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
+    uninstalling: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -657,6 +658,19 @@ async fn apps_list() -> Res<Vec<InstalledApp>> {
     blocking(|| cleanpeak_platform::apps::list().map_err(platform_err)).await
 }
 
+/// Lance le désinstalleur de l'application et attend sa fin. `true` : elle n'est plus installée.
+#[tauri::command]
+async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<bool> {
+    let s = state.0.clone();
+    if s.uninstalling.swap(true, Ordering::SeqCst) {
+        return Err(err("busy", "une désinstallation est déjà en cours"));
+    }
+    let done =
+        blocking(move || cleanpeak_platform::uninstall::run(&id).map_err(platform_err)).await;
+    s.uninstalling.store(false, Ordering::SeqCst);
+    done
+}
+
 #[tauri::command]
 async fn startup_list() -> Res<Vec<StartupEntry>> {
     blocking(|| cleanpeak_platform::startup::list().map_err(platform_err)).await
@@ -756,6 +770,7 @@ pub fn run() {
         storage: Mutex::new(None),
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
+        uninstalling: AtomicBool::new(false),
     }));
 
     spawn_auto_purge(state.0.clone());
@@ -790,6 +805,7 @@ pub fn run() {
             storage_top_files,
             storage_reveal,
             apps_list,
+            app_uninstall,
             startup_list,
             startup_set_enabled,
             security_status,

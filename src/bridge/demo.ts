@@ -257,6 +257,8 @@ export const demo = {
         throw refused("la modification des réglages");
       case "quarantine_restore":
         throw refused("la restauration");
+      case "app_uninstall":
+        throw refused("la désinstallation");
       case "startup_set_enabled":
         throw refused("la modification du démarrage");
       case "exclusion_add":

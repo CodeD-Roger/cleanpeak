@@ -70,6 +70,9 @@ pub struct InstalledApp {
     /// `EstimatedSize` déclaré par l'installateur (non vérifié), en octets.
     pub estimated_size: Option<u64>,
     pub source: AppSource,
+    /// Pourquoi CleanPeak ne peut pas lancer la désinstallation ; `None` = possible.
+    #[serde(default)]
+    pub uninstall_blocked: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

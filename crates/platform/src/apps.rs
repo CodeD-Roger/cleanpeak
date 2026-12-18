@@ -1,6 +1,5 @@
 //! Inventaire des applications installées, en lecture seule, depuis les clés `Uninstall` du
-//! registre (HKLM 64 bits, HKLM 32 bits, HKCU). `UninstallString` n'est jamais lu : CleanPeak
-//! n'exécute aucune commande trouvée dans le registre. Pas de WMI `Win32_Product` (lent, et
+//! registre (HKLM 64 bits, HKLM 32 bits, HKCU). Rien n'est lancé ici : voir `uninstall`. Pas de WMI `Win32_Product` (lent, et
 //! déclenche une vérification MSI de chaque produit).
 //!
 //! La logique de filtrage et de conversion est dans des fonctions pures sur une représentation
@@ -25,14 +24,14 @@ pub(crate) type RegValues = HashMap<String, RegVal>;
 
 pub(crate) const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
 
-fn get_str<'a>(v: &'a RegValues, name: &str) -> Option<&'a str> {
+pub(crate) fn get_str<'a>(v: &'a RegValues, name: &str) -> Option<&'a str> {
     match v.get(&name.to_ascii_lowercase()) {
         Some(RegVal::Str(s)) => Some(s.trim()).filter(|s| !s.is_empty()),
         _ => None,
     }
 }
 
-fn get_u64(v: &RegValues, name: &str) -> Option<u64> {
+pub(crate) fn get_u64(v: &RegValues, name: &str) -> Option<u64> {
     match v.get(&name.to_ascii_lowercase()) {
         Some(RegVal::Dword(d)) => Some(u64::from(*d)),
         Some(RegVal::Qword(q)) => Some(*q),
@@ -84,6 +83,7 @@ pub(crate) fn entry_to_app(
         install_date,
         estimated_size,
         source,
+        uninstall_blocked: None,
     })
 }
 
@@ -159,6 +159,21 @@ pub(crate) mod win {
         }
     }
 
+    /// Clé `Uninstall` désignée par un identifiant d'application : (ruche, chemin, vue, sous-clé).
+    pub(crate) fn locate(id: &str) -> Option<(HKEY, String, u32, &str)> {
+        let (source, sub) = id.split_once(':')?;
+        if sub.is_empty() || sub.contains(['\\', '/']) {
+            return None;
+        }
+        let (root, view) = match source {
+            "machine_x64" => (HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY),
+            "machine_x86" => (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY),
+            "user" => (HKEY_CURRENT_USER, 0),
+            _ => return None,
+        };
+        Some((root, format!(r"{UNINSTALL}\{sub}"), view, sub))
+    }
+
     pub(super) fn list() -> Result<Vec<InstalledApp>, PlatformError> {
         let sources = [
             (HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY, AppSource::MachineX64),
@@ -186,7 +201,8 @@ pub(crate) mod win {
                 let Ok(values) = read_values(&k) else {
                     continue;
                 };
-                if let Some(app) = entry_to_app(source, &sub, &values) {
+                if let Some(mut app) = entry_to_app(source, &sub, &values) {
+                    app.uninstall_blocked = crate::uninstall::win::plan_for(&sub, &values).err();
                     apps.push(app);
                 }
             }

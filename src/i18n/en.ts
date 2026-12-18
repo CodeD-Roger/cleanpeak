@@ -184,7 +184,12 @@ export const en: Dict = {
   "monitor.noPlacebo": "CleanMyMac does not “optimise” memory: Windows manages it better than any tool.",
 
   "apps.title": "Applications",
-  "apps.subtitle": "Software registered with Windows. Uninstalling goes through Windows, so it is complete and safe.",
+  "apps.subtitle": "Software registered with Windows. Each uninstall runs the app's own uninstaller.",
+  "apps.running": "Uninstalling…",
+  "apps.removed": "“{name}” has been uninstalled.",
+  "apps.stillThere": "“{name}” is still installed: the uninstaller was cancelled or did not finish.",
+  "apps.askTitle": "Uninstall “{name}”?",
+  "apps.askBody": "The app's own uninstaller will open: follow its steps. This cannot be undone from here; some settings files may remain on disk.",
   "apps.uninstall": "Uninstall via Windows",
   "apps.count": "{count} applications",
   "apps.publisher": "Publisher",

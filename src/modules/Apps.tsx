@@ -2,18 +2,25 @@ import { ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../bridge/api";
 import type { InstalledApp } from "../bridge/types";
-import { ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
+import { Dialog, ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatInstallDate } from "../lib/format";
 import { useStore } from "../app/store";
 import { ROUTE_ICONS } from "./accents";
 
 /** `initial` : liste déjà lue (et filtrée) par l'écran de résultats. */
-export function Apps({ initial, initialSort = "name" }: { initial?: InstalledApp[]; initialSort?: "name" | "size" } = {}) {
+export function Apps({
+  initial,
+  initialSort = "name",
+  onRemoved,
+}: { initial?: InstalledApp[]; initialSort?: "name" | "size"; onRemoved?: (id: string) => void } = {}) {
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
   const [apps, setApps] = useState<InstalledApp[] | null>(initial ?? null);
   const [error, setError] = useState<unknown>(null);
+  const [ask, setAsk] = useState<InstalledApp | null>(null);
+  const [running, setRunning] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"name" | "size">(initialSort);
 
@@ -24,6 +31,23 @@ export function Apps({ initial, initialSort = "name" }: { initial?: InstalledApp
   useEffect(() => {
     if (!initial) load();
   }, [initial, load]);
+
+  const uninstall = (a: InstalledApp) => {
+    setAsk(null);
+    setError(null);
+    setResult(null);
+    setRunning(a.id);
+    api
+      .appUninstall(a.id)
+      .then((removed) => {
+        setResult(t(removed ? "apps.removed" : "apps.stillThere", { name: a.name }));
+        if (!removed) return;
+        setApps((l) => l && l.filter((x) => x.id !== a.id));
+        onRemoved?.(a.id);
+      })
+      .catch(setError)
+      .finally(() => setRunning(null));
+  };
 
   const f = q.trim().toLowerCase();
   const list = (apps ?? [])
@@ -43,6 +67,7 @@ export function Apps({ initial, initialSort = "name" }: { initial?: InstalledApp
         }
       />
       {error ? <ErrorNote error={error} onRetry={load} /> : null}
+      <div role="status">{result && <Note>{result}</Note>}</div>
       {!apps && !error && <Skeleton lines={6} />}
       {apps && (
         <>
@@ -65,7 +90,19 @@ export function Apps({ initial, initialSort = "name" }: { initial?: InstalledApp
                     {[a.publisher, a.version && `v${a.version}`, formatInstallDate(a.install_date, locale), t(`apps.scope.${a.source}`)].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                <span className="size-cell">{a.estimated_size != null ? formatBytes(a.estimated_size, locale) : "—"}</span>
+                <div className="row" style={{ flexWrap: "nowrap" }}>
+                  <span className="size-cell">{a.estimated_size != null ? formatBytes(a.estimated_size, locale) : "—"}</span>
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={`${t("cm.live.uninstall")} : ${a.name}`}
+                    title={a.uninstall_blocked ?? undefined}
+                    disabled={demo || running !== null || !!a.uninstall_blocked}
+                    onClick={() => setAsk(a)}
+                  >
+                    {running === a.id ? t("apps.running") : t("cm.live.uninstall")}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -73,6 +110,24 @@ export function Apps({ initial, initialSort = "name" }: { initial?: InstalledApp
             <Note>{t("apps.sizeNote")}</Note>
           </div>
         </>
+      )}
+      {ask && (
+        <Dialog
+          title={t("apps.askTitle", { name: ask.name })}
+          onClose={() => setAsk(null)}
+          actions={
+            <>
+              <button className="btn" onClick={() => setAsk(null)}>
+                {t("common.cancel")}
+              </button>
+              <button className="btn danger" onClick={() => uninstall(ask)}>
+                {t("cm.live.uninstall")}
+              </button>
+            </>
+          }
+        >
+          <p>{t("apps.askBody")}</p>
+        </Dialog>
       )}
     </div>
   );

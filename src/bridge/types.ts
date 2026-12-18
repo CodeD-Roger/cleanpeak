@@ -220,6 +220,8 @@ export interface InstalledApp {
   install_date: string | null;
   estimated_size: number | null;
   source: "machine_x64" | "machine_x86" | "user";
+  /** Motif si l'application ne peut pas être désinstallée d'ici. */
+  uninstall_blocked?: string | null;
 }
 
 export interface StartupEntry {

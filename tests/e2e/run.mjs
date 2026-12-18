@@ -266,6 +266,7 @@ async function windows() {
     New-Item '${UNINST}\\${tag}' -Force | Out-Null
     Set-ItemProperty '${UNINST}\\${tag}' DisplayName 'Appli ${tag}'
     Set-ItemProperty '${UNINST}\\${tag}' EstimatedSize 2048 -Type DWord
+    Set-ItemProperty '${UNINST}\\${tag}' UninstallString '"C:\\Windows\\System32\\reg.exe" delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${tag}" /f'
     if (-not (Test-Path '${RUN}')) { New-Item '${RUN}' -Force | Out-Null }
     Set-ItemProperty '${RUN}' '${tag}-on' 'C:\\x.exe'
     Set-ItemProperty '${RUN}' '${tag}-off' 'C:\\y.exe'
@@ -283,6 +284,17 @@ async function windows() {
     const a = (await invoke("apps_list")).find((x) => x.name === `Appli ${tag}`);
     assert(a.estimated_size === 2048 * 1024 && a.source === "user", JSON.stringify(a));
     await shot("applications");
+  });
+  await test("Applications : désinstallation confirmée, lancée et vérifiée", async () => {
+    const left = async () => (await invoke("apps_list")).some((x) => x.name === `Appli ${tag}`);
+    await until("le bouton", `const b = [...document.querySelectorAll('${VIEW} button')].find(b => b.getAttribute("aria-label") === arguments[0]); if (!b || b.disabled) return false; b.click(); return true;`, [`Désinstaller : Appli ${tag}`]);
+    await until("la confirmation", "return !!document.querySelector('dialog[open]')");
+    assert(await left(), "désinstallée avant confirmation");
+    await shot("desinstallation-confirmation");
+    await click("Désinstaller", "dialog");
+    await seen("est désinstallée", 60_000);
+    assert(!(await left()), "toujours inscrite au registre");
+    await refused("app_uninstall", { id: "user:..\\..\\x" }, "platform");
   });
   await test("Performances : état activé / désactivé exact", async () => {
     await nav("Performances");

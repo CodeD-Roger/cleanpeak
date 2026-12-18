@@ -136,9 +136,7 @@ export function PerformanceLive() {
 
 export function ApplicationsLive() {
   const { t, locale } = useI18n();
-  const { info, demo } = useStore();
-  const [error, open] = usePanel();
-  const panels = info.capabilities.panels && !demo;
+  const { info } = useStore();
   return (
     <LiveModule<InstalledApp[]>
       module="applications"
@@ -146,7 +144,13 @@ export function ApplicationsLive() {
       available={info.capabilities.apps}
       scanTitle={t("cm.live.ap.scanning")}
       load={() => api.appsList()}
-      detail={(l, key) => <Apps initial={filterApps(l, key as AppFilter)} initialSort={key === "heavy" ? "size" : "name"} />}
+      detail={(l, key, update) => (
+        <Apps
+          initial={filterApps(l, key as AppFilter)}
+          initialSort={key === "heavy" ? "size" : "name"}
+          onRemoved={(id) => update((all) => all.filter((a) => a.id !== id))}
+        />
+      )}
       results={(l, review) => {
         const heavy = filterApps(l, "heavy");
         const size = formatBytes(sum(heavy.map((a) => a.estimated_size)), locale);
@@ -172,7 +176,7 @@ export function ApplicationsLive() {
                 icons: [art("updater"), art("uninstaller"), art("app-leftovers")],
                 actions: [
                   { label: t("cm.card.review"), onClick: () => review("heavy") },
-                  { label: t("cm.live.uninstall"), primary: true, disabled: !panels, onClick: () => open("installed_apps") },
+                  { label: t("cm.live.uninstall"), primary: true, onClick: () => review("heavy") },
                 ],
               },
           card("recent", "updater"),
@@ -184,7 +188,6 @@ export function ApplicationsLive() {
             title={t(pl("cm.live.ap.title", l.length), { count: formatNumber(l.length, locale) })}
             action={{ label: t("cm.live.ap.all"), onClick: () => review("all") }}
             cards={cards.filter((c) => c !== null)}
-            note={error}
           />
         );
       }}

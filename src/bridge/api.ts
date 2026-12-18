@@ -105,6 +105,8 @@ export const api = {
     call<void>("storage_reveal", { kind, id }),
   appsList: () => call<InstalledApp[]>("apps_list"),
   startupList: () => call<StartupEntry[]>("startup_list"),
+  /** Attend la fin du désinstalleur. `true` : l'application n'est plus installée. */
+  appUninstall: (id: string) => call<boolean>("app_uninstall", { id }),
   startupSetEnabled: (id: string, enabled: boolean) => call<StartupEntry>("startup_set_enabled", { id, enabled }),
   securityStatus: () => call<SecurityStatus>("security_status"),
   openPanel: (panel: SystemPanel) => call<void>("open_panel", { panel }),

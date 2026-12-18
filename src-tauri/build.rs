@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "storage_top_files",
     "storage_reveal",
     "apps_list",
+    "app_uninstall",
     "startup_list",
     "startup_set_enabled",
     "security_status",
