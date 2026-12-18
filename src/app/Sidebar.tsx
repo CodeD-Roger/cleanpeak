@@ -1,8 +1,7 @@
 // Barre latérale CleanMyMac 5 — d'après le kit presse officiel (cmm.smartCare.intro.jpg,
 // 2026-12-18) : Smart Care, Cleanup, Protection, Performance, Applications, My Clutter, Space Lens,
-// Cloud Cleanup ; en bas, My Tools et My Activity. Pas de logo ni de titre de groupe. Pas
-// d'Assistant : le guide du testeur (CMM 5.0) le plaçait en bas de la barre, mais les captures 5.5+
-// du kit et la vidéo montrent My Tools et My Activity à cet endroit, et rien d'autre.
+// Cloud Cleanup ; en bas, My Tools et My Activity. Pas de logo ni de titre de groupe. L'Assistant
+// vient de la démonstration de 20 min (17 min 46 s), tout en bas de la barre.
 //
 // Deux états (src/cmm5/chrome.tsx) : déployée sur l'accueil d'un module, rail d'icônes pendant
 // l'analyse et les résultats. Icônes : PNG @2x du bundle 5.6.1, variante colorée pour l'élément
@@ -14,6 +13,7 @@ import { useI18n, type T } from "../i18n";
 import { useStore, type Route } from "./store";
 import { useChromeOf } from "../cmm5/chrome";
 import { sidebarIcon } from "../cmm5/modules";
+import assistantIcon from "../cmm5/assets/sidebar/assistant.svg";
 import activityIcon from "../cmm5/assets/sidebar/activity.svg";
 
 interface Entry {
@@ -43,6 +43,7 @@ export const FOOT: Entry[] = [
   { key: "menu.cmm5.toolbox", slug: "tools", route: "tools" },
   // Journal réel des analyses, nettoyages et restaurations.
   { key: "cm.menu.myActivity", icon: activityIcon, route: "activity", also: ["recovery"] },
+  { key: "as.title", icon: assistantIcon, route: "assistant" },
 ];
 
 function Item({ e, t }: { e: Entry; t: T }) {

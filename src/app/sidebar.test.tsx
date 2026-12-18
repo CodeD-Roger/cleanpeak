@@ -34,7 +34,7 @@ function mount() {
 }
 
 describe("sidebar — reproduction CleanMyMac 5.6.1", () => {
-  it("affiche les 8 modules du kit presse CMM 5 dans l'ordre, puis Mes outils et Mon activité en pied", () => {
+  it("affiche les 8 modules du kit presse CMM 5 dans l'ordre, puis Mes outils, Mon activité et Assistant en pied", () => {
     const { container } = mount();
     const labelsOf = (el: Element) =>
       within(el as HTMLElement)
@@ -51,7 +51,7 @@ describe("sidebar — reproduction CleanMyMac 5.6.1", () => {
       "Télescope",
       "Nettoyage cloud",
     ]);
-    expect(labelsOf(container.querySelector(".cp-foot")!)).toEqual(["Mes outils", "Mon activité"]);
+    expect(labelsOf(container.querySelector(".cp-foot")!)).toEqual(["Mes outils", "Mon activité", "Assistant"]);
   });
 
   it("n'affiche ni titre de groupe ni logo (kit presse cmm.smartCare.intro.jpg)", () => {

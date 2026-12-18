@@ -351,6 +351,14 @@ async function clam() {
 }
 
 async function windows() {
+  await test("Assistant : santé lue sur ce PC, détail sans lecture manquante inventée", async () => {
+    await nav("Assistant");
+    await until("le verdict", "return !!document.querySelector('.as-level button')", [], 30_000);
+    await js("document.querySelector('.as-level button').click()");
+    const rows = await until("le détail", "const l = [...document.querySelectorAll('#as-why li')].map(x => x.innerText.replace(/\\s+/g, ' ')); return l.length === 3 && l");
+    await shot("assistant");
+    return rows.join(" · ");
+  });
   const RUN = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
   const UNINST = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
   ps(`$ErrorActionPreference='Stop'

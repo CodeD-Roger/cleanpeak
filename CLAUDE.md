@@ -1101,9 +1101,14 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - Captures avec actions actives : `INIT=outils/faux-moteur.js` (atelier animations), sinon la démo désactive les boutons.
 - Type d'analyse antivirus : `moonlock/ScanType.tsx` (menu vers le haut, « Configurer » = options réelles `clamav::Options`).
 - **Reste de la vidéo** : caméra/micro et vie privée des navigateurs,
-  « fermez ces applications », cartes pendant l'analyse, exécution dans la
-  grille d'Entretien intelligent, Assistant, menu près de l'horloge, réglages à onglets, « Plus qu'une étape ».
+  « fermez ces applications », cartes pendant l'analyse, menu près de l'horloge, réglages à onglets, « Plus qu'une étape ».
 - Publier sur `main` : demander l'accord de CodeD-Roger.
 - Dossier choisi avant l'analyse (`live/folder.tsx`, commande `storage_pick`, cible `picked` : le chemin reste côté moteur) et doublons
   d'après la vidéo (`DuplicatesSheet.tsx`, aperçu par `duplicates_preview`, images de 25 Mo au plus). Menu commun : `src/cmm5/DropUp.tsx`.
 - ClamAV sous Windows : `freshclam` range sa base à côté du programme malgré `--datadir` ; `database()` prend la plus récente COMPLÈTE.
+- **Exécution en grille et Assistant (18/12, 21:30)** : `Engine::clean_watched` donne l'avancement par règle (`cleanup-progress`) et s'arrête
+  entre deux fichiers (`cleanup_cancel`, motif `stopped`) ; lignes communes `cleanup-cmm5/execRows.ts`. Assistant : `src/modules/assistant/`
+  (santé et conseils = fonctions pures `health.ts`).
+- **En cours** : Codex écrit `crates/platform/src/privacy.rs` (caméra/micro, éléments récents, navigateurs ouverts) dans
+  `worktree-vie-privee` (branche `vie-privee`) ; mission et compte rendu : `~/atelier/projet-nettoyeur/2026-12-18-vie-privee/`. Ensuite :
+  résultats de Protection en cartes (vidéo 14 min 58 s) avec Moonlock à l'intérieur, fenêtre « fermez ces applications », réglages à onglets.

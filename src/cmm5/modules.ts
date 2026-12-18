@@ -37,6 +37,7 @@ export const ROUTE_MODULE: Record<Route, Cmm5Module> = {
   monitor: "neutral",
   recovery: "neutral",
   activity: "neutral",
+  assistant: "smart-care",
   settings: "neutral",
 };
 

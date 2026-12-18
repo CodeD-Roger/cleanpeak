@@ -21,6 +21,7 @@ export type Route =
   | "cloud"
   | "tools"
   | "activity"
+  | "assistant"
   | "monitor"
   | "apps"
   | "startup"

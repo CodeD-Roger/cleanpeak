@@ -1,3 +1,4 @@
+import { AssistantView } from "../modules/assistant";
 import "./shell.css";
 import { Activity, Archive, FlaskConical, Settings2, TriangleAlert } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type ReactElement } from "react";
@@ -191,6 +192,7 @@ function ShellInner() {
     cloud: <SoonIntroView module="cloud" />,
     tools: <ToolsView />,
     activity: <ActivityView />,
+    assistant: <AssistantView />,
     monitor: <Monitor />,
     apps: <ApplicationsLive />,
     startup: <PerformanceLive />,
