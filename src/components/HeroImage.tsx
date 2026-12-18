@@ -48,7 +48,12 @@ import applicationsIntroAvif from "../assets/heroes/applications/intro.avif";
 import applicationsScanningWebp from "../assets/heroes/applications/scanning.webp";
 import applicationsScanningAvif from "../assets/heroes/applications/scanning.avif";
 
-export type HeroModule = "smart-care" | "cleanup" | "protection" | "performance" | "applications";
+import storageIntroWebp from "../assets/heroes/storage/intro.webp";
+import storageIntroAvif from "../assets/heroes/storage/intro.avif";
+import storageScanningWebp from "../assets/heroes/storage/scanning.webp";
+import storageScanningAvif from "../assets/heroes/storage/scanning.avif";
+
+export type HeroModule = "smart-care" | "cleanup" | "protection" | "performance" | "applications" | "storage";
 export type HeroState = "intro" | "scanning" | "results";
 
 interface HeroAsset {
@@ -76,6 +81,10 @@ const HEROES: Record<HeroModule, { intro: HeroAsset; scanning: HeroAsset }> = {
   applications: {
     intro: { avif: applicationsIntroAvif, webp: applicationsIntroWebp },
     scanning: { avif: applicationsScanningAvif, webp: applicationsScanningWebp },
+  },
+  storage: {
+    intro: { avif: storageIntroAvif, webp: storageIntroWebp },
+    scanning: { avif: storageScanningAvif, webp: storageScanningWebp },
   },
 };
 
