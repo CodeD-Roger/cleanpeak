@@ -1,0 +1,122 @@
+/* Menu ouvert vers le haut (démonstrations : Moonlock 8 min 10 s, CleanMyMac 12 min 50 s). */
+.cm-drop {
+  position: relative;
+  width: calc(290 * var(--pt, 1px));
+  color: #fff;
+  text-align: left;
+}
+.cm-drop button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: calc(15 * var(--pt, 1px));
+  font-weight: 600;
+  text-align: left;
+}
+.cm-drop-btn {
+  gap: calc(9 * var(--pt, 1px));
+  height: calc(44 * var(--pt, 1px));
+  padding: 0 calc(15 * var(--pt, 1px));
+  border-radius: calc(10 * var(--pt, 1px));
+  box-shadow: inset 0 0 0 1px #ffffff30;
+  background: #ffffff24 !important;
+}
+.cm-drop-btn:hover {
+  background: #ffffff33 !important;
+}
+.cm-drop svg {
+  width: calc(17 * var(--pt, 1px));
+  height: calc(17 * var(--pt, 1px));
+}
+.cm-drop-v {
+  transition: rotate 200ms var(--ease-ca, ease-in-out);
+}
+.cm-drop-btn[aria-expanded="true"] .cm-drop-v {
+  rotate: 180deg;
+}
+.cm-drop-pop {
+  position: absolute;
+  bottom: calc(100% + 8 * var(--pt, 1px));
+  inset-inline: 0;
+  padding: calc(7 * var(--pt, 1px));
+  border-radius: calc(12 * var(--pt, 1px));
+  background: var(--drop-bg, #43204cf5);
+  box-shadow: 0 0 0 1px #ffffff1f, 0 18px 44px #14031a99;
+  transform-origin: 50% 100%;
+  animation: cm-drop-pop 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes cm-drop-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+.cm-drop-pop button {
+  gap: calc(9 * var(--pt, 1px));
+  height: calc(34 * var(--pt, 1px));
+  padding: 0 calc(10 * var(--pt, 1px));
+  border-radius: calc(7 * var(--pt, 1px));
+}
+.cm-drop-pop button:is(:hover, :focus-visible) {
+  background: #ffffff1f;
+}
+.cm-drop-pop button[aria-checked="true"] {
+  background: var(--drop-on, #c81ea6);
+}
+.cm-drop-pop hr {
+  margin: calc(6 * var(--pt, 1px)) calc(4 * var(--pt, 1px));
+  border: 0;
+  border-top: 1px solid #ffffff26;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-drop-pop {
+    animation: none;
+  }
+  .cm-drop-v {
+    transition: none;
+  }
+}
+.cm-drop span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-drop svg {
+  flex: none;
+}
+.cm-drop button:disabled {
+  opacity: 0.5;
+}
+.cm-drop button:focus-visible {
+  outline: 2px solid #ffffffb0;
+  outline-offset: 1px;
+}
+.cm-drop .cm-drop-dir {
+  width: calc(22 * var(--pt, 1px));
+  height: calc(22 * var(--pt, 1px));
+}
+.cm-intro-extra .cm-drop {
+  margin: calc(6 * var(--pt, 1px)) auto 0;
+  width: calc(260 * var(--pt, 1px));
+}
+.cm-mod-myclutter .cm-drop {
+  --drop-bg: #0f4a47f5;
+  --drop-on: #23948c;
+}
+.cm-mod-spacelens .cm-drop {
+  --drop-bg: #2c1c70f5;
+  --drop-on: #6a2ef0;
+}
+/* Avec un menu sous la phrase, l'ensemble remonte : le bouton rond garde son air. */
+.cm-intro:has(.cm-drop) :is(.cm-intro-hero, .cm-intro-text) {
+  translate: 0 calc(-18 * var(--pt, 1px));
+}
+.cm-intro-extra .cm-drop-btn {
+  height: calc(38 * var(--pt, 1px));
+}

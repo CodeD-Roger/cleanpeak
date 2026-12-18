@@ -1,5 +1,5 @@
 // Gestionnaire « Mes fichiers inutiles » (démonstration, 13 min 04 s à 13 min 46 s) : gros fichiers et
-// doublons dans la même feuille. Rien n'est coché d'avance ; un groupe de doublons garde toujours un
+// doublons (`DuplicatesSheet`). Rien n'est coché d'avance ; un groupe de doublons garde toujours un
 // exemplaire ; tout part à la Corbeille de Windows, après confirmation.
 
 import { FolderOpen } from "lucide-react";
@@ -11,10 +11,11 @@ import { useStore } from "../app/store";
 import { Manager, type MGroup, type MItem } from "../cmm5/Manager";
 import type { Job } from "../cmm5/job";
 import { BULLET_ICONS } from "../cmm5/modules";
-import { Dialog, ErrorNote, Note } from "../components/ui";
+import { Dialog, ErrorNote } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { SkipList } from "./Cleanup";
+import { DuplicatesSheet } from "./DuplicatesSheet";
 import { filterFiles, sum, type FileFilter } from "./live/facts";
 
 /** Retire les fichiers partis ; un groupe réduit à un exemplaire n'est plus un doublon. */
@@ -71,47 +72,39 @@ export function ClutterManager({
   const enabled = info.capabilities.cleanup && !demo;
   const canReveal = info.capabilities.panels && !demo;
 
-  const items = useMemo<MItem[]>(() => {
-    const item = (f: FileView): MItem => ({
-      id: String(f.id),
-      name: f.name,
-      sub: f.folder || ".",
-      size: f.size,
-      date: f.modified,
-      blocked: f.removable ? undefined : t("trash.protected"),
-      label: t("trash.pick", { name: f.name, folder: f.folder || "." }),
-      right: (
-        <button
-          type="button"
-          className="mg-i"
-          disabled={!canReveal}
-          title={t("storage.reveal")}
-          aria-label={`${t("storage.reveal")} : ${f.name}`}
-          onClick={() => {
-            setError(null);
-            (source === "duplicates" ? api.duplicatesReveal(f.id) : api.storageReveal("file", f.id)).catch(setError);
-          }}
-        >
-          <FolderOpen aria-hidden />
-        </button>
-      ),
-    });
-    if (source === "largest") return filterFiles(files, active as FileFilter).map(item);
-    return dups!.groups.map((g) => ({
-      id: `g${g.files[0]!.id}`,
-      name: g.files[0]!.name,
-      icon: icon("similar-files"),
-      size: g.size * g.files.length,
-      note: t("dup.copies", { count: g.files.length, size: formatBytes(g.size, locale) }),
-      children: g.files.map(item),
-    }));
-  }, [source, files, dups, active, t, locale, canReveal]);
+  const items = useMemo<MItem[]>(
+    () =>
+      filterFiles(files, active === "dups" ? "all" : (active as FileFilter)).map((f) => ({
+        id: String(f.id),
+        name: f.name,
+        sub: f.folder || ".",
+        size: f.size,
+        date: f.modified,
+        blocked: f.removable ? undefined : t("trash.protected"),
+        label: t("trash.pick", { name: f.name, folder: f.folder || "." }),
+        right: (
+          <button
+            type="button"
+            className="mg-i"
+            disabled={!canReveal}
+            title={t("storage.reveal")}
+            aria-label={`${t("storage.reveal")} : ${f.name}`}
+            onClick={() => {
+              setError(null);
+              api.storageReveal("file", f.id).catch(setError);
+            }}
+          >
+            <FolderOpen aria-hidden />
+          </button>
+        ),
+      })),
+    [files, active, t, canReveal],
+  );
 
   const groups: MGroup[] = FILTERS.flatMap(([id, i]) => {
     const l = filterFiles(files, id);
     return l.length || id === active ? [{ id, name: t(`cm.mc.g.${id}`), icon: icon(i), badge: formatBytes(sum(l.map((f) => f.size)), locale) }] : [];
   });
-  if (dups && (dups.groups.length > 0 || active === "dups")) groups.push({ id: "dups", name: t("cm.mc.g.dups"), icon: icon("similar-files"), badge: formatBytes(dups.wasted_bytes, locale) });
 
   const all = source === "duplicates" ? dups!.groups.flatMap((g) => g.files) : files;
   const chosen = all.filter((f) => selected.has(String(f.id)));
@@ -144,28 +137,23 @@ export function ClutterManager({
       },
     });
   };
+  const action = { label: t("trash.action"), onClick: () => setAsk(true), disabled: !enabled || chosen.length === 0, reason: enabled ? undefined : t("trash.unavailable") };
   return (
     <>
-      <Manager
-        title={t(source === "duplicates" ? "dup.title" : `cm.mc.g.${active}`)}
-        text={source === "duplicates" ? t("dup.subtitle") : undefined}
-        groups={{ title: t("cm.mc.mgr"), text: t("cm.mc.g.text"), list: groups, active, onActive }}
-        items={items}
-        sorts={["size", "name", "date"]}
-        selected={selected}
-        onSelected={choose}
-        smart={source === "duplicates" ? { label: t("dup.copiesOnly"), ids: () => dups!.groups.flatMap((g) => g.files.slice(1).filter((f) => f.removable).map((f) => String(f.id))) } : undefined}
-        empty={source === "duplicates" ? t("dup.none") : undefined}
-        head={
-          <>
-            {error ? <ErrorNote error={error} /> : null}
-            {source === "duplicates" && dups!.groups.length < dups!.total_groups && (
-              <Note>{t("dup.limited", { shown: formatNumber(dups!.groups.length, locale), count: formatNumber(dups!.total_groups, locale) })}</Note>
-            )}
-          </>
-        }
-        action={{ label: t("trash.action"), onClick: () => setAsk(true), disabled: !enabled || chosen.length === 0, reason: enabled ? undefined : t("trash.unavailable") }}
-      />
+      {source === "duplicates" ? (
+        <DuplicatesSheet report={dups!} selected={selected} onSelected={choose} error={error} onError={setError} canReveal={canReveal} action={action} />
+      ) : (
+        <Manager
+          title={t(`cm.mc.g.${active}`)}
+          groups={{ title: t("cm.mc.mgr"), text: t("cm.mc.g.text"), list: groups, active, onActive }}
+          items={items}
+          sorts={["size", "name", "date"]}
+          selected={selected}
+          onSelected={choose}
+          head={error ? <ErrorNote error={error} /> : undefined}
+          action={action}
+        />
+      )}
       {ask && (
         <Dialog
           title={t("trash.askTitle", v)}

@@ -1101,6 +1101,9 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - Captures avec actions actives : `INIT=outils/faux-moteur.js` (atelier animations), sinon la démo désactive les boutons.
 - Type d'analyse antivirus : `moonlock/ScanType.tsx` (menu vers le haut, « Configurer » = options réelles `clamav::Options`).
 - **Reste de la vidéo** : caméra/micro et vie privée des navigateurs,
-  « fermez ces applications », cartes pendant l'analyse, choix du dossier avant analyse, aperçu des doublons, exécution dans la
+  « fermez ces applications », cartes pendant l'analyse, exécution dans la
   grille d'Entretien intelligent, Assistant, menu près de l'horloge, réglages à onglets, « Plus qu'une étape ».
 - Publier sur `main` : demander l'accord de CodeD-Roger.
+- Dossier choisi avant l'analyse (`live/folder.tsx`, commande `storage_pick`, cible `picked` : le chemin reste côté moteur) et doublons
+  d'après la vidéo (`DuplicatesSheet.tsx`, aperçu par `duplicates_preview`, images de 25 Mo au plus). Menu commun : `src/cmm5/DropUp.tsx`.
+- ClamAV sous Windows : `freshclam` range sa base à côté du programme malgré `--datadir` ; `database()` prend la plus récente COMPLÈTE.

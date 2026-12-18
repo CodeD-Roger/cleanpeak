@@ -18,6 +18,7 @@ import { ErrorNote, PageHead } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
 import { AppsManager, hasLeftovers, LeftoversManager, type Removed } from "../AppsManager";
+import { useFolder, type FolderTarget } from "./folder";
 import { ClutterManager, withoutFiles } from "../ClutterManager";
 import { maintenanceJob, PerformanceManager, recommended, type PerformanceData } from "../PerformanceManager";
 import { Storage } from "../Storage";
@@ -194,15 +195,15 @@ export function ApplicationsLive() {
 type Clutter = { summary: StorageSummary; files: FileView[]; level: StorageLevel };
 type ClutterDups = Clutter & { dups: DuplicateReport | null };
 
-/** Analyse du dossier personnel, en lecture seule : disponible sur les trois systèmes. */
-function useHomeScan() {
+/** Analyse du dossier choisi, en lecture seule : disponible sur les trois systèmes. */
+function useHomeScan(target: FolderTarget) {
   const { t, locale } = useI18n();
   return async (progress: (text: string) => void): Promise<Clutter | null> => {
     const un = await api.onStorageProgress(([count, bytes]) =>
       progress(t("storage.progress", { count: formatNumber(count, locale), size: formatBytes(bytes, locale) })),
     );
     try {
-      const summary = await api.storageScan("home");
+      const summary = await api.storageScan(target);
       if (!summary) return null;
       const [files, level] = await Promise.all([api.storageTopFiles(), api.storageLevel(summary.root_id)]);
       return { summary, files, level };
@@ -214,7 +215,8 @@ function useHomeScan() {
 
 export function ClutterLive() {
   const { t, locale } = useI18n();
-  const home = useHomeScan();
+  const { target, menu } = useFolder();
+  const home = useHomeScan(target);
   const load = async (progress: (text: string) => void): Promise<ClutterDups | null> => {
     const d = await home(progress);
     // Arrêtée pendant la première passe : on ne lance pas la seconde.
@@ -222,7 +224,7 @@ export function ClutterLive() {
     const un = await api.onDuplicatesProgress(([, bytes]) => progress(t("dup.progress", { size: formatBytes(bytes, locale) })));
     try {
       progress(t("dup.progress", { size: formatBytes(0, locale) }));
-      return { ...d, dups: await api.duplicatesScan("home") };
+      return { ...d, dups: await api.duplicatesScan(target) };
     } finally {
       un();
     }
@@ -233,6 +235,7 @@ export function ClutterLive() {
       hero="storage"
       available
       scanTitle={t("cm.live.mc.scanning")}
+      intro={menu}
       load={load}
       stop={() => api.storageCancel()}
       detail={(d, key, update, ctl) => key === "folder" ? (
@@ -307,13 +310,15 @@ export function ClutterLive() {
 
 export function SpaceLensLive() {
   const { t } = useI18n();
-  const load = useHomeScan();
+  const { target, menu } = useFolder();
+  const load = useHomeScan(target);
   return (
     <LiveModule<Clutter>
       module="spacelens"
       hero="spacelens"
       available
       scanTitle={t("cm.live.sl.scanning")}
+      intro={menu}
       load={load}
       stop={() => api.storageCancel()}
       results={(d) => <SpaceLens summary={d.summary} first={d.level} />}

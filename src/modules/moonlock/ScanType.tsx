@@ -1,9 +1,10 @@
 // Choix du type d'analyse (démonstration Moonlock, 8 min 10 s) : menu qui s'ouvre vers le haut, puis
 // « Configurer ». Chaque réglage correspond à une option réelle de ClamAV ; Defender suit ceux de Windows.
 
-import { ChevronDown, FileArchive, Settings2, ShieldAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { FileArchive, Settings2, ShieldAlert } from "lucide-react";
+import { useState } from "react";
 import type { ClamOptions } from "../../bridge/types";
+import { DropUp } from "../../cmm5/DropUp";
 import { Dialog } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import type { ScanChoice } from "./facts";
@@ -40,76 +41,14 @@ export function savePrefs(p: ScanPrefs): boolean {
 
 export function TypeMenu({ value, choices, onChange, onConfigure }: { value: ScanChoice; choices: ScanChoice[]; onChange: (c: ScanChoice) => void; onConfigure: () => void }) {
   const { t } = useI18n();
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const items = () => [...(root.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]") ?? [])];
-  useEffect(() => {
-    if (!open) return;
-    (items().find((b) => b.getAttribute("aria-checked") === "true") ?? items()[0])?.focus();
-    const out = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("pointerdown", out);
-    return () => document.removeEventListener("pointerdown", out);
-  }, [open]);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
   return (
-    <div
-      ref={root}
-      className="ml-menu"
-      onKeyDown={(e) => {
-        if (!open) return;
-        const l = items();
-        const i = l.indexOf(document.activeElement as HTMLButtonElement);
-        const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: l.length - 1 }[e.key];
-        if (to !== undefined) {
-          e.preventDefault();
-          l[(to + l.length) % l.length]?.focus();
-        } else if (e.key === "Escape") {
-          e.stopPropagation();
-          close();
-        } else if (e.key === "Tab") setOpen(false);
-      }}
-    >
-      {open && (
-        <div className="ml-pop" role="menu" id={id} aria-label={t("ml.scan.type")}>
-          {choices.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="menuitemradio"
-              aria-checked={c === value}
-              tabIndex={-1}
-              onClick={() => {
-                onChange(c);
-                close();
-              }}
-            >
-              {t(`ml.type.${c}`)}
-            </button>
-          ))}
-          <hr />
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => {
-              close();
-              onConfigure();
-            }}
-          >
-            <Settings2 aria-hidden /> {t("ml.conf")}
-          </button>
-        </div>
-      )}
-      <button ref={trigger} type="button" className="ml-trigger" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={`${t("ml.scan.type")} : ${t(`ml.type.${value}`)}`} onClick={() => setOpen((v) => !v)}>
-        {t(`ml.type.${value}`)}
-        <ChevronDown aria-hidden />
-      </button>
-    </div>
+    <DropUp
+      label={t("ml.scan.type")}
+      value={value}
+      items={choices.map((id) => ({ id, label: t(`ml.type.${id}`) }))}
+      onChange={onChange}
+      command={{ label: t("ml.conf"), icon: <Settings2 aria-hidden />, onClick: onConfigure }}
+    />
   );
 }
 

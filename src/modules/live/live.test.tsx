@@ -222,21 +222,41 @@ describe("doublons et Corbeille", () => {
       </Host>,
     );
 
+  const group = (n: string) => fireEvent.click(screen.getByTitle(n));
   it("rien n'est coché d'avance ; un exemplaire reste toujours ; un fichier protégé jamais", () => {
     dups();
-    unfold();
-    expect(screen.getAllByRole<HTMLInputElement>("checkbox").some((x) => x.checked)).toBe(false);
-    const menu = screen.getByLabelText<HTMLSelectElement>("Sélectionner :");
-    const on = () => ["a", "b", "c", "d", "e"].filter((n) => box(n).checked);
+    const menu = () => screen.getByLabelText<HTMLSelectElement>("Sélectionner :");
+    const on = (...l: string[]) => l.filter((n) => box(n).checked);
+    expect(on("a", "b")).toEqual([]);
+    // Cocher les deux exemplaires : celui qui restait est gardé.
     fireEvent.click(box("a"));
+    fireEvent.click(box("b"));
+    expect(on("a", "b")).toHaveLength(1);
+    group("c");
+    expect(on("c", "d", "e")).toEqual([]);
     expect(box("d").disabled).toBe(true);
-    fireEvent.change(menu, { target: { value: "smart" } });
-    expect(on()).toEqual(["b", "e"]);
-    fireEvent.click(box("a"));
-    expect(on()).toEqual(["b", "e"]);
-    // « Tout » garde quand même un exemplaire de chaque groupe.
-    fireEvent.change(menu, { target: { value: "all" } });
-    expect(on()).toEqual(["b", "c", "e"]);
+    // « Sélection intelligente » : le groupe affiché, ou tous.
+    fireEvent.change(menu(), { target: { value: "smart" } });
+    expect(on("c", "d", "e")).toEqual(["e"]);
+    fireEvent.change(menu(), { target: { value: "smart-all" } });
+    expect(on("c", "d", "e")).toEqual(["e"]);
+    group("a");
+    expect(on("a", "b")).toEqual(["b"]);
+    fireEvent.change(menu(), { target: { value: "none-all" } });
+    expect(on("a", "b")).toEqual([]);
+  });
+  it("aperçu demandé pour une image seulement ; refusé, l'icône reste", async () => {
+    const call = vi.spyOn(api, "duplicatesPreview").mockRejectedValue(new Error("pas une image"));
+    const r = report();
+    r.groups[0]!.files = [f(0, "x.jpg"), f(1, "y.jpg")];
+    mount(<ClutterManager scanId="l0" files={[]} dups={r} active="dups" onActive={() => {}} run={() => {}} onGone={() => {}} />);
+    expect(call).not.toHaveBeenCalled();
+    group("x.jpg");
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+    expect(call).toHaveBeenCalledWith(0);
+    expect(document.querySelector(".dp-big img")).toBeNull();
+    group("c");
+    expect(call).toHaveBeenCalledTimes(1);
   });
   it("keepOne : à défaut de connaître l'exemplaire laissé, le plus ancien reste", () => {
     expect([...keepOne(report().groups, new Set(["0", "1"]), new Set())]).toEqual(["1"]);
@@ -246,8 +266,8 @@ describe("doublons et Corbeille", () => {
     const outcome = { contract: 3, operation_id: "x", mode: "recycle_bin", requested: 2, moved: 1, bytes_selected: 20, bytes_moved: 10, bytes_freed: 0, skipped: [{ reason: "last_copy", count: 1 }], warning: null } as CleanupOutcome;
     const call = vi.spyOn(api, "personalTrash").mockResolvedValue({ outcome, gone: [1] });
     dups(onGone);
-    unfold();
     fireEvent.click(box("b"));
+    group("c");
     fireEvent.click(box("e"));
     fireEvent.click(screen.getByText("Mettre à la Corbeille"));
     expect(call).not.toHaveBeenCalled();
@@ -263,7 +283,6 @@ describe("doublons et Corbeille", () => {
   it("un échec du moteur est un échec, pas un bilan vide", async () => {
     vi.spyOn(api, "personalTrash").mockRejectedValue(new Error("disque parti"));
     dups();
-    unfold();
     fireEvent.click(box("b"));
     fireEvent.click(screen.getByText("Mettre à la Corbeille"));
     fireEvent.click(screen.getAllByText("Mettre à la Corbeille").at(-1)!);

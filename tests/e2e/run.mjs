@@ -525,8 +525,7 @@ async function windows() {
       await nav("Mes fichiers inutiles");
       await click("Analyser");
       await until("la carte des doublons", `const b = [...document.querySelectorAll("${VIEW} .lb-card")].find(c => c.innerText.includes("doublons"))?.querySelector("button"); if (b) b.click(); return !!b;`, [], 80_000);
-      await until("les groupes", `return document.querySelectorAll("${VIEW} .mg-fold").length > 0`);
-      await unfold();
+      await until("le groupe", `const b = document.querySelector('${VIEW} .dp .mg-side button[title^="photo"]'); if (b) b.click(); return !!b;`);
       await tick(`Choisir photo (1).jpg dans ${tag}-doublons`);
       await shot("doublons");
       await click("Mettre à la Corbeille", VIEW);
@@ -541,6 +540,9 @@ async function windows() {
       const out = await invoke("personal_trash", { source: "duplicates", scanId: r.scan_id, ids: g.files.map((f) => f.id) });
       assert(out.outcome.moved === 0 && out.outcome.skipped[0].reason === "last_copy", JSON.stringify(out));
       assert(fs.existsSync(a) && fs.existsSync(b), "dernier exemplaire touché");
+      // Extension d'image mais pas une image ; dossier jamais choisi : refusés tous les deux.
+      await refused("duplicates_preview", { id: g.files[0].id }, "invalid");
+      await refused("storage_scan", { target: "picked" }, "invalid");
       await refused("personal_trash", { source: "duplicates", scanId: "perime", ids: [0] }, "plan_invalid");
       assert(bin.includes(`${tag}-doublons`), `absent de la Corbeille vue par Windows : ${bin.slice(0, 300)}`);
       return "vu par l'Explorateur dans la Corbeille";

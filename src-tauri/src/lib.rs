@@ -107,6 +107,8 @@ struct Inner {
     duplicates: Mutex<Option<Duplicates>>,
     /// Une recherche par application désinstallée (plusieurs à la suite), les plus récentes.
     leftovers: Mutex<Vec<LeftoverSearch>>,
+    /// Dossier choisi pour l'analyse du stockage ; son chemin ne vient jamais de l'interface.
+    storage_picked: Mutex<Option<PathBuf>>,
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
@@ -568,10 +570,16 @@ fn rule_set_enabled(state: State<AppState>, rule_id: String, enabled: bool) -> R
 enum StorageTarget {
     Home,
     Pick,
+    /// Dossier choisi auparavant par `storage_pick`.
+    Picked,
 }
 
 /// Dossier à analyser ; `None` : choix annulé.
-fn storage_root(app: &AppHandle, target: StorageTarget) -> Res<Option<PathBuf>> {
+fn storage_root(
+    app: &AppHandle,
+    picked: &Mutex<Option<PathBuf>>,
+    target: StorageTarget,
+) -> Res<Option<PathBuf>> {
     match target {
         StorageTarget::Home => cleanpeak_platform::roots::home_dir()
             .map(Some)
@@ -582,7 +590,28 @@ fn storage_root(app: &AppHandle, target: StorageTarget) -> Res<Option<PathBuf>> 
             .blocking_pick_folder()
             .map(|p| p.into_path().map_err(|e| err("invalid", e.to_string())))
             .transpose(),
+        StorageTarget::Picked => picked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .map(Some)
+            .ok_or_else(|| err("invalid", "aucun dossier choisi")),
     }
+}
+
+/// Sélecteur de dossier du système. Renvoie le chemin à afficher ; `None` : annulé, choix inchangé.
+#[tauri::command]
+async fn storage_pick(app: AppHandle, state: State<'_, AppState>) -> Res<Option<String>> {
+    let s = state.0.clone();
+    blocking(move || {
+        let Some(path) = storage_root(&app, &s.storage_picked, StorageTarget::Pick)? else {
+            return Ok(None);
+        };
+        let shown = path.to_string_lossy().into_owned();
+        *s.storage_picked.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+        Ok(Some(shown))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -599,7 +628,7 @@ async fn storage_scan(
     let res = blocking({
         let s = s.clone();
         move || {
-            let Some(root) = storage_root(&app, target)? else {
+            let Some(root) = storage_root(&app, &s.storage_picked, target)? else {
                 return Ok(None);
             };
             let mut last = std::time::Instant::now();
@@ -685,7 +714,7 @@ async fn duplicates_scan(
     let res = blocking(move || {
         let s = inner;
         let engine = s.engine()?;
-        let Some(root) = storage_root(&app, target)? else {
+        let Some(root) = storage_root(&app, &s.storage_picked, target)? else {
             return Ok(None);
         };
         let settings = s.settings();
@@ -711,6 +740,44 @@ async fn duplicates_scan(
     .await;
     s.storage_running.store(false, Ordering::SeqCst);
     res
+}
+
+const PREVIEW_MAX: u64 = 25 * 1024 * 1024;
+
+/// Signature d'une image que WebView2 sait afficher : l'extension ne suffit pas.
+fn is_image(b: &[u8]) -> bool {
+    b.starts_with(&[0xff, 0xd8, 0xff])
+        || b.starts_with(b"\x89PNG\r\n\x1a\n")
+        || b.starts_with(b"GIF8")
+        || b.starts_with(b"BM")
+        || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"))
+}
+
+/// Aperçu d'une image de la dernière recherche de doublons, désignée par son identifiant.
+#[tauri::command]
+async fn duplicates_preview(state: State<'_, AppState>, id: u32) -> Res<tauri::ipc::Response> {
+    let path = state
+        .0
+        .duplicates
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|d| d.path(id))
+        .ok_or_else(|| err("invalid", "élément inconnu"))?;
+    blocking(move || {
+        use std::io::Read;
+        let io = |e: std::io::Error| err("io", e.to_string());
+        let file = std::fs::File::open(path).map_err(io)?;
+        let mut bytes = Vec::new();
+        file.take(PREVIEW_MAX + 1)
+            .read_to_end(&mut bytes)
+            .map_err(io)?;
+        if bytes.len() as u64 > PREVIEW_MAX || !is_image(&bytes) {
+            return Err(err("invalid", "pas d'aperçu pour ce fichier"));
+        }
+        Ok(tauri::ipc::Response::new(bytes))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1429,6 +1496,7 @@ pub fn run() {
         storage: Mutex::new(None),
         duplicates: Mutex::new(None),
         leftovers: Mutex::new(vec![]),
+        storage_picked: Mutex::new(None),
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
@@ -1464,6 +1532,7 @@ pub fn run() {
             exclusion_add,
             exclusion_remove,
             rule_set_enabled,
+            storage_pick,
             storage_scan,
             storage_cancel,
             storage_level,
@@ -1471,6 +1540,7 @@ pub fn run() {
             storage_reveal,
             duplicates_scan,
             duplicates_reveal,
+            duplicates_preview,
             personal_trash,
             apps_list,
             app_uninstall,

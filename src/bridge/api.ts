@@ -111,7 +111,9 @@ export const api = {
   exclusionRemove: (path: string) => call<void>("exclusion_remove", { path }),
   ruleSetEnabled: (ruleId: string, enabled: boolean) =>
     call<void>("rule_set_enabled", { ruleId, enabled }),
-  storageScan: (target: "home" | "pick") =>
+  /** Sélecteur de dossier de Windows : chemin affichable, `null` si annulé. Le moteur garde le vrai chemin. */
+  storagePick: () => call<string | null>("storage_pick"),
+  storageScan: (target: "home" | "pick" | "picked") =>
     call<StorageSummary | null>("storage_scan", { target }),
   storageCancel: () => call<void>("storage_cancel"),
   onStorageProgress: (cb: (p: [number, number]) => void) =>
@@ -119,8 +121,10 @@ export const api = {
   storageLevel: (id: number) => call<StorageLevel>("storage_level", { id }),
   storageTopFiles: () => call<FileView[]>("storage_top_files"),
   /** Doublons exacts, en lecture seule ; s'arrête avec `storageCancel`. */
-  duplicatesScan: (target: "home" | "pick") => call<DuplicateReport | null>("duplicates_scan", { target }),
+  duplicatesScan: (target: "home" | "pick" | "picked") => call<DuplicateReport | null>("duplicates_scan", { target }),
   onDuplicatesProgress: (cb: (p: [number, number]) => void) => listen<[number, number]>("duplicates-progress", cb),
+  /** Octets d'une image trouvée par la recherche de doublons ; refusé pour tout autre fichier. */
+  duplicatesPreview: (id: number) => call<ArrayBuffer>("duplicates_preview", { id }),
   duplicatesReveal: (id: number) => call<void>("duplicates_reveal", { id }),
   personalTrash: (source: "largest" | "duplicates", scanId: string, ids: number[]) =>
     call<PersonalTrash>("personal_trash", { source, scanId, ids }),

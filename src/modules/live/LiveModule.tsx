@@ -33,6 +33,8 @@ export interface LiveModuleProps<T> {
   /** Le système sait fournir ces données (`Capabilities`, calculé côté Rust). */
   available: boolean;
   scanTitle: string;
+  /** Sous la phrase de l'accueil (choix du dossier). */
+  intro?: ReactNode;
   /** Analyse réelle. `progress` : texte sous le titre. `null` : rien à montrer (choix annulé). */
   load: (progress: (text: string) => void) => Promise<T | null>;
   /** Interrompt l'analyse côté moteur, quand il sait le faire. */
@@ -51,7 +53,7 @@ export interface LiveModuleProps<T> {
   detail?: (data: T, key: string, update: (f: (data: T) => T) => void, ctl: DetailControl) => ReactNode;
 }
 
-export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, alert, results, resultsBg = "results", sceneBg, parent, scene, detail }: LiveModuleProps<T>) {
+export function LiveModule<T>({ module, hero, available, scanTitle, intro, load, stop, alert, results, resultsBg = "results", sceneBg, parent, scene, detail }: LiveModuleProps<T>) {
   const { t } = useI18n();
   const { demo } = useStore();
   const reduced = useReducedMotion();
@@ -160,6 +162,7 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
         demo={demo ? t("app.demo") : null}
         title={e ? t("cm.sc.errorTitle") : undefined}
         subtitle={e ? message : undefined}
+        extra={intro}
         button={{
           label: t("cm.btn.scan"),
           onClick: () => void start(),

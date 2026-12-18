@@ -341,6 +341,9 @@ export const demo = {
       case "rule_set_enabled":
         throw refused("la modification des réglages");
       case "storage_reveal":
+      case "storage_pick":
+      case "duplicates_preview":
+        throw refused("l'accès à vos dossiers");
       case "duplicates_reveal":
       case "quarantine_reveal":
       case "registry_backups_reveal":
