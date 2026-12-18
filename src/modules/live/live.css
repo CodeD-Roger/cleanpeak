@@ -84,7 +84,7 @@
   flex: 1;
   min-height: 0;
   width: 100%;
-  max-height: calc(426 * var(--u));
+  max-height: max(calc(426 * var(--u)), 64%);
   margin: auto 0 0;
   padding: calc(16 * var(--u)) 0 0;
   list-style: none;
@@ -402,15 +402,19 @@
   opacity: 0.35;
   cursor: default;
 }
-/* Carré centré : les positions des bulles sont en % de ce carré. */
 .sl-field {
-  position: relative;
-  align-self: center;
-  aspect-ratio: 1;
   flex: 1 1 0;
   min-height: 0;
-  max-width: 100%;
   margin: calc(10 * var(--u)) 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+/* Plus grand carré qui tient dans la zone : les bulles y sont placées en %, et restent rondes. */
+.sl-pack {
+  position: relative;
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 1;
   font-size: calc(15 * var(--u));
   animation: sl-in var(--cm-view-dur) var(--cm-card-ease) both;
 }
@@ -758,7 +762,7 @@ button.sl-bubble:hover {
   .lb-title,
   .lb-cards,
   .sl,
-  .sl-field {
+  .sl-pack {
     animation: none;
   }
   .sl-bubble {

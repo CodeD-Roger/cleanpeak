@@ -130,7 +130,8 @@ export function SpaceLens({ summary, first }: { summary: StorageSummary; first: 
             </span>
           ))}
         </nav>
-        <div className="sl-field" key={here.id}>
+        <div className="sl-field">
+          <div className="sl-pack" key={here.id}>
           {items.length === 0 && <p className="sl-empty">{t("cm.sl.empty")}</p>}
           {items.map(({ n, size }, i) => {
             const b = bubbles[i];
@@ -148,6 +149,7 @@ export function SpaceLens({ summary, first }: { summary: StorageSummary; first: 
               </div>
             );
           })}
+          </div>
         </div>
         <footer className="sl-foot">
           <p role="status">
