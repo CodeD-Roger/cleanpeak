@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { api } from "../../bridge/api";
 import type {
+  DuplicateReport,
   FileView,
   InstalledApp,
   SecurityStatus,
@@ -20,6 +21,7 @@ import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
 import { Apps } from "../Apps";
 import { securityLevel } from "../Home";
+import { Duplicates, withoutFiles } from "../Duplicates";
 import { Security } from "../Security";
 import { Startup } from "../Startup";
 import { Storage } from "../Storage";
@@ -200,6 +202,7 @@ export function ApplicationsLive() {
 }
 
 type Clutter = { summary: StorageSummary; files: FileView[]; level: StorageLevel };
+type ClutterDups = Clutter & { dups: DuplicateReport | null };
 
 /** Analyse du dossier personnel, en lecture seule : disponible sur les trois systèmes. */
 function useHomeScan() {
@@ -221,17 +224,35 @@ function useHomeScan() {
 
 export function ClutterLive() {
   const { t, locale } = useI18n();
-  const load = useHomeScan();
+  const home = useHomeScan();
+  const load = async (progress: (text: string) => void): Promise<ClutterDups | null> => {
+    const d = await home(progress);
+    // Arrêtée pendant la première passe : on ne lance pas la seconde.
+    if (!d || d.summary.cancelled) return d && { ...d, dups: null };
+    const un = await api.onDuplicatesProgress(([, bytes]) => progress(t("dup.progress", { size: formatBytes(bytes, locale) })));
+    try {
+      progress(t("dup.progress", { size: formatBytes(0, locale) }));
+      return { ...d, dups: await api.duplicatesScan("home") };
+    } finally {
+      un();
+    }
+  };
   return (
-    <LiveModule<Clutter>
+    <LiveModule<ClutterDups>
       module="myclutter"
       hero="storage"
       available
       scanTitle={t("cm.live.mc.scanning")}
       load={load}
       stop={() => api.storageCancel()}
-      detail={(d, key) => (
+      detail={(d, key, update) => key === "dups" && d.dups ? (
+        <Duplicates
+          report={d.dups}
+          onGone={(ids) => update((x) => (x.dups ? { ...x, dups: withoutFiles(x.dups, ids) } : x))}
+        />
+      ) : (
         <Storage
+          onGone={(ids) => update((x) => ({ ...x, files: x.files.filter((f) => !ids.includes(f.id)) }))}
           initial={{ summary: d.summary, level: d.level, files: filterFiles(d.files, key as FileFilter) }}
           initialTab={key === "folder" ? "folders" : "files"}
           title={t("cm.mc.title")}
@@ -256,6 +277,14 @@ export function ClutterLive() {
                 actions: [{ label: t("cm.card.review"), onClick: () => review("folder") }],
               }
             : null,
+          d.dups && d.dups.total_groups > 0
+            ? {
+                id: "dups",
+                title: t(pl("cm.live.mc.dups", d.dups.total_groups), { count: formatNumber(d.dups.total_groups, locale), size: formatBytes(d.dups.wasted_bytes, locale) }),
+                icons: [art("similar-files")],
+                actions: [{ label: t("cm.card.review"), onClick: () => review("dups") }],
+              }
+            : null,
           card("old", ["large-old-files"]),
           card("archives", ["downloads"]) ?? card("videos", ["similar-files"]),
         ];
@@ -265,7 +294,7 @@ export function ClutterLive() {
             title={t("cm.live.mc.title", { count: formatNumber(s.files, locale), size: formatBytes(s.total_bytes, locale) })}
             action={{ label: t("cm.live.mc.review"), onClick: () => review("all") }}
             cards={cards.filter((c) => c !== null)}
-            note={s.cancelled ? t("storage.cancelled") : s.truncated ? t("storage.truncated") : null}
+            note={s.cancelled ? t("storage.cancelled") : d.dups?.cancelled ? t("dup.cancelled") : s.truncated || d.dups?.truncated ? t("storage.truncated") : d.dups?.total_groups === 0 ? t("dup.none") : null}
           />
         );
       }}

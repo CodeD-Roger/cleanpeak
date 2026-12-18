@@ -6,8 +6,10 @@ use crate::model::{
     count_skips, now_secs, CandidateView, CleanupOutcome, DeletionMode, PurgeOutcome, ScanProgress,
     ScanReport, SkipReason, CONTRACT_VERSION,
 };
+use crate::personal::{is_protected, resolve_protected, PersonalFile};
 use crate::quarantine::{new_manifest, Item, ItemStatus, OpState, Quarantine};
 use crate::rules::{builtin_rules, Rule};
+use crate::safefs::is_within;
 use crate::scan::{revalidate, scan_rule, CandidateRecord, Roots, ScanContext};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -70,6 +72,8 @@ pub struct Engine {
     /// Journaux des suppressions définitives et envois à la Corbeille en cours.
     operations: PathBuf,
     protected: Vec<PathBuf>,
+    /// Voir `with_personal_protected` ; `None` = fichiers personnels intouchables.
+    personal_protected: Option<Vec<PathBuf>>,
     mutation_enabled: bool,
     ttl: Duration,
     session: Mutex<Option<Session>>,
@@ -150,6 +154,7 @@ impl Engine {
             history: History::new(&data_canon),
             operations: data_canon.join("operations"),
             protected: vec![data_canon, quarantine.base().to_path_buf()],
+            personal_protected: None,
             quarantine,
             mutation_enabled,
             ttl: Duration::from_secs(30 * 60),
@@ -288,6 +293,145 @@ impl Engine {
             outcome.warning = Some("certains fichiers n'ont pas pu être confirmés dans la Corbeille : vérifiez-la dans l'Explorateur".into());
         }
         Ok(journal)
+    }
+
+    /// Bilan et historique d'une opération ; le journal n'est retiré qu'ensuite.
+    fn conclude(
+        &self,
+        outcome: &mut CleanupOutcome,
+        skipped: Vec<SkipReason>,
+        journal: Option<Journal>,
+    ) {
+        outcome.skipped = count_skips(skipped);
+        let status = if outcome.warning.is_some() {
+            OpStatus::Partial
+        } else if outcome.moved == outcome.requested {
+            OpStatus::Ok
+        } else if outcome.moved == 0 {
+            OpStatus::Failed
+        } else {
+            OpStatus::Partial
+        };
+        let logged = self.history.append(&HistoryEntry {
+            id: outcome.operation_id.clone(),
+            at: now_secs(),
+            kind: OpKind::Cleanup,
+            status,
+            files: outcome.moved,
+            bytes_selected: outcome.bytes_selected,
+            bytes_moved: outcome.bytes_moved,
+            bytes_freed: outcome.bytes_freed,
+            skipped: outcome.skipped.clone(),
+            error: outcome.warning.clone(),
+            mode: Some(outcome.mode),
+        });
+        match (logged, journal) {
+            // Le journal n'est retiré qu'une fois l'opération consignée ; sinon la reprise du
+            // prochain démarrage la consignera.
+            (Ok(()), Some(j)) => {
+                if let Err(e) = j.close() {
+                    eprintln!("cleanpeak: journal d'opération non retiré : {e}");
+                }
+            }
+            (Ok(()), None) => {}
+            (Err(e), _) => {
+                outcome
+                    .warning
+                    .get_or_insert(format!("opération faite, mais historique non écrit : {e}"));
+            }
+        }
+    }
+
+    /// Met à la Corbeille des fichiers personnels choisis un par un. `refused` : éléments déjà
+    /// écartés par l'appelant, comptés dans le bilan.
+    pub fn recycle_personal(
+        &self,
+        files: &[PersonalFile],
+        refused: Vec<SkipReason>,
+        settings: &Settings,
+    ) -> Result<CleanupOutcome, EngineError> {
+        if !self.mutation_enabled || self.personal_protected.is_none() {
+            return Err(EngineError::Unsupported);
+        }
+        let _guard = self.begin_op()?;
+        if files.is_empty() && refused.is_empty() {
+            return Err(EngineError::EmptySelection);
+        }
+        let mode = DeletionMode::RecycleBin;
+        let mut skipped = refused;
+        let mut items = vec![];
+        for f in files {
+            if settings
+                .excluded_paths
+                .iter()
+                .any(|x| is_within(x, &f.path))
+            {
+                skipped.push(SkipReason::Excluded);
+            } else if !self.personal_allowed(&f.path) {
+                skipped.push(SkipReason::Protected);
+            } else {
+                items.push(Item {
+                    n: items.len() as u32,
+                    rule_id: "personal".into(),
+                    root: f.root.clone(),
+                    original: f.path.clone(),
+                    size: f.expected.size,
+                    modified: f.expected.modified,
+                    identity: f.expected.identity,
+                    precise_mtime: f.expected.precise_mtime,
+                    birth: f.expected.birth,
+                    status: ItemStatus::Pending,
+                });
+            }
+        }
+        let op = operation_id();
+        let mut outcome = CleanupOutcome {
+            contract: CONTRACT_VERSION,
+            operation_id: op.clone(),
+            mode,
+            requested: (items.len() + skipped.len()) as u64,
+            moved: 0,
+            bytes_selected: files.iter().map(|f| f.expected.size).sum(),
+            bytes_moved: 0,
+            bytes_freed: 0,
+            skipped: vec![],
+            warning: None,
+        };
+        let journal = if items.is_empty() {
+            None
+        } else {
+            Some(self.run_journaled(&op, mode, &items, &mut outcome, &mut skipped)?)
+        };
+        self.conclude(&mut outcome, skipped, journal);
+        Ok(outcome)
+    }
+
+    /// Dossier ou fichier à ignorer en cherchant des doublons : protégé ou exclu par l'utilisateur.
+    pub fn personal_skipped(&self, path: &Path, settings: &Settings) -> bool {
+        is_protected(&self.protected, path)
+            || is_protected(self.personal_protected.as_deref().unwrap_or(&[]), path)
+            || settings.excluded_paths.iter().any(|x| is_within(x, path))
+    }
+
+    /// Ce fichier personnel peut-il être mis à la Corbeille d'ici ?
+    pub fn personal_allowed(&self, path: &Path) -> bool {
+        self.mutation_enabled
+            && !is_protected(&self.protected, path)
+            && self
+                .personal_protected
+                .as_ref()
+                .is_some_and(|p| !is_protected(p, path))
+    }
+
+    /// Dossiers du système et des applications, interdits à `recycle_personal`. Tant qu'ils ne sont
+    /// pas fournis (ou illisibles), aucun fichier personnel n'est touché.
+    pub fn with_personal_protected(mut self, dirs: std::io::Result<Vec<PathBuf>>) -> Self {
+        self.personal_protected = dirs
+            .and_then(|d| resolve_protected(&d))
+            .inspect_err(|e| eprintln!("cleanpeak: dossiers protégés illisibles : {e}"))
+            .ok()
+            .filter(|d| !d.is_empty());
+        self
     }
 
     pub fn with_app_check(mut self, f: AppRunning) -> Self {
@@ -570,44 +714,7 @@ impl Engine {
                 outcome.warning = Some(format!("journal de quarantaine non écrit ({e}) : l'état sera réconcilié au prochain démarrage"));
             }
         }
-        outcome.skipped = count_skips(skipped);
-        let status = if outcome.warning.is_some() {
-            OpStatus::Partial
-        } else if outcome.moved == outcome.requested {
-            OpStatus::Ok
-        } else if outcome.moved == 0 {
-            OpStatus::Failed
-        } else {
-            OpStatus::Partial
-        };
-        let logged = self.history.append(&HistoryEntry {
-            id: op,
-            at: now_secs(),
-            kind: OpKind::Cleanup,
-            status,
-            files: outcome.moved,
-            bytes_selected,
-            bytes_moved: outcome.bytes_moved,
-            bytes_freed: outcome.bytes_freed,
-            skipped: outcome.skipped.clone(),
-            error: outcome.warning.clone(),
-            mode: Some(mode),
-        });
-        match (logged, journal) {
-            // Le journal n'est retiré qu'une fois l'opération consignée ; sinon la reprise du
-            // prochain démarrage la consignera.
-            (Ok(()), Some(j)) => {
-                if let Err(e) = j.close() {
-                    eprintln!("cleanpeak: journal d'opération non retiré : {e}");
-                }
-            }
-            (Ok(()), None) => {}
-            (Err(e), _) => {
-                outcome
-                    .warning
-                    .get_or_insert(format!("opération faite, mais historique non écrit : {e}"));
-            }
-        }
+        self.conclude(&mut outcome, skipped, journal);
         Ok(outcome)
     }
 

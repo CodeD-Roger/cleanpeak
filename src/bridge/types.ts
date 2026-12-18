@@ -19,7 +19,9 @@ export type SkipReason =
   | "unsupported"
   | "io_error"
   | "uncertain"
-  | "app_running";
+  | "app_running"
+  | "last_copy"
+  | "protected";
 
 /** Ce que devient un fichier nettoyé (Réglages). */
 export type DeletionMode = "quarantine" | "permanent" | "recycle_bin";
@@ -264,6 +266,7 @@ export type SystemPanel =
   | "recycle_bin";
 
 export interface StorageSummary {
+  scan_id: string;
   root_display: string;
   root_id: number;
   total_bytes: number;
@@ -297,6 +300,26 @@ export interface FileView {
   folder: string;
   size: number;
   modified: number | null;
+  /** Peut être mis à la Corbeille depuis l'application. */
+  removable: boolean;
+}
+
+export interface DuplicateReport {
+  scan_id: string;
+  root_display: string;
+  /** `size` : un exemplaire. `files` : du plus ancien au plus récent. */
+  groups: { size: number; files: FileView[] }[];
+  wasted_bytes: number;
+  total_groups: number;
+  unreadable: number;
+  truncated: boolean;
+  cancelled: boolean;
+}
+
+export interface PersonalTrash {
+  outcome: CleanupOutcome;
+  /** Fichiers qui ne sont plus à leur place, constaté sur le disque. */
+  gone: number[];
 }
 
 export interface RuleInfo {

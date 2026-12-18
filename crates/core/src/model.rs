@@ -144,6 +144,10 @@ pub enum SkipReason {
     Uncertain,
     /// L'application à qui appartient ce cache est ouverte : à fermer avant de nettoyer.
     AppRunning,
+    /// Dernier exemplaire intact d'un groupe de doublons : jamais retiré.
+    LastCopy,
+    /// Dossier du système, d'une application ou de CleanPeak.
+    Protected,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

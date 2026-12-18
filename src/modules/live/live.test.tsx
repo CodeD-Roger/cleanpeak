@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { api } from "../../bridge/api";
-import type { AppInfo, SecurityStatus } from "../../bridge/types";
+import type { AppInfo, CleanupOutcome, DuplicateReport, SecurityStatus } from "../../bridge/types";
 import { StoreProvider } from "../../app/store";
 import { I18nProvider } from "../../i18n";
 import { activityOf, diskHealth } from "./Activity";
 import { filterApps, filterFiles, packBubbles } from "./facts";
+import { Duplicates, withoutFiles } from "../Duplicates";
 import { Security } from "../Security";
 import { Startup } from "../Startup";
 import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from ".";
@@ -114,7 +115,7 @@ describe("faits affichés par les cartes", () => {
     expect(filterApps([mk(null)], "heavy", now)).toEqual([]);
   });
   it("fichiers anciens : date inconnue jamais comptée", () => {
-    const f = (modified: number | null) => ({ id: 0, name: "a.zip", folder: "", size: 1, modified });
+    const f = (modified: number | null) => ({ id: 0, name: "a.zip", folder: "", size: 1, modified, removable: true });
     expect(filterFiles([f(null), f(1), f(Date.now() / 1000)], "old").length).toBe(1);
     expect(filterFiles([f(null)], "archives").length).toBe(1);
   });
@@ -177,5 +178,52 @@ describe("analyse antivirus par Defender", () => {
     mount(<Security initial={status()} scanNow />);
     expect(await screen.findByText(/Defender arrêté/)).toBeTruthy();
     expect(screen.queryByText(/aucune menace/)).toBeNull();
+  });
+});
+
+describe("doublons et Corbeille", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+  const f = (id: number, name: string, removable = true) => ({ id, name, folder: "Images", size: 10, modified: 1, removable });
+  const report = (): DuplicateReport => ({
+    scan_id: "s1",
+    root_display: "C:",
+    groups: [{ size: 10, files: [f(0, "a"), f(1, "b")] }, { size: 5, files: [f(2, "c"), f(3, "d", false), f(4, "e")] }],
+    wasted_bytes: 20,
+    total_groups: 2,
+    unreadable: 0,
+    truncated: false,
+    cancelled: false,
+  });
+  const box = (n: string) => screen.getByLabelText<HTMLInputElement>(`Choisir ${n} dans Images`);
+
+  it("rien n'est coché d'avance ; un exemplaire reste toujours ; un fichier protégé jamais", () => {
+    mount(<Duplicates report={report()} onGone={() => {}} />);
+    expect(screen.getAllByRole<HTMLInputElement>("checkbox").some((x) => x.checked)).toBe(false);
+    fireEvent.click(box("a"));
+    expect(box("b").disabled).toBe(true);
+    expect(box("d").disabled).toBe(true);
+    fireEvent.click(screen.getByText("Sélectionner les copies"));
+    expect(["a", "b", "c", "d", "e"].filter((n) => box(n).checked)).toEqual(["b", "e"]);
+  });
+  it("confirmation obligatoire, puis bilan et retrait des seuls fichiers partis", async () => {
+    const onGone = vi.fn();
+    const outcome = { contract: 3, operation_id: "x", mode: "recycle_bin", requested: 2, moved: 1, bytes_selected: 20, bytes_moved: 10, bytes_freed: 0, skipped: [{ reason: "last_copy", count: 1 }], warning: null } as CleanupOutcome;
+    const call = vi.spyOn(api, "personalTrash").mockResolvedValue({ outcome, gone: [1] });
+    mount(<Duplicates report={report()} onGone={onGone} />);
+    fireEvent.click(box("b"));
+    fireEvent.click(screen.getByText("Mettre à la Corbeille"));
+    expect(call).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByText("Mettre à la Corbeille").at(-1)!);
+    expect(await screen.findByText(/dernier exemplaire/)).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("duplicates", "s1", [1]);
+    expect(onGone).toHaveBeenCalledWith([1]);
+  });
+  it("withoutFiles : un groupe à un seul exemplaire disparaît, la place gagnée suit", () => {
+    const r = withoutFiles(report(), [1, 4]);
+    expect(r.groups.map((g) => g.files.length)).toEqual([2]);
+    expect([r.total_groups, r.wasted_bytes]).toEqual([1, 5]);
   });
 });

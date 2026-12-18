@@ -8,3 +8,4 @@ Un lot = une mission de revue ciblée (lecture seule). À cocher une fois la rev
 - [ ] Lot 4 — démarrage activable et caches de navigateurs : `crates/platform/src/{startup,system}.rs`, `crates/core/src/{rules,scan,engine}.rs`, `src/modules/Startup.tsx`
 - [ ] Lot 5 — désinstallateur étape 1 : `crates/platform/src/uninstall.rs`, `src/modules/Apps.tsx`
 - [ ] Lot 6 — analyse Microsoft Defender : `crates/platform/src/defender.rs`, `src/modules/Security.tsx`
+- [ ] Lot 7 — doublons et Corbeille pour fichiers personnels : `crates/core/src/personal.rs`, `Engine::recycle_personal`, `personal_trash` (src-tauri), `src/modules/Duplicates.tsx`, `src/modules/live/trash.tsx`

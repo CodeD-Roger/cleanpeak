@@ -372,6 +372,38 @@ async function windows() {
     await shot("protection");
     return s.errors.length ? `non lu ici : ${s.errors.join(" ; ")}` : "tout est lu";
   });
+  await test("Doublons : un exemplaire à la Corbeille depuis l'écran, l'autre gardé", async () => {
+    const dir = path.join(os.homedir(), `${tag}-doublons`);
+    fs.mkdirSync(dir);
+    const [a, b] = [path.join(dir, "photo.jpg"), path.join(dir, "photo (1).jpg")];
+    const data = Buffer.alloc(300 * 1024, tag);
+    fs.writeFileSync(a, data);
+    fs.writeFileSync(b, data);
+    try {
+      await nav("Mes fichiers inutiles");
+      await click("Analyser");
+      await until("la carte des doublons", `const b = [...document.querySelectorAll("${VIEW} .lb-card")].find(c => c.innerText.includes("doublons"))?.querySelector("button"); if (b) b.click(); return !!b;`, [], 80_000);
+      await until("la case à cocher", "const c = [...document.querySelectorAll('input[type=checkbox]')].find(x => x.getAttribute('aria-label')?.startsWith(arguments[0])); if (c) c.click(); return !!c;", [`Choisir photo (1).jpg dans ${tag}-doublons`]);
+      await shot("doublons");
+      await click("Mettre à la Corbeille", VIEW);
+      await click("Mettre à la Corbeille", "dialog");
+      await seen("1 fichier(s) mis à la Corbeille");
+      assert(fs.existsSync(a) && !fs.existsSync(b), "mauvais fichier retiré");
+      const bin = ps("(New-Object -ComObject Shell.Application).NameSpace(10).Items() | ForEach-Object { $_.ExtendedProperty('System.Recycle.DeletedFrom') + '|' + $_.Name }");
+      // Le dernier exemplaire est refusé par le moteur, même demandé directement.
+      fs.writeFileSync(b, data);
+      const r = await invoke("duplicates_scan", { target: "home" });
+      const g = r.groups.find((x) => x.files.some((f) => f.name === "photo (1).jpg" && f.folder.endsWith(`${tag}-doublons`)));
+      const out = await invoke("personal_trash", { source: "duplicates", scanId: r.scan_id, ids: g.files.map((f) => f.id) });
+      assert(out.outcome.moved === 0 && out.outcome.skipped[0].reason === "last_copy", JSON.stringify(out));
+      assert(fs.existsSync(a) && fs.existsSync(b), "dernier exemplaire touché");
+      await refused("personal_trash", { source: "duplicates", scanId: "perime", ids: [0] }, "plan_invalid");
+      assert(bin.includes(`${tag}-doublons`), `absent de la Corbeille vue par Windows : ${bin.slice(0, 300)}`);
+      return "vu par l'Explorateur dans la Corbeille";
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
   await test("Protection : analyse Defender lancée puis arrêtée", async () => {
     await js("window.__d = null; window.__TAURI_INTERNALS__.invoke('defender_scan').then(v => window.__d = v, e => window.__d = { err: e.message })");
     await sleep(4000);

@@ -9,6 +9,7 @@ use cleanpeak_core::model::{
     CleanupOutcome, DeletionMode, IpcError, PurgeOutcome, RestoreOutcome, ScanReport,
     CONTRACT_VERSION,
 };
+use cleanpeak_core::personal::{find_duplicates, DuplicateReport, Duplicates};
 use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
@@ -97,6 +98,7 @@ struct Inner {
     scan_running: AtomicBool,
     sampler: Mutex<Sampler>,
     storage: Mutex<Option<StorageTree>>,
+    duplicates: Mutex<Option<Duplicates>>,
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
@@ -112,6 +114,15 @@ impl Inner {
         self.engine
             .as_ref()
             .map_err(|m| err("engine_unavailable", m.clone()))
+    }
+
+    /// Réglages du moteur (exclusions, règles désactivées), copiés.
+    fn settings(&self) -> Settings {
+        self.prefs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .engine
+            .clone()
     }
 
     fn prefs_path(&self) -> Option<PathBuf> {
@@ -549,6 +560,21 @@ enum StorageTarget {
     Pick,
 }
 
+/// Dossier à analyser ; `None` : choix annulé.
+fn storage_root(app: &AppHandle, target: StorageTarget) -> Res<Option<PathBuf>> {
+    match target {
+        StorageTarget::Home => cleanpeak_platform::roots::home_dir()
+            .map(Some)
+            .ok_or_else(|| err("unsupported", "dossier personnel introuvable")),
+        StorageTarget::Pick => app
+            .dialog()
+            .file()
+            .blocking_pick_folder()
+            .map(|p| p.into_path().map_err(|e| err("invalid", e.to_string())))
+            .transpose(),
+    }
+}
+
 #[tauri::command]
 async fn storage_scan(
     app: AppHandle,
@@ -563,13 +589,8 @@ async fn storage_scan(
     let res = blocking({
         let s = s.clone();
         move || {
-            let root = match target {
-                StorageTarget::Home => cleanpeak_platform::roots::home_dir()
-                    .ok_or_else(|| err("unsupported", "dossier personnel introuvable"))?,
-                StorageTarget::Pick => match app.dialog().file().blocking_pick_folder() {
-                    Some(p) => p.into_path().map_err(|e| err("invalid", e.to_string()))?,
-                    None => return Ok(None),
-                },
+            let Some(root) = storage_root(&app, target)? else {
+                return Ok(None);
             };
             let mut last = std::time::Instant::now();
             let tree =
@@ -627,7 +648,150 @@ fn storage_top_files(state: State<AppState>) -> Res<Vec<FileView>> {
     let t = g
         .as_ref()
         .ok_or_else(|| err("no_scan", "aucune analyse du stockage"))?;
-    Ok(t.top_files())
+    let engine = state.0.engine.as_ref().ok();
+    let mut files = t.top_files();
+    for f in &mut files {
+        f.removable &= t
+            .file_path(f.id)
+            .is_some_and(|p| engine.is_some_and(|e| e.personal_allowed(&p)));
+    }
+    Ok(files)
+}
+
+/// Doublons exacts (contenu identique), en lecture seule. Même verrou et même arrêt que l'analyse
+/// du stockage : une seule lecture intensive du disque à la fois.
+#[tauri::command]
+async fn duplicates_scan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    target: StorageTarget,
+) -> Res<Option<DuplicateReport>> {
+    let s = state.0.clone();
+    if s.storage_running.swap(true, Ordering::SeqCst) {
+        return Err(err("busy", "une analyse du stockage est déjà en cours"));
+    }
+    s.storage_cancel.store(false, Ordering::SeqCst);
+    let inner = s.clone();
+    let res = blocking(move || {
+        let s = inner;
+        let engine = s.engine()?;
+        let Some(root) = storage_root(&app, target)? else {
+            return Ok(None);
+        };
+        let settings = s.settings();
+        let mut last = std::time::Instant::now();
+        let mut found = find_duplicates(
+            &root,
+            cleanpeak_core::engine::random_id(),
+            &|p| engine.personal_skipped(p, &settings),
+            &s.storage_cancel,
+            &mut |files, bytes| {
+                if last.elapsed().as_millis() >= 150 {
+                    last = std::time::Instant::now();
+                    let _ = app.emit("duplicates-progress", (files, bytes));
+                }
+            },
+        )
+        .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
+        found.check_removable(&|p| engine.personal_allowed(p));
+        let report = found.report.clone();
+        *s.duplicates.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
+        Ok(Some(report))
+    })
+    .await;
+    s.storage_running.store(false, Ordering::SeqCst);
+    res
+}
+
+#[tauri::command]
+fn duplicates_reveal(state: State<AppState>, id: u32) -> Res<()> {
+    let path = {
+        let g = state.0.duplicates.lock().unwrap_or_else(|e| e.into_inner());
+        g.as_ref()
+            .and_then(|d| d.path(id))
+            .ok_or_else(|| err("invalid", "élément inconnu"))?
+    };
+    cleanpeak_platform::panels::reveal(&path).map_err(platform_err)
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum PersonalSource {
+    /// Liste des plus gros fichiers.
+    Largest,
+    Duplicates,
+}
+
+#[derive(Serialize)]
+struct PersonalTrash {
+    outcome: CleanupOutcome,
+    /// Fichiers qui ne sont plus à leur place (constaté sur le disque).
+    gone: Vec<u32>,
+}
+
+/// Met à la Corbeille des fichiers personnels choisis un par un dans l'analyse `scan_id`.
+#[tauri::command]
+async fn personal_trash(
+    state: State<'_, AppState>,
+    source: PersonalSource,
+    scan_id: String,
+    ids: Vec<u32>,
+) -> Res<PersonalTrash> {
+    let s = state.0.clone();
+    blocking(move || {
+        let stale = || {
+            err(
+                "plan_invalid",
+                "cette analyse n'est plus à jour : relancez-la",
+            )
+        };
+        let ids: std::collections::BTreeSet<u32> = ids.into_iter().collect();
+        let ids: Vec<u32> = ids.into_iter().collect();
+        let paths: Vec<(u32, PathBuf)>;
+        let (files, refused) = match source {
+            PersonalSource::Largest => {
+                let g = s.storage.lock().unwrap_or_else(|e| e.into_inner());
+                let t = g
+                    .as_ref()
+                    .filter(|t| t.summary.scan_id == scan_id)
+                    .ok_or_else(stale)?;
+                let files = ids
+                    .iter()
+                    .map(|i| t.personal(*i))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(stale)?;
+                paths = ids
+                    .iter()
+                    .copied()
+                    .zip(files.iter().map(|f| f.path.clone()))
+                    .collect();
+                (files, vec![])
+            }
+            PersonalSource::Duplicates => {
+                let g = s.duplicates.lock().unwrap_or_else(|e| e.into_inner());
+                let d = g
+                    .as_ref()
+                    .filter(|d| d.report.scan_id == scan_id)
+                    .ok_or_else(stale)?;
+                paths = ids.iter().filter_map(|i| Some((*i, d.path(*i)?))).collect();
+                d.select(&ids).ok_or_else(stale)?
+            }
+        };
+        let outcome = s
+            .engine()?
+            .recycle_personal(&files, refused, &s.settings())
+            .map_err(|e| err(e.code(), e.to_string()))?;
+        let gone = paths
+            .into_iter()
+            .filter(|(_, p)| {
+                std::fs::symlink_metadata(p)
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        Ok(PersonalTrash { outcome, gone })
+    })
+    .await
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -775,7 +939,10 @@ pub fn run() {
             d,
             cleanpeak_platform::capabilities().cleanup,
         )
-        .map(|e| e.with_app_check(cleanpeak_platform::system::any_process_running))
+        .map(|e| {
+            e.with_app_check(cleanpeak_platform::system::any_process_running)
+                .with_personal_protected(cleanpeak_platform::roots::system_dirs())
+        })
         .map_err(|e| {
             other_instance = e.kind() == std::io::ErrorKind::WouldBlock;
             format!("moteur indisponible : {e}")
@@ -792,6 +959,7 @@ pub fn run() {
         scan_running: AtomicBool::new(false),
         sampler: Mutex::new(Sampler::new()),
         storage: Mutex::new(None),
+        duplicates: Mutex::new(None),
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
@@ -830,6 +998,9 @@ pub fn run() {
             storage_level,
             storage_top_files,
             storage_reveal,
+            duplicates_scan,
+            duplicates_reveal,
+            personal_trash,
             apps_list,
             app_uninstall,
             startup_list,

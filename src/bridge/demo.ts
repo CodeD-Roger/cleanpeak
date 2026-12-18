@@ -2,6 +2,7 @@
 // l'interface dans un navigateur et pour les tests. Aucune mutation n'est possible.
 
 import type {
+  DuplicateReport,
   AppInfo,
   HistoryPage,
   InstalledApp,
@@ -165,6 +166,7 @@ const settings: SettingsView = {
 };
 
 const storageSummary: StorageSummary = {
+  scan_id: "demo",
   root_display: "C:\\Users\\demo",
   root_id: 0,
   total_bytes: 86 * 2 ** 30,
@@ -189,6 +191,24 @@ const storageLevels: Record<number, StorageLevel> = {
     own_files_bytes: 0.5 * 2 ** 30,
     own_files_count: 21,
   },
+};
+
+const demoDuplicates = (): DuplicateReport => {
+  const f = (id: number, name: string, folder: string, size: number, days: number) => ({ id, name, folder, size, modified: now() - days * DAY, removable: true });
+  const [a, b] = [1.4 * 2 ** 30, 8.2 * 2 ** 20];
+  return {
+    scan_id: "demo",
+    root_display: "C:\\Users\\demo",
+    groups: [
+      { size: a, files: [f(0, "mariage.mov", "Videos", a, 400), f(1, "mariage (1).mov", "Downloads", a, 380)] },
+      { size: b, files: [f(2, "IMG_2041.jpg", "Pictures", b, 210), f(3, "IMG_2041 - Copie.jpg", "Pictures", b, 200), f(4, "IMG_2041.jpg", "Documents\\Sauvegarde", b, 90)] },
+    ],
+    wasted_bytes: a + 2 * b,
+    total_groups: 2,
+    unreadable: 0,
+    truncated: false,
+    cancelled: false,
+  };
 };
 
 export const demo = {
@@ -244,10 +264,14 @@ export const demo = {
         return r(storageLevels[Number(_args?.id ?? 0)] ?? storageLevels[0]);
       case "storage_top_files":
         return r([
-          { id: 0, name: "vacances-2025.mp4", folder: "Videos", size: 9.2 * 2 ** 30, modified: now() - 300 * DAY },
-          { id: 1, name: "machine-virtuelle.vhdx", folder: "Documents\\VM", size: 6.1 * 2 ** 30, modified: now() - 41 * DAY },
-          { id: 2, name: "installeur-jeu.iso", folder: "Downloads", size: 4.4 * 2 ** 30, modified: now() - 120 * DAY },
+          { id: 0, name: "vacances-2025.mp4", folder: "Videos", size: 9.2 * 2 ** 30, modified: now() - 300 * DAY, removable: true },
+          { id: 1, name: "machine-virtuelle.vhdx", folder: "Documents\\VM", size: 6.1 * 2 ** 30, modified: now() - 41 * DAY, removable: true },
+          { id: 2, name: "installeur-jeu.iso", folder: "Downloads", size: 4.4 * 2 ** 30, modified: now() - 120 * DAY, removable: true },
         ]);
+      case "duplicates_scan":
+        return r(demoDuplicates());
+      case "personal_trash":
+        throw refused("la mise à la Corbeille");
       case "cleanup_execute":
         throw refused("le nettoyage");
       case "quarantine_purge":
@@ -268,6 +292,7 @@ export const demo = {
       case "rule_set_enabled":
         throw refused("la modification des réglages");
       case "storage_reveal":
+      case "duplicates_reveal":
       case "quarantine_reveal":
       case "open_panel":
         throw refused("l'ouverture de dossiers et panneaux système");

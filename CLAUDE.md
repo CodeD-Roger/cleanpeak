@@ -969,7 +969,12 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   bloque la publication.
 - **Analyse Defender (18/12)** : `crates/platform/src/defender.rs` (`MpCmdRun -Scan -ScanType 1`, arrêt par
   `-Cancel`, puis relecture des détections : code 2 sans menace active = erreur, jamais « PC sain »).
-- **Prochain lot décidé** : doublons + suppression de fichiers personnels, **uniquement vers la Corbeille
-  Windows** (`recycle_verified` + journal), jamais en suppression directe.
-- **Reste sur Windows** : restes d'applications, doublons, corbeille/journaux dans
+- **Doublons + Corbeille pour fichiers personnels (18/12)** : `crates/core/src/personal.rs`
+  (`find_duplicates` : taille → extrémités → SHA-256 complet ; ≥ 100 Kio ; ignore dossiers cachés, dépôts git,
+  node_modules, DLL, AppData) et `Engine::recycle_personal` (toujours la Corbeille, jamais de suppression
+  directe). Le MOTEUR garantit un exemplaire intact par groupe (`LastCopy`) et refuse les dossiers système
+  (`roots::system_dirs`, `Protected`) ; liste absente = tout refusé. `scan_id` lie l'action à l'analyse.
+  Écrans : `src/modules/Duplicates.tsx`, `src/modules/live/trash.tsx` (aussi dans « Plus gros fichiers »).
+  Télescope reste en lecture seule (il liste des dossiers, pas des fichiers).
+- **Reste sur Windows** : restes d'applications, corbeille/journaux dans
   Nettoyage, suppression depuis Mes fichiers inutiles / Télescope, Entretien intelligent sur 5 modules.

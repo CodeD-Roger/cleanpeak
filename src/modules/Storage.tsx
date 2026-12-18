@@ -7,6 +7,7 @@ import { useI18n } from "../i18n";
 import { formatBytes, formatDay, formatNumber } from "../lib/format";
 import { useStore } from "../app/store";
 import { ROUTE_ICONS } from "./accents";
+import { TrashBar, TrashCheck, useTrash } from "./live/trash";
 
 export interface StorageProps {
   /** Analyse déjà faite par l'écran de résultats. */
@@ -14,9 +15,11 @@ export interface StorageProps {
   initialTab?: "folders" | "files";
   title?: string;
   subtitle?: string;
+  /** Fichiers mis à la Corbeille : l'écran de résultats les retire aussi. */
+  onGone?: (ids: number[]) => void;
 }
 
-export function Storage({ initial, initialTab = "folders", title, subtitle }: StorageProps = {}) {
+export function Storage({ initial, initialTab = "folders", title, subtitle, onGone }: StorageProps = {}) {
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
   const [summary, setSummary] = useState<StorageSummary | null>(initial?.summary ?? null);
@@ -27,6 +30,11 @@ export function Storage({ initial, initialTab = "folders", title, subtitle }: St
   const [error, setError] = useState<unknown>(null);
   const [filter, setFilter] = useState("");
   const [tab, setTab] = useState<"folders" | "files">(initialTab);
+
+  const trash = useTrash("largest", summary?.scan_id, top, (ids) => {
+    setTop((l) => l.filter((f) => !ids.includes(f.id)));
+    onGone?.(ids);
+  });
 
   const openLevel = useCallback((id: number) => {
     api.storageLevel(id).then(setLevel).catch(setError);
@@ -46,6 +54,7 @@ export function Storage({ initial, initialTab = "folders", title, subtitle }: St
       const s = await api.storageScan(target);
       if (s) {
         setSummary(s);
+        trash.setPicked(new Set());
         openLevel(s.root_id);
         setTop(await api.storageTopFiles());
       }
@@ -172,14 +181,18 @@ export function Storage({ initial, initialTab = "folders", title, subtitle }: St
               </div>
             </>
           )}
+          {tab === "files" && <TrashBar trash={trash} />}
           {tab === "files" && (
             <div className="list">
               {files.map((x) => (
                 <div key={x.id} className="list-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div className="list-title selectable">{x.name}</div>
-                    <div className="list-meta mono">{x.folder || "."} · {formatDay(x.modified, locale)}</div>
-                  </div>
+                  <label className="row" style={{ minWidth: 0, flexWrap: "nowrap" }}>
+                    <TrashCheck trash={trash} file={x} />
+                    <span style={{ minWidth: 0 }}>
+                      <span className="list-title">{x.name}</span>
+                      <span className="list-meta mono" style={{ display: "block" }}>{x.folder || "."} · {formatDay(x.modified, locale)}</span>
+                    </span>
+                  </label>
                   <div className="row">
                     <span className="size-cell">{formatBytes(x.size, locale)}</span>
                     <button className="btn small ghost" disabled={!canReveal} title={t("storage.reveal")} onClick={() => void reveal("file", x.id)}>

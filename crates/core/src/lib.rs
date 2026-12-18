@@ -5,6 +5,7 @@ pub mod engine;
 pub mod history;
 pub mod journal;
 pub mod model;
+pub mod personal;
 pub mod quarantine;
 pub mod rules;
 pub mod safefs;

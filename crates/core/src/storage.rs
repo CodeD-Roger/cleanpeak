@@ -2,7 +2,8 @@
 //! Lecture seule, sans suivre de lien, sans lire le contenu des fichiers.
 
 use crate::model::FileKind;
-use crate::safefs::{self, canonical_root, RootError};
+use crate::personal::PersonalFile;
+use crate::safefs::{self, canonical_root, Expected, RootError};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -50,11 +51,15 @@ pub struct StorageTree {
     root: PathBuf,
     nodes: Vec<Node>,
     top: Vec<BigFile>,
+    /// État constaté à l'analyse, même index que `top` ; `None` : fichier non relu.
+    facts: Vec<Option<Expected>>,
     pub summary: StorageSummary,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StorageSummary {
+    /// Identifie cette analyse : une action demandée pour une autre est refusée.
+    pub scan_id: String,
     pub root_display: String,
     pub root_id: u32,
     pub total_bytes: u64,
@@ -84,6 +89,8 @@ pub struct FileView {
     pub folder: String,
     pub size: u64,
     pub modified: Option<i64>,
+    /// Peut être mis à la Corbeille depuis l'application.
+    pub removable: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -110,6 +117,7 @@ pub fn analyze(
     }];
     let mut heap: BinaryHeap<Reverse<BigFile>> = BinaryHeap::new();
     let mut s = StorageSummary {
+        scan_id: crate::engine::random_id(),
         root_display: root
             .to_string_lossy()
             .trim_start_matches(r"\\?\")
@@ -201,12 +209,20 @@ pub fn analyze(
     top.sort_by_key(|f| std::cmp::Reverse(f.size));
     s.duration_ms = started.elapsed().as_millis() as u64;
     progress(seen, s.total_bytes);
-    Ok(StorageTree {
+    let mut tree = StorageTree {
         root,
         nodes,
         top,
+        facts: vec![],
         summary: s,
-    })
+    };
+    tree.facts = (0..tree.top.len() as u32)
+        .map(|i| {
+            let f = safefs::probe(&tree.file_path(i)?).ok()?;
+            (f.kind == FileKind::Regular).then(|| Expected::from_facts(&f))
+        })
+        .collect();
+    Ok(tree)
 }
 
 impl StorageTree {
@@ -280,6 +296,7 @@ impl StorageTree {
                 folder: self.relative(f.parent),
                 size: f.size,
                 modified: f.modified,
+                removable: self.facts[i].is_some(),
             })
             .collect()
     }
@@ -302,6 +319,15 @@ impl StorageTree {
             p.push(&n.name);
         }
         Some(p)
+    }
+
+    /// Fichier à mettre à la Corbeille, avec son état constaté à l'analyse.
+    pub fn personal(&self, id: u32) -> Option<PersonalFile> {
+        Some(PersonalFile {
+            path: self.file_path(id)?,
+            root: self.root.clone(),
+            expected: (*self.facts.get(id as usize)?)?,
+        })
     }
 
     pub fn file_path(&self, id: u32) -> Option<PathBuf> {

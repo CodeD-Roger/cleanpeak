@@ -50,6 +50,48 @@ pub fn home_dir() -> Option<PathBuf> {
     }
 }
 
+/// Dossiers du système et des applications, jamais proposés à la suppression. Sous Windows, un
+/// dossier connu introuvable est une erreur : mieux vaut ne rien permettre que d'en oublier un.
+pub fn system_dirs() -> std::io::Result<Vec<PathBuf>> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::{
+            FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_Windows,
+        };
+        let miss = || std::io::Error::other("dossier système introuvable");
+        let mut out = vec![];
+        for id in [
+            &FOLDERID_Windows,
+            &FOLDERID_ProgramFiles,
+            &FOLDERID_ProgramFilesX86,
+            &FOLDERID_ProgramData,
+        ] {
+            out.push(known_folder(id).ok_or_else(miss)?);
+        }
+        // `AppData` entier : Local, LocalLow et Roaming.
+        let local = local_app_data().ok_or_else(miss)?;
+        out.push(local.parent().ok_or_else(miss)?.to_path_buf());
+        out.push(local);
+        Ok(out)
+    }
+    #[cfg(not(windows))]
+    {
+        let mut out: Vec<PathBuf> = [
+            "/usr",
+            "/etc",
+            "/var",
+            "/opt",
+            "/System",
+            "/Library",
+            "/Applications",
+        ]
+        .map(PathBuf::from)
+        .into();
+        out.extend(home_dir().map(|h| h.join("Library")));
+        Ok(out)
+    }
+}
+
 /// Variable d'environnement contenant un chemin absolu, sinon `None`.
 fn env_dir(var: &str) -> Option<PathBuf> {
     std::env::var_os(var)
@@ -119,6 +161,12 @@ mod tests {
             Some(PathBuf::from("/home/u/.local/share/cleanpeak"))
         );
         assert_eq!(xdg_data_dir(None, None), None);
+    }
+
+    #[test]
+    fn dossiers_systeme_connus() {
+        let d = system_dirs().unwrap();
+        assert!(d.len() >= 6 && d.iter().all(|p| p.is_absolute()), "{d:?}");
     }
 
     #[cfg(not(windows))]

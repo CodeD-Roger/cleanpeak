@@ -3,6 +3,8 @@
 // fictives et refuse toute mutation : il ne peut rien modifier.
 
 import type {
+  DuplicateReport,
+  PersonalTrash,
   DefenderScan,
   AppInfo,
   CleanupOutcome,
@@ -102,6 +104,12 @@ export const api = {
     listen<[number, number]>("storage-progress", cb),
   storageLevel: (id: number) => call<StorageLevel>("storage_level", { id }),
   storageTopFiles: () => call<FileView[]>("storage_top_files"),
+  /** Doublons exacts, en lecture seule ; s'arrête avec `storageCancel`. */
+  duplicatesScan: (target: "home" | "pick") => call<DuplicateReport | null>("duplicates_scan", { target }),
+  onDuplicatesProgress: (cb: (p: [number, number]) => void) => listen<[number, number]>("duplicates-progress", cb),
+  duplicatesReveal: (id: number) => call<void>("duplicates_reveal", { id }),
+  personalTrash: (source: "largest" | "duplicates", scanId: string, ids: number[]) =>
+    call<PersonalTrash>("personal_trash", { source, scanId, ids }),
   storageReveal: (kind: "folder" | "file", id: number) =>
     call<void>("storage_reveal", { kind, id }),
   appsList: () => call<InstalledApp[]>("apps_list"),
