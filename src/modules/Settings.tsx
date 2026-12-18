@@ -239,8 +239,9 @@ function Protection() {
   const [prefs, setPrefs] = useState(readPrefs);
   const [saved, setSaved] = useState(true);
   const save = (p: ScanPrefs) => {
-    setPrefs(p);
-    setSaved(savePrefs(p));
+    const ok = savePrefs(p);
+    setSaved(ok);
+    if (ok) setPrefs(p);
   };
   const choices = (["defender", "quick", "balanced", "deep"] as const).filter((c) => c !== "defender" || info.capabilities.os === "windows");
   return (

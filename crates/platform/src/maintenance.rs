@@ -25,14 +25,14 @@ pub struct Outcome {
     pub detail: &'static str,
 }
 
-pub fn list() -> Vec<Task> {
+pub fn list() -> io::Result<Vec<Task>> {
     #[cfg(windows)]
     {
-        let dir = win::system_dir().ok();
-        engine::catalog(|exe| dir.as_ref().is_some_and(|d| d.join(exe).is_file()))
+        let dir = win::system_dir()?;
+        Ok(engine::catalog(|exe| dir.join(exe).is_file()))
     }
     #[cfg(not(windows))]
-    Vec::new()
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 pub fn run(id: &str, cancel: &AtomicBool, progress: impl FnMut(Progress)) -> io::Result<Outcome> {
@@ -623,7 +623,7 @@ mod tests {
     #[cfg(not(windows))]
     #[test]
     fn unsupported() {
-        assert!(list().is_empty());
+        assert_eq!(list().unwrap_err().kind(), io::ErrorKind::Unsupported);
         assert_eq!(
             run("dns", &AtomicBool::new(false), |_| panic!())
                 .unwrap_err()

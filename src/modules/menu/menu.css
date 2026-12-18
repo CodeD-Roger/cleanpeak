@@ -59,6 +59,7 @@
 .mn button:hover { background: #ffffff47; }
 .mn button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .mn-wide { grid-column: 1 / -1; min-height: 66px; }
+.mn-wide p { padding-right: 86px; overflow-wrap: anywhere; }
 .mn-wide > button { position: absolute; right: 11px; bottom: 10px; }
 .mn-tip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 9px 11px; }
 .mn-tip img { width: 30px; height: 30px; }
@@ -77,3 +78,17 @@
 @media (prefers-reduced-motion: reduce) {
   .mn-card > i > i { transition: none; }
 }
+
+:root[data-theme="light"] .mn {
+  background: linear-gradient(160deg, #f3edff, #d6cbfc);
+  color: #281950;
+  --c1: #175c86;
+}
+:root[data-theme="light"] .mn-fair { --c1: #885000; }
+:root[data-theme="light"] .mn-poor { --c1: #9c2141; }
+:root[data-theme="light"] .mn :is(.mn-card, .mn-tip, .mn-more ul) { background: #ffffffc9; }
+:root[data-theme="light"] .mn :is(.mn-card p, .mn-tip small) { color: #473b68; }
+:root[data-theme="light"] .mn :is(button, .mn-card > i) { background: #35196513; }
+:root[data-theme="light"] .mn button:hover { background: #35196526; }
+:root[data-theme="light"] .mn button:focus-visible { outline-color: currentColor; }
+:root[data-theme="light"] .mn-error { color: #901336; }

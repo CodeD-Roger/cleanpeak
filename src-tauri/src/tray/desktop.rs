@@ -7,9 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent,
-};
+use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 const ID: &str = "cleanpeak";
 const MENU: &str = "menu";
@@ -67,8 +65,7 @@ fn toggle(app: &AppHandle, at: PhysicalPosition<f64>) -> tauri::Result<()> {
     }
     w.set_position(PhysicalPosition::new(x, y))?;
     w.show()?;
-    w.set_focus()?;
-    app.emit_to(MENU, "menu-shown", ())
+    w.set_focus()
 }
 
 fn create(app: &AppHandle, icon: Image<'static>) -> tauri::Result<()> {

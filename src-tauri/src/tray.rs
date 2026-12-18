@@ -45,6 +45,7 @@ pub fn show_main(app: &AppHandle) {
 }
 
 /// Jamais au milieu d'un nettoyage ou d'une restauration : le moteur refuse d'être gelé s'il travaille.
+#[cfg(not(target_os = "linux"))]
 fn quit(app: &AppHandle) -> Res<()> {
     let state = app.state::<AppState>();
     if let Ok(engine) = state.0.engine() {
@@ -63,6 +64,12 @@ fn quit(app: &AppHandle) -> Res<()> {
 
 #[tauri::command]
 pub async fn tray_set(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Res<()> {
+    let _guard = state
+        .0
+        .tray_change
+        .try_lock()
+        .map_err(|_| err("busy", "modification du menu en cours"))?;
+    let was_enabled = imp::enabled(&app);
     if enabled {
         start(&app)?;
     }
@@ -70,7 +77,7 @@ pub async fn tray_set(app: AppHandle, state: State<'_, AppState>, enabled: bool)
         p.tray = enabled;
         Ok(())
     }) {
-        if enabled {
+        if enabled && !was_enabled {
             stop(&app);
         }
         return Err(e);
@@ -90,9 +97,4 @@ pub async fn menu_open(app: AppHandle, route: String) -> Res<()> {
     hide_menu(&app);
     show_main(&app);
     app.emit_to("main", "navigate", route).map_err(io)
-}
-
-#[tauri::command]
-pub async fn menu_quit(app: AppHandle) -> Res<()> {
-    quit(&app)
 }

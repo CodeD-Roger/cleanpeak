@@ -58,8 +58,9 @@ export function ScanConfig({ choice, onClose }: { choice: ScanChoice; onClose: (
   const [saved, setSaved] = useState(true);
   const set = (o: Partial<ClamOptions>) => {
     const next = { ...prefs, options: { ...prefs.options, ...o } };
-    setPrefs(next);
-    setSaved(savePrefs(next));
+    const ok = savePrefs(next);
+    setSaved(ok);
+    if (ok) setPrefs(next);
   };
   const rows = [
     ["archives", FileArchive],

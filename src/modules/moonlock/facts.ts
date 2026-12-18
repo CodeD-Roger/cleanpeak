@@ -30,12 +30,20 @@ export function protectionLevel(d: ProtectionData): Level {
   return "unknown";
 }
 
+export function realtimeState(s: SecurityStatus | null): boolean | null {
+  if (!s) return null;
+  if (defenderPaused(s)) return false;
+  if (activeAntivirus(s).length) return true;
+  if (s.antivirus.length) return s.antivirus.every((a) => a.enabled === false) ? false : null;
+  return s.defender?.realtime_enabled ?? null;
+}
+
 export function adviceFor(d: ProtectionData): Advice[] {
   const out: Advice[] = [];
   const s = d.security;
   if (s) {
     if (defenderPaused(s)) out.push({ id: "paused" });
-    else if (s.antivirus.length > 0 && activeAntivirus(s).length === 0) out.push({ id: "av" });
+    else if (s.antivirus.length > 0 && realtimeState(s) === false) out.push({ id: "av" });
     if (s.firewall.some((f) => f.enabled === false)) out.push({ id: "fw" });
     const def = s.defender;
     if (def?.antivirus_enabled === true) {

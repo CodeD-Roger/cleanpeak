@@ -28,31 +28,41 @@ export function useCloseApps(): { ask: (rules: Iterable<string>) => Promise<bool
   const { info, demo } = useStore();
   const [state, setState] = useState<Ask | null>(null);
   const pending = useRef<Ask | null>(null);
-  pending.current = state;
+  const checking = useRef(false);
+  const alive = useRef(true);
   // Vue quittée pendant la question : on renonce, rien ne part dans le dos de l'utilisateur.
-  useEffect(() => () => pending.current?.done(false), []);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      pending.current?.done(false);
+    };
+  }, []);
   const ask = useCallback(
     async (rules: Iterable<string>) => {
       const names = browsersOf(rules);
       if (names.length === 0 || demo || info.capabilities.os !== "windows") return true;
-      let open: BrowserId[];
+      if (checking.current || pending.current || !alive.current) return false;
+      checking.current = true;
       try {
-        open = await api.browsersOpen(names);
-      } catch (e) {
-        // Lecture impossible : le moteur revérifie lui-même et laisse en place ce qui est ouvert.
-        console.error("browsers_open", e);
-        return true;
+        const open = await api.browsersOpen(names);
+        if (!alive.current) return false;
+        if (open.length === 0) return true;
+        return new Promise<boolean>((resolve) => {
+          const question: Ask = {
+            open,
+            done: (go) => {
+              pending.current = null;
+              if (alive.current) setState(null);
+              resolve(go);
+            },
+          };
+          pending.current = question;
+          setState(question);
+        });
+      } finally {
+        checking.current = false;
       }
-      if (open.length === 0) return true;
-      return new Promise<boolean>((resolve) =>
-        setState({
-          open,
-          done: (go) => {
-            setState(null);
-            resolve(go);
-          },
-        }),
-      );
     },
     [demo, info.capabilities.os],
   );

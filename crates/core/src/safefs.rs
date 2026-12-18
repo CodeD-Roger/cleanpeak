@@ -169,7 +169,6 @@ pub fn mtime_secs(meta: &Metadata) -> Option<i64> {
     }
 }
 
-#[cfg(windows)]
 pub use imp::read_verified;
 pub use imp::{delete_verified, move_verified, probe, recycle_verified, DirGuard};
 
@@ -342,9 +341,11 @@ mod imp {
         Ok(f.identity)
     }
 
-    /// Supprime `src` définitivement si c'est toujours le fichier analysé, sous `root`.
-    /// Unix = tests du moteur seulement (fenêtre entre contrôle et `unlink`).
-    pub fn delete_verified(src: &Path, expected: &Expected, root: &Path) -> Result<(), SkipReason> {
+    pub fn read_verified(
+        src: &Path,
+        expected: &Expected,
+        root: &Path,
+    ) -> Result<std::fs::File, SkipReason> {
         let file = std::fs::OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -355,6 +356,13 @@ mod imp {
         if !is_within(root, &real) || !same_path(src, &real) {
             return Err(SkipReason::OutsideRoot);
         }
+        Ok(file)
+    }
+
+    /// Supprime `src` définitivement si c'est toujours le fichier analysé, sous `root`.
+    /// Unix = tests du moteur seulement (fenêtre entre contrôle et `unlink`).
+    pub fn delete_verified(src: &Path, expected: &Expected, root: &Path) -> Result<(), SkipReason> {
+        let file = read_verified(src, expected, root)?;
         drop(file);
         std::fs::remove_file(src).map_err(map_io)
     }

@@ -30,6 +30,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
     const last = readPrefs().choice;
     return last && choices.includes(last) ? last : (choices[0] ?? null);
   });
+  const [saved, setSaved] = useState(true);
   const [config, setConfig] = useState(false);
   const [state, setState] = useState<State>({ s: "idle" });
   const [current, setCurrent] = useState("");
@@ -173,13 +174,14 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
               choices={choices}
               onChange={(c) => {
                 setChoice(c);
-                savePrefs({ ...readPrefs(), choice: c });
+                setSaved(savePrefs({ ...readPrefs(), choice: c }));
               }}
               onConfigure={() => setConfig(true)}
             />
           </div>
         )}
         <ScanButton module="protection" label={t("cm.btn.scan")} onClick={() => void start()} disabled={!choice || demo} reason={demo ? t("app.demo") : undefined} />
+        {!saved && <p role="alert">{t("ml.conf.notSaved")}</p>}
         {config && choice && <ScanConfig choice={choice} onClose={() => setConfig(false)} />}
       </section>
     </Swap>

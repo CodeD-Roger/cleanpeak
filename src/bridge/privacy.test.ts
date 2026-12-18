@@ -13,3 +13,12 @@ it("filtre les navigateurs et refuse toute action de vie privée en démo", asyn
   await expect(api.privacyRevoke("demo-1")).rejects.toMatchObject({ code: "demo" });
   await expect(api.privacyOpen("camera")).rejects.toMatchObject({ code: "demo" });
 });
+
+it("le menu ne peut ni modifier les données ni écouter les événements de la fenêtre principale", async () => {
+  const { default: menu } = await import("../../src-tauri/capabilities/menu.json");
+  expect(menu.windows).toEqual(["menu"]);
+  expect([...menu.permissions].sort()).toEqual([
+    "allow-app-info", "allow-history-list", "allow-menu-open", "allow-quarantine-list",
+    "allow-security-status", "allow-startup-list", "allow-system-snapshot",
+  ]);
+});

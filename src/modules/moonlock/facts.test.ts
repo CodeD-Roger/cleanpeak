@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClamStatus, SecurityStatus } from "../../bridge/types";
-import { adviceFor, clamVerdict, defenderVerdict, protectionLevel, scanChoices } from "./facts";
+import { adviceFor, clamVerdict, defenderVerdict, protectionLevel, realtimeState, scanChoices } from "./facts";
 
 const sec = (p: Partial<SecurityStatus> = {}): SecurityStatus => ({
   antivirus: [{ name: "Microsoft Defender Antivirus", enabled: true, up_to_date: true }],
@@ -22,6 +22,11 @@ describe("Protection — faits", () => {
     const bit = sec({ antivirus: [{ name: "Bitdefender Antivirus", enabled: true, up_to_date: true }], defender: { ...sec().defender!, realtime_enabled: false } });
     expect(ids(bit, clam())).toEqual([]);
     expect(ids(null, clam({ installed: false, database: false, install_command: "sudo apt install clamav" }))).toEqual(["clamCommand"]);
+  });
+  it("un antivirus illisible ne déclenche pas une alerte de désactivation", () => {
+    const s = sec({ antivirus: [{ name: "AV", enabled: null, up_to_date: null }], defender: null });
+    expect(realtimeState(s)).toBeNull();
+    expect(ids(s, null)).toEqual([]);
   });
   it("sans lecture de Windows, jamais « protégé »", () => {
     expect(protectionLevel({ security: null, clam: clam(), clamError: null })).toBe("unknown");

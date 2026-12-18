@@ -36,8 +36,8 @@ export function ProtectionLive() {
           {t("pb.configure")}
         </button>
       }
-      sceneBg={(k) => (k.startsWith("system") ? "olive" : k.startsWith("coach") ? "indigo" : k === "scanner" ? "plum" : "moon")}
-      parent={{ systemList: "system", coachList: "coach", system: "dash", coach: "dash", all: "dash" }}
+      sceneBg={(k) => (k.startsWith("system") ? "olive" : k.startsWith("coach") ? "indigo" : (k === "scanner" || k === "dashScanner") ? "plum" : "moon")}
+      parent={{ dashScanner: "dash", systemList: "system", coachList: "coach", system: "dash", coach: "dash", all: "dash" }}
       stop={async () => {
         if (mine.current) await api.scanCancel();
       }}
@@ -67,8 +67,8 @@ export function ProtectionLive() {
       alert={(d) => protectionLevel(d) !== "ok"}
       results={(d, review, update, run) => <ProtectionBoard data={d} review={review} update={update} run={run} />}
       scene={(d, key, ctl) => {
-        if (key === "dash") return <Dashboard data={d} review={ctl.show} onClam={(clam) => ctl.update((x) => ({ ...x, clam, clamError: null }))} />;
-        if (key === "scanner") return <Scanner data={d} home={ctl.back} setBusy={ctl.setBusy} lock={ctl.lock} />;
+        if (key === "dash") return <Dashboard data={d} review={(to) => ctl.show(to === "scanner" ? "dashScanner" : to)} onClam={(clam) => ctl.update((x) => ({ ...x, clam, clamError: null }))} />;
+        if (key === "scanner" || key === "dashScanner") return <Scanner data={d} home={ctl.back} setBusy={ctl.setBusy} lock={ctl.lock} />;
         if (key === "system") return <SystemStage list={d.hardening?.list ?? null} onChecked={(list) => ctl.update((x) => ({ ...x, hardening: { list, at: Date.now() } }))} review={() => ctl.show("systemList")} setBusy={ctl.setBusy} />;
         return key === "coach" ? <CoachStage open={() => ctl.show("coachList")} /> : null;
       }}

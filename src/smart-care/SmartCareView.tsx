@@ -331,7 +331,12 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     if (blocker || !report) return;
     const ids = [...selectedIds];
     const session = report.session_id;
-    if (!(await closeApps.ask(report.candidates.filter((c) => scan.selection.has(c.id)).map((c) => c.rule_id)))) return;
+    try {
+      if (!(await closeApps.ask(report.candidates.filter((c) => scan.selection.has(c.id)).map((c) => c.rule_id)))) return;
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+      return;
+    }
     // M12 : le mode affiché peut être périmé (Réglages modifié pendant que la vue restait montée).
     // On le relit ; s'il a changé, on affiche le nouveau et on n'exécute RIEN : l'utilisateur
     // reclique en connaissance de cause.

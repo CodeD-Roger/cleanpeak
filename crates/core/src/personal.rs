@@ -55,6 +55,11 @@ pub struct Duplicates {
 }
 
 impl Duplicates {
+    /// Copie les faits de l’analyse pour ouvrir le fichier hors du verrou de session.
+    pub fn preview_file(&self, id: u32) -> Option<PersonalFile> {
+        self.files.get(id as usize).cloned()
+    }
+
     pub fn path(&self, id: u32) -> Option<PathBuf> {
         self.files.get(id as usize).map(|f| f.path.clone())
     }

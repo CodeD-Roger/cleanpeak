@@ -63,7 +63,6 @@ const COMMANDS: &[&str] = &[
     "update_install",
     "tray_set",
     "menu_open",
-    "menu_quit",
 ];
 
 fn main() {

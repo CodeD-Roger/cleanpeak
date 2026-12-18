@@ -149,7 +149,7 @@ const click = (text, scope = `${VIEW}, .cm-titlebar, dialog`) =>
   until(
     `bouton « ${text} »`,
     `const b = [...document.querySelectorAll(arguments[1])].flatMap(s => [...s.querySelectorAll("button")])
-       .find(b => !b.disabled && (b.textContent.trim() === arguments[0] || b.getAttribute("aria-label") === arguments[0]));
+       .find(b => !b.disabled && !b.closest("[inert]") && (b.textContent.trim() === arguments[0] || b.getAttribute("aria-label") === arguments[0]));
      if (b) b.click(); return !!b;`,
     [text, scope],
   );
@@ -590,7 +590,7 @@ async function windows() {
     if (before > 0) assert(left === 0, `${left} raccourci(s) restant(s)`);
     return `${l.length} accès, éléments récents ${before} puis ${left}`;
   });
-  await test("Menu près de l'horloge : activé, fenêtre rangée puis rappelée, désactivé", async () => {
+  await test("Menu près de l'horloge : activation et désactivation enregistrées", async () => {
     await tool("Réglages");
     await click("Menu", ".set-tabs");
     const sw = (v) => until(`l'interrupteur à ${v}`, `return document.querySelector("${VIEW} .wm-switch")?.getAttribute("aria-checked") === "${v}"`);
@@ -663,6 +663,10 @@ async function windows() {
     await refused("recycle_bin_empty", { seen: { items: seenBin.items + 1, bytes: seenBin.bytes } }, "platform");
     assert((await invoke("recycle_bin_status")).items === seenBin.items, "vidée malgré le refus");
     await nav("Nettoyage");
+    // Protection peut avoir laissé un rapport partagé. La Corbeille a changé depuis.
+    if (await js(`return [...document.querySelectorAll(".cm-titlebar button")].some(b => b.textContent.trim() === "Recommencer" || b.getAttribute("aria-label") === "Recommencer")`)) {
+      await click("Recommencer", ".cm-titlebar");
+    }
     await click("Analyser");
     await click("Vider la Corbeille");
     await until("la confirmation", "return !!document.querySelector('dialog[open]')");

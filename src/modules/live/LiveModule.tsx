@@ -124,8 +124,14 @@ export function LiveModule<T>({ module, hero, available, scanTitle, intro, load,
   const onStop = () => {
     // Le moteur sait s'arrêter : il rend un résultat partiel, signalé comme tel. Sinon la lecture
     // (une seconde ou deux) se termine seule et son résultat est ignoré.
-    if (stop) stop().catch((error: unknown) => setPhase({ s: "error", error }));
-    else reset();
+    if (!stop) return reset();
+    const id = run.current;
+    stop().catch((error: unknown) => {
+      if (id !== run.current) return;
+      run.current++;
+      busy.current = false;
+      setPhase({ s: "error", error });
+    });
   };
   /** Une action de l'examen a changé les données : les cartes suivent. */
   const update = (f: (data: T) => T) => setPhase((p) => (p.s === "results" ? { ...p, data: f(p.data) } : p));

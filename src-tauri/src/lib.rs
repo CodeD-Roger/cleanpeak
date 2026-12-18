@@ -94,7 +94,7 @@ impl Default for Prefs {
 }
 
 /// Dernière recherche de restes : identifiant, dossiers trouvés, clés de registre trouvées.
-type LeftoverSearch = (String, Vec<Leftover>, Vec<String>);
+type LeftoverSearch = (String, std::time::Instant, Vec<Leftover>, Vec<String>);
 const LEFTOVER_SEARCHES: usize = 100;
 
 struct Inner {
@@ -107,7 +107,7 @@ struct Inner {
     auto_purge_error: Mutex<Option<String>>,
     scan_cancel: Arc<AtomicBool>,
     /// « Stop » pendant un nettoyage : le fichier en cours se termine, les suivants restent.
-    clean_cancel: AtomicBool,
+    clean_cancel: Mutex<std::sync::Weak<AtomicBool>>,
     scan_running: AtomicBool,
     sampler: Mutex<Sampler>,
     storage: Mutex<Option<StorageTree>>,
@@ -119,6 +119,7 @@ struct Inner {
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
+    tray_change: Mutex<()>,
     clam: ClamState,
     maintenance: Mutex<std::sync::Weak<AtomicBool>>,
     defender_running: AtomicBool,
@@ -299,7 +300,9 @@ async fn scan_start(app: AppHandle, state: State<'_, AppState>) -> Res<ScanRepor
                     // Au plus ~10 événements par seconde vers l'interface.
                     if last.elapsed().as_millis() >= 100 {
                         last = std::time::Instant::now();
-                        let _ = app.emit("scan-progress", p);
+                        if let Err(e) = app.emit_to("main", "scan-progress", p) {
+                            eprintln!("cleanpeak: avancement non transmis : {e}");
+                        }
                     }
                 })
                 .map_err(|e| err(e.code(), e.to_string()))
@@ -327,6 +330,15 @@ async fn cleanup_execute(
         return Err(err("invalid", "demande trop volumineuse"));
     }
     let s = state.0.clone();
+    let cancel = {
+        let mut active = s.clean_cancel.lock().unwrap_or_else(|e| e.into_inner());
+        if active.upgrade().is_some() {
+            return Err(err("busy", "nettoyage en cours"));
+        }
+        let flag = Arc::new(AtomicBool::new(false));
+        *active = Arc::downgrade(&flag);
+        flag
+    };
     blocking(move || {
         let settings = s
             .prefs
@@ -335,16 +347,15 @@ async fn cleanup_execute(
             .engine
             .clone();
         let engine = s.engine()?;
-        s.clean_cancel.store(false, Ordering::SeqCst);
         // Au plus ~10 événements par seconde, plus un à chaque règle terminée et à l'arrêt.
         let (mut last, mut finished) = (None::<std::time::Instant>, 0);
         engine
             .clean_watched(&session_id, &ids, &settings, mode, &mut |steps| {
                 let ends = steps.iter().filter(|x| x.seen >= x.total).count();
-                let stop = s.clean_cancel.load(Ordering::SeqCst);
+                let stop = cancel.load(Ordering::SeqCst);
                 if stop || ends != finished || last.is_none_or(|t| t.elapsed().as_millis() >= 100) {
                     (last, finished) = (Some(std::time::Instant::now()), ends);
-                    if let Err(e) = app.emit("cleanup-progress", steps) {
+                    if let Err(e) = app.emit_to("main", "cleanup-progress", steps) {
                         eprintln!("cleanpeak: avancement non transmis : {e}");
                     }
                 }
@@ -357,7 +368,15 @@ async fn cleanup_execute(
 
 #[tauri::command]
 fn cleanup_cancel(state: State<AppState>) {
-    state.0.clean_cancel.store(true, Ordering::SeqCst);
+    if let Some(flag) = state
+        .0
+        .clean_cancel
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .upgrade()
+    {
+        flag.store(true, Ordering::SeqCst);
+    }
 }
 
 #[tauri::command]
@@ -667,7 +686,9 @@ async fn storage_scan(
                 cleanpeak_core::storage::analyze(&root, &s.storage_cancel, &mut |files, bytes| {
                     if last.elapsed().as_millis() >= 150 {
                         last = std::time::Instant::now();
-                        let _ = app.emit("storage-progress", (files, bytes));
+                        if let Err(e) = app.emit_to("main", "storage-progress", (files, bytes)) {
+                            eprintln!("cleanpeak: avancement non transmis : {e}");
+                        }
                     }
                 })
                 .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
@@ -758,7 +779,9 @@ async fn duplicates_scan(
             &mut |files, bytes| {
                 if last.elapsed().as_millis() >= 150 {
                     last = std::time::Instant::now();
-                    let _ = app.emit("duplicates-progress", (files, bytes));
+                    if let Err(e) = app.emit_to("main", "duplicates-progress", (files, bytes)) {
+                        eprintln!("cleanpeak: avancement non transmis : {e}");
+                    }
                 }
             },
         )
@@ -787,18 +810,23 @@ fn is_image(b: &[u8]) -> bool {
 /// Aperçu d'une image de la dernière recherche de doublons, désignée par son identifiant.
 #[tauri::command]
 async fn duplicates_preview(state: State<'_, AppState>, id: u32) -> Res<tauri::ipc::Response> {
-    let path = state
+    let candidate = state
         .0
         .duplicates
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        .and_then(|d| d.path(id))
+        .and_then(|d| d.preview_file(id))
         .ok_or_else(|| err("invalid", "élément inconnu"))?;
     blocking(move || {
         use std::io::Read;
         let io = |e: std::io::Error| err("io", e.to_string());
-        let file = std::fs::File::open(path).map_err(io)?;
+        let file = cleanpeak_core::safefs::read_verified(
+            &candidate.path,
+            &candidate.expected,
+            &candidate.root,
+        )
+        .map_err(|reason| err("io", format!("aperçu refusé : {reason:?}")))?;
         let mut bytes = Vec::new();
         file.take(PREVIEW_MAX + 1)
             .read_to_end(&mut bytes)
@@ -994,7 +1022,7 @@ async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<AppRemoval
                     out.leftovers = found.iter().map(|l| l.view.clone()).collect();
                     out.scan_id = Some(scan_id.clone());
                     let mut g = s.leftovers.lock().unwrap_or_else(|e| e.into_inner());
-                    g.push((scan_id, found, keys));
+                    g.push((scan_id, std::time::Instant::now(), found, keys));
                     let extra = g.len().saturating_sub(LEFTOVER_SEARCHES);
                     g.drain(..extra);
                 }
@@ -1048,7 +1076,10 @@ async fn leftovers_clean(
         let (found, keys) = {
             let mut g = s.leftovers.lock().unwrap_or_else(|e| e.into_inner());
             let at = g.iter().position(|(id, ..)| *id == scan_id);
-            let (_, l, k) = g.remove(at.ok_or_else(stale)?);
+            let (_, created, l, k) = g.remove(at.ok_or_else(stale)?);
+            if created.elapsed().as_secs() >= 1800 {
+                return Err(err("plan_expired", "recherche de restes expirée"));
+            }
             (l, k)
         };
         let ids: std::collections::BTreeSet<u32> = ids.into_iter().collect();
@@ -1221,7 +1252,7 @@ async fn clamav_install(app: AppHandle, state: State<'_, AppState>) -> Res<clama
     clam_job(state, move |s, data, _| {
         let mut error = None;
         let status = clamav::install(data, &s.clam.cancel, |p| {
-            if let Err(e) = app.emit("clamav-progress", p) {
+            if let Err(e) = app.emit_to("main", "clamav-progress", p) {
                 error = Some(err("event", e.to_string()));
             }
         })
@@ -1236,7 +1267,7 @@ async fn clamav_update(app: AppHandle, state: State<'_, AppState>) -> Res<clamav
     clam_job(state, move |s, data, _| {
         let mut error = None;
         let status = clamav::update_db(data, &s.clam.cancel, |p| {
-            if let Err(e) = app.emit("clamav-progress", p) {
+            if let Err(e) = app.emit_to("main", "clamav-progress", p) {
                 error = Some(err("event", e.to_string()));
             }
         })
@@ -1270,7 +1301,7 @@ async fn clamav_scan(
         }
         let mut event_error = None;
         let mut report = clamav::scan(&paths, mode, options, data, &s.clam.cancel, |p| {
-            if let Err(e) = app.emit("clamav-progress", p) {
+            if let Err(e) = app.emit_to("main", "clamav-progress", p) {
                 event_error = Some(e.to_string());
             }
         });
@@ -1350,7 +1381,7 @@ fn maintenance_supported() -> Res<()> {
 #[tauri::command]
 async fn maintenance_list() -> Res<Vec<maintenance::Task>> {
     maintenance_supported()?;
-    blocking(|| Ok(maintenance::list())).await
+    blocking(|| maintenance::list().map_err(|e| err("maintenance", e.to_string()))).await
 }
 
 #[tauri::command]
@@ -1377,7 +1408,7 @@ async fn maintenance_run(
     blocking(move || {
         let mut event_error = None;
         let result = maintenance::run(&id, &cancel, |p| {
-            if let Err(e) = app.emit("maintenance-progress", p) {
+            if let Err(e) = app.emit_to("main", "maintenance-progress", p) {
                 event_error = Some(err("event", e.to_string()));
                 cancel.store(true, Ordering::Release);
             }
@@ -1557,7 +1588,7 @@ pub fn run() {
         prefs: Mutex::new(prefs),
         auto_purge_error: Mutex::new(None),
         scan_cancel: Arc::new(AtomicBool::new(false)),
-        clean_cancel: AtomicBool::new(false),
+        clean_cancel: Mutex::default(),
         scan_running: AtomicBool::new(false),
         sampler: Mutex::new(Sampler::new()),
         storage: Mutex::new(None),
@@ -1567,6 +1598,7 @@ pub fn run() {
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
+        tray_change: Mutex::new(()),
         clam: ClamState::default(),
         maintenance: Mutex::default(),
         defender_running: AtomicBool::new(false),
@@ -1651,7 +1683,6 @@ pub fn run() {
             update::update_install,
             tray::tray_set,
             tray::menu_open,
-            tray::menu_quit,
         ])
         .on_window_event(|w, e| {
             // Menu activé : fermer la fenêtre la range près de l'horloge.

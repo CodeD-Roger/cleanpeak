@@ -25,22 +25,21 @@ export const allowedApps = (l: readonly AppPermission[]) => new Set(l.filter((p)
 
 export const browserFiles = (l: readonly CandidateView[]) => l.filter((c) => c.rule_id in BROWSER_OF);
 
-export function browserJob(t: T, locale: "fr" | "en", files: CandidateView[], go: (ids: string[]) => Promise<{ moved: number; requested: number; bytes_moved: number }>): Job {
+export function browserJob(t: T, locale: "fr" | "en", files: CandidateView[], stop: () => void, go: (ids: string[]) => Promise<{ moved: number; requested: number; bytes_moved: number }>): Job {
   const of = (r: string) => files.filter((f) => f.rule_id === r);
   const rules = [...new Set(files.map((f) => f.rule_id))];
   return {
     title: t("pb.browsers.running"),
     history: t("exec.history", { module: t("cm.card.protection") }),
     rows: rules.map((r) => ({ id: r, label: BROWSER_NAME[BROWSER_OF[r]], icon: icon("privacy-check"), detail: formatBytes(sum(of(r).map((f) => f.size)), locale) })),
-    stop: () => {
-      api.cleanupCancel().catch((e: unknown) => console.error("cleanup_cancel", e));
-    },
-    go: async ({ set }) => {
+    stop,
+    go: async ({ set, stopped }) => {
       const off = await api.onCleanProgress((steps) => {
         for (const s of steps)
           if (s.seen > 0) set(s.rule_id, s.seen < s.total ? "run" : s.moved === s.total ? "ok" : "skip", formatBytes(s.bytes, locale));
       });
       try {
+        if (stopped()) throw new Error(t("cm.sc.cancelledTitle"));
         const o = await go(files.map((f) => f.id));
         const ok = o.moved === o.requested;
         return {
@@ -57,7 +56,7 @@ export function browserJob(t: T, locale: "fr" | "en", files: CandidateView[], go
 
 export function ProtectionBoard({ data, review, update, run }: { data: ProtectionData; review: (key: string) => void; update: (f: (d: ProtectionData) => ProtectionData) => void; run: (key: string, job: Job) => void }) {
   const { t, locale } = useI18n();
-  const { info, demo, go, scan, clean, cleaning, freshDeletionMode, planExpired } = useStore();
+  const { info, demo, go, scan, clean, stopClean, cleaning, freshDeletionMode, planExpired } = useStore();
   const { ask, dialog } = useCloseApps();
   const [confirm, setConfirm] = useState<"recent" | { files: CandidateView[]; session: string } | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -66,7 +65,7 @@ export function ProtectionBoard({ data, review, update, run }: { data: Protectio
   const files = scan.report ? browserFiles(scan.report.candidates) : [];
   const off = demo || !info.capabilities.cleanup || cleaning;
 
-  const launch = (list: CandidateView[], mode: DeletionMode) => run("browsers", browserJob(t, locale, list, (ids) => clean(mode, ids)));
+  const launch = (list: CandidateView[], mode: DeletionMode) => run("browsers", browserJob(t, locale, list, stopClean, (ids) => clean(mode, ids)));
   const cleanBrowsers = async () => {
     setError(null);
     if (planExpired()) return setError(new Error(t("cm.sc.runDisabledExpired")));
@@ -192,7 +191,8 @@ export function ProtectionBoard({ data, review, update, run }: { data: Protectio
                 className="btn danger"
                 onClick={() => {
                   setConfirm(null);
-                  if (scan.report?.session_id === confirm.session) launch(confirm.files, "permanent");
+                  if (scan.report?.session_id === confirm.session && !planExpired()) launch(confirm.files, "permanent");
+                  else setError(new Error(t("cm.sc.runDisabledExpired")));
                 }}
               >
                 {t("cm.sc.confirm.go")}

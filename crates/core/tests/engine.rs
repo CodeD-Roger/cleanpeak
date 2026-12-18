@@ -1260,7 +1260,7 @@ fn progress_is_real_and_stop_leaves_the_rest_untouched() {
     for mode in modes {
         let e = env();
         let eng = engine(&e);
-        // Plus de deux lots (64) : en suppression définitive, l'arrêt agit entre deux lots.
+        // Plus de deux lots pour vérifier aussi le reste du lot en cours.
         let files: Vec<PathBuf> = (0..200)
             .map(|i| e.temp.join(format!("f{i:03}.tmp")))
             .collect();
@@ -1276,11 +1276,7 @@ fn progress_is_real_and_stop_leaves_the_rest_untouched() {
             })
             .unwrap();
         let left = files.iter().filter(|f| f.exists()).count() as u64;
-        assert!(
-            out.moved >= 5 && out.moved < 200,
-            "{mode:?} : {}",
-            out.moved
-        );
+        assert_eq!(out.moved, 5, "{mode:?}");
         assert_eq!(left, 200 - out.moved);
         assert_eq!(out.skipped.len(), 1);
         assert_eq!(out.skipped[0].reason, SkipReason::Stopped);

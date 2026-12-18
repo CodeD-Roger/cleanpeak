@@ -2,7 +2,7 @@
 // lectures seules ; toute action ouvre l'écran correspondant. Aucune mesure quand le menu est masqué.
 
 import { BatteryMedium, Cpu, HardDrive, MemoryStick, Rocket, Settings2, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, isTauri } from "../../bridge/api";
 import type { Route } from "../../app/store";
 import type { SystemSnapshot } from "../../bridge/types";
@@ -19,87 +19,72 @@ const TICK = 2000;
 
 export function MenuPopup() {
   const [locale, setLocale] = useState<Locale>(detectLocale);
-  const readLocale = useCallback(() => {
-    api
-      .appInfo()
-      .then((i) => setLocale(i.locale === "fr" || i.locale === "en" ? i.locale : detectLocale()))
-      .catch((e: unknown) => console.error("app_info", e));
-  }, []);
   return (
     <I18nProvider locale={locale}>
-      <Popup onShown={readLocale} />
+      <Popup onLocale={setLocale} />
     </I18nProvider>
   );
 }
 
-function Popup({ onShown }: { onShown: () => void }) {
+function Popup({ onLocale }: { onLocale: (locale: Locale) => void }) {
   const { t, locale } = useI18n();
   const [r, setR] = useState<Readings | null>(null);
   const [snap, setSnap] = useState<SystemSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
-  const shown = useRef(!isTauri());
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
   useEffect(() => {
-    let live = true;
-    let off: (() => void) | undefined;
+    let generation = 0;
     let timer: number | undefined;
-    const tick = () => {
+    const hide = () => {
+      generation++;
       window.clearTimeout(timer);
-      if (!live || !shown.current) return;
-      api
-        .systemSnapshot()
-        .then((s) => live && setSnap(s), (e: unknown) => live && fail(e))
-        .finally(() => {
-          if (live && shown.current) timer = window.setTimeout(tick, TICK);
-        });
     };
     const show = () => {
-      shown.current = true;
+      hide();
+      const id = generation;
+      const current = () => generation === id;
       setError(null);
+      setR(null);
+      setSnap(null);
       setMore(false);
-      onShown();
-      tick();
-      const read = <T,>(p: Promise<T>): Promise<T | null> =>
-        p.catch((e: unknown) => {
-          if (live) fail(e);
-          return null;
-        });
-      void api
-        .appInfo()
-        .then(({ capabilities: c }) =>
-          Promise.all([
-            read(api.historyList()),
-            read(api.quarantineList()),
-            c.security ? read(api.securityStatus()) : undefined,
-            c.startup ? read(api.startupList()) : undefined,
-          ]),
-        )
-        .then(([history, quarantine, security, startup]) => live && setR({ snap: null, history, quarantine, security, startup }))
-        .catch((e: unknown) => live && fail(e));
+      const tick = async () => {
+        try {
+          const value = await api.systemSnapshot();
+          if (current()) setSnap(value);
+        } catch (e) {
+          if (current()) {
+            setSnap(null);
+            fail(e);
+          }
+        } finally {
+          if (current()) timer = window.setTimeout(tick, TICK);
+        }
+      };
+      void tick();
+      void api.appInfo().then(async ({ capabilities: c, locale: lang, theme }) => {
+        if (!current()) return;
+        onLocale(lang === "fr" || lang === "en" ? lang : detectLocale());
+        document.documentElement.dataset.theme = theme ?? (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        const [history, quarantine, security, startup] = await Promise.all([
+          api.historyList(), api.quarantineList(),
+          c.security ? api.securityStatus() : undefined,
+          c.startup ? api.startupList() : undefined,
+        ]);
+        if (current()) setR({ snap: null, history, quarantine, security, startup });
+      }).catch((e: unknown) => current() && fail(e));
     };
-    const hide = () => {
-      if (isTauri()) shown.current = false;
-    };
+    // Le focus natif suffit. Le menu n’a pas accès aux événements IPC de l’application.
+    window.addEventListener("focus", show);
     window.addEventListener("blur", hide);
-    api
-      .onMenuShown(show)
-      .then((f) => {
-        if (!live) return f();
-        off = f;
-        // Ouvert avant d'être prêt à écouter : le signal est passé, la fenêtre a déjà le focus.
-        if (document.hasFocus()) show();
-      })
-      .catch(fail);
-    if (shown.current) show();
+    if (!isTauri() || document.hasFocus()) show();
     return () => {
-      live = false;
-      window.clearTimeout(timer);
+      hide();
+      window.removeEventListener("focus", show);
       window.removeEventListener("blur", hide);
-      off?.();
     };
-  }, [onShown]);
+  }, [onLocale]);
 
   const open = (route: Route) => api.menuOpen(route).catch(fail);
   const all: Readings | null = r && { ...r, snap };
@@ -114,7 +99,7 @@ function Popup({ onShown }: { onShown: () => void }) {
     <main className={`mn mn-${level ?? "loading"}`}>
       <header>
         <h1>
-          {t("mn.health")} <b>{level ? t(`as.level.${level}`) : t("as.reading")}</b>
+          {!isTauri() && t("app.demo")} {t("mn.health")} <b>{level ? t(`as.level.${level}`) : t(error ? "mn.unread" : "as.reading")}</b>
         </h1>
       </header>
       <div className="mn-grid">
@@ -160,11 +145,6 @@ function Popup({ onShown }: { onShown: () => void }) {
               <li>
                 <button type="button" onClick={() => void open("settings")}>
                   {t("cm.settings")}
-                </button>
-              </li>
-              <li>
-                <button type="button" onClick={() => void api.menuQuit().catch(fail)}>
-                  {t("mn.quit")}
                 </button>
               </li>
             </ul>

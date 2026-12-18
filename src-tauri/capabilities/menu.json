@@ -1,20 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "menu",
-  "description": "Petite fenêtre près de l'horloge : lectures seulement, plus « ouvrir » et « quitter ».",
+  "description": "Petite fenêtre près de l'horloge : lectures seulement, plus la navigation vers un écran autorisé.",
   "windows": [
     "menu"
   ],
   "permissions": [
-    "core:event:allow-listen",
-    "core:event:allow-unlisten",
     "allow-app-info",
     "allow-system-snapshot",
     "allow-security-status",
     "allow-history-list",
     "allow-quarantine-list",
     "allow-startup-list",
-    "allow-menu-open",
-    "allow-menu-quit"
+    "allow-menu-open"
   ]
 }

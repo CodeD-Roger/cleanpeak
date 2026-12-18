@@ -288,7 +288,12 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     if (hasJunk) {
       if (!deletion.ready || storeCleaning) return;
       const going = report?.candidates.filter((x) => selection.has(x.id)).map((x) => x.rule_id) ?? [];
-      if (!(await closeApps.ask(going))) return;
+      try {
+        if (!(await closeApps.ask(going))) return;
+      } catch (e) {
+        setNotice(e instanceof Error ? e.message : String(e));
+        return;
+      }
       // M12 : relecture du mode au moment du clic. S'il a changé, on affiche le nouveau et on
       // n'exécute rien : l'utilisateur reclique en connaissance de cause.
       let current: DeletionMode;

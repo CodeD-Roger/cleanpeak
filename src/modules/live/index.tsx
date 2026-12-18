@@ -1,7 +1,7 @@
 // Écrans réels des modules CMM 5 : accueil → analyse → cartes du kit presse → examen détaillé (vue
 // Windows existante : Security, Startup, Apps, Storage). Aucune carte sans donnée réelle.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../../bridge/api";
 import type {
   DuplicateReport,
@@ -217,14 +217,18 @@ export function ClutterLive() {
   const { t, locale } = useI18n();
   const { target, menu } = useFolder();
   const home = useHomeScan(target);
+  const stopped = useRef(false);
   const load = async (progress: (text: string) => void, show: (d: ClutterDups) => void): Promise<ClutterDups | null> => {
+    stopped.current = false;
     const d = await home(progress);
     // Arrêtée pendant la première passe : on ne lance pas la seconde.
+    if (stopped.current && d) return { ...d, summary: { ...d.summary, cancelled: true }, dups: null };
     if (!d || d.summary.cancelled) return d && { ...d, dups: null };
     // Gros fichiers et dossiers sont déjà lus : ils s'affichent pendant la recherche des doublons.
     show({ ...d, dups: null });
     const un = await api.onDuplicatesProgress(([, bytes]) => progress(t("dup.progress", { size: formatBytes(bytes, locale) })));
     try {
+      if (stopped.current) return { ...d, summary: { ...d.summary, cancelled: true }, dups: null };
       progress(t("dup.progress", { size: formatBytes(0, locale) }));
       return { ...d, dups: await api.duplicatesScan(target) };
     } finally {
@@ -239,7 +243,10 @@ export function ClutterLive() {
       scanTitle={t("cm.live.mc.scanning")}
       intro={menu}
       load={load}
-      stop={() => api.storageCancel()}
+      stop={() => {
+        stopped.current = true;
+        return api.storageCancel();
+      }}
       detail={(d, key, update, ctl) => key === "folder" ? (
         <div className="wm cm-sheet" data-sheet>
           <Storage

@@ -346,18 +346,18 @@ impl Engine {
             let results: Vec<Option<SkipReason>> = lot
                 .iter()
                 .map(|it| {
+                    if watch.stopped {
+                        return Some(SkipReason::Stopped);
+                    }
                     let (src, exp) = (&it.original, it.expected());
-                    match mode {
+                    let r = match mode {
                         DeletionMode::Permanent => {
                             crate::safefs::delete_verified(src, &exp, &it.root)
                         }
                         _ => crate::safefs::recycle_verified(src, &exp, &it.root, filetime_now)
                             .map(|_| ()),
                     }
-                    .err()
-                })
-                .zip(lot)
-                .map(|(r, it)| {
+                    .err();
                     watch.note(&it.rule_id, r.is_none().then_some(it.size));
                     r
                 })
@@ -908,6 +908,10 @@ impl Engine {
         let bytes_selected: u64 = selected.iter().map(|r| r.expected.size).sum();
         let mut open_apps: HashMap<&str, bool> = HashMap::new();
         for rec in &selected {
+            if watch.stopped {
+                skipped.push(SkipReason::Stopped);
+                continue;
+            }
             let check = self
                 .rules
                 .iter()
@@ -946,6 +950,10 @@ impl Engine {
             }
         }
 
+        // Dernier contrôle après la revalidation, avant même le premier fichier.
+        if !watch.stopped && watch.tell.as_mut().is_some_and(|tell| !tell(&watch.steps)) {
+            watch.stopped = true;
+        }
         self.execute(items, skipped, bytes_selected, mode, &mut watch)
     }
 

@@ -109,8 +109,6 @@ export const api = {
     call<PurgeOutcome>("quarantine_purge", { items }),
   traySet: (enabled: boolean) => call<void>("tray_set", { enabled }),
   menuOpen: (route: string) => call<void>("menu_open", { route }),
-  menuQuit: () => call<void>("menu_quit"),
-  onMenuShown: (cb: () => void) => listen<null>("menu-shown", cb),
   onNavigate: (cb: (route: string) => void) => listen<string>("navigate", cb),
   deletionModeSet: (mode: DeletionMode) => call<void>("deletion_mode_set", { mode }),
   autoPurgeSet: (days: number | null) => call<void>("auto_purge_set", { days }),

@@ -9,9 +9,8 @@ import type { ClamStatus, SystemPanel } from "../../bridge/types";
 import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
 import { formatDay } from "../../lib/format";
-import { activeAntivirus, defenderPaused } from "../live/facts";
 import { LaptopArt } from "./art";
-import { adviceFor, protectionLevel, scanChoices, type ProtectionData } from "./facts";
+import { adviceFor, realtimeState, protectionLevel, scanChoices, type ProtectionData } from "./facts";
 import { readPledges, reviewable } from "./Guide";
 import { HABITS } from "./guides";
 import { useClam } from "./useClam";
@@ -39,12 +38,12 @@ export function Dashboard({
   };
   const days = (n: number | null | undefined) => (n == null ? t("common.unknown") : n === 0 ? t("ml.today") : t("common.daysAgo", { count: n }));
   const advice = adviceFor(data).filter((a) => !closed.has(a.id));
-  const realtime = !s ? null : defenderPaused(s) ? false : activeAntivirus(s).length > 0 ? true : s.antivirus.length ? false : (s.defender?.realtime_enabled ?? null);
+  const realtime = realtimeState(s);
   const fwOn = s?.firewall.filter((f) => f.enabled === true).length ?? 0;
 
   // « Protection du système » puis « Coach sécurité », comme l'accueil de Moonlock.
   const bad = data.hardening ? reviewable(data.hardening.list).filter((x) => x.state === "attention").length : 0;
-  const kept = readPledges().length;
+  const kept = readPledges();
   const tips = [
     ...(s && (!data.hardening || bad > 0)
       ? [
@@ -53,7 +52,7 @@ export function Dashboard({
             : { id: "system", title: t("ms.tip"), text: t("ms.tip.text"), button: t("ms.tip.open"), to: "system" },
         ]
       : []),
-    ...(kept < HABITS.fr.length ? [{ id: "coach", title: t("mh.tip"), text: t("mh.tip.text"), button: t("mh.tip.open"), to: "coach" }] : []),
+    ...(kept instanceof Error || kept.length < HABITS.fr.length ? [{ id: "coach", title: t("mh.tip"), text: t("mh.tip.text"), button: t("mh.tip.open"), to: "coach" }] : []),
   ].filter((x) => !closed.has(x.id));
 
   const act = (id: string): { label: string; run: () => void; off?: boolean } | null => {

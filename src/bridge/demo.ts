@@ -341,7 +341,6 @@ export const demo = {
         throw refused("l’effacement des éléments récents");
       case "tray_set":
       case "menu_open":
-      case "menu_quit":
         throw refused("le menu près de l'horloge");
       case "privacy_revoke":
         throw refused("la révocation des autorisations");

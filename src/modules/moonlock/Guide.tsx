@@ -146,13 +146,14 @@ export function SystemSheet({ list, at, onChecked }: { list: HardeningSetting[];
 const ICONS: Record<string, LucideIcon> = { key: KeyRound, vault: Vault, phone: Smartphone, mouse: MousePointerClick, wifi: Wifi, sliders: SlidersHorizontal, window: AppWindow, download: Download, backup: DatabaseBackup, lock: Lock, share: Share2, clock: Clock };
 const PLEDGES = "cmm.coach";
 
-export function readPledges(): string[] {
+export function readPledges(): string[] | Error {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(PLEDGES) ?? "[]");
-    return Array.isArray(v) ? v.filter((x): x is string => HABITS.fr.some((h) => h.id === x)) : [];
+    if (!Array.isArray(v)) throw new Error("Liste des engagements invalide");
+    return [...new Set(v.filter((x): x is string => HABITS.fr.some((h) => h.id === x)))];
   } catch (e) {
     console.warn("engagements illisibles", e);
-    return [];
+    return e instanceof Error ? e : new Error(String(e));
   }
 }
 
@@ -164,6 +165,7 @@ export function CoachSheet() {
   const [error, setError] = useState(false);
   const h = habits.find((x) => x.id === active)!;
   const Icon = ICONS[h.icon]!;
+  if (kept instanceof Error) return <p role="alert" className="mg cm-sheet">{kept.message}</p>;
   const on = kept.includes(h.id);
   const pledge = () => {
     const next = on ? kept.filter((x) => x !== h.id) : [...kept, h.id];
@@ -172,6 +174,7 @@ export function CoachSheet() {
       setError(false);
     } catch {
       setError(true);
+      return;
     }
     setKept(next);
     if (on) return;

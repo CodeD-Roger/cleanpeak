@@ -166,17 +166,20 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
   const [cleaning, setCleaning] = useState(false);
   const [cleanSteps, setCleanSteps] = useState<CleanStep[]>([]);
   const cleaningRef = useRef(false);
+  const stopRequested = useRef(false);
   const clean = useCallback(async (mode: DeletionMode, ids?: string[]) => {
     const r = scan.report;
     if (!r) throw new Error("no scan");
     if (cleaningRef.current) throw new Error("cleanup already running");
     cleaningRef.current = true;
+    stopRequested.current = false;
     setCleaning(true);
     setCleanSteps([]);
     let outcome: CleanupOutcome;
     let unlisten: (() => void) | null = null;
     try {
       unlisten = await api.onCleanProgress(setCleanSteps);
+      if (stopRequested.current) throw new ApiError({ code: "cancelled", message: "Nettoyage arrêté avant le premier fichier" });
       outcome = await api.cleanupExecute(r.session_id, ids ?? [...scan.selection], mode);
     } finally {
       unlisten?.();
@@ -194,6 +197,7 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
   }, [scan.report, scan.selection]);
 
   const stopClean = useCallback(() => {
+    stopRequested.current = true;
     api.cleanupCancel().catch((e: unknown) => console.error("cleanup_cancel", e));
   }, []);
 

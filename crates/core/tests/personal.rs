@@ -234,3 +234,18 @@ fn antivirus_guards_and_restore() {
     assert_eq!(engine.restore(&out.operation_id, None).unwrap().restored, 1);
     assert_eq!(std::fs::read(path).unwrap(), vec![2; 256]);
 }
+
+#[test]
+fn apercu_refuse_un_doublon_remplace() {
+    use cleanpeak_core::safefs::read_verified;
+    let e = env();
+    put(&e.home.join("a"), 1, SIZE);
+    put(&e.home.join("b"), 1, SIZE);
+    let d = find(&e);
+    let f = d.preview_file(d.report.groups[0].files[0].id).unwrap();
+    let open = || read_verified(&f.path, &f.expected, &f.root);
+    assert!(open().is_ok());
+    std::fs::rename(&f.path, e.home.join("ancien")).unwrap();
+    put(&f.path, 2, SIZE);
+    assert_eq!(open().unwrap_err(), SkipReason::Changed);
+}
