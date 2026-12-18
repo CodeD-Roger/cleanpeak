@@ -72,7 +72,7 @@ export function SpaceLens({ summary, first }: { summary: StorageSummary; first: 
   const act = (n: NodeView) => (picked === n.id && n.has_children ? open(n.id) : setPicked(n.id));
 
   return (
-    <section className="sl" aria-label={t("cm.sl.title")}>
+    <section className="sl mv" aria-label={t("cm.sl.title")}>
       <aside className="sl-side">
         <div className="sl-disk">
           <strong>{disk ? (disk.label ? `${disk.label} (${disk.mount})` : disk.mount) : summary.root_display}</strong>

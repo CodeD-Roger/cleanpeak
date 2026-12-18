@@ -27,7 +27,7 @@ import { outcomeComplete, scanHealth } from "../../app/scanHealth";
 import { ModuleIntro } from "../../cmm5/ModuleIntro";
 import { ScanButton } from "../../cmm5/ScanButton";
 import { useChrome, type ChromeSpec } from "../../cmm5/chrome";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ScanFeed, curves, strictScanFraction, useFrame } from "../../motion-engine";
 import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
@@ -55,7 +55,8 @@ import {
   type CleanupGroup,
 } from "./groups";
 import { createCleanupController, type CleanupController, type CleanupPhase } from "./controller";
-import { HeroImage, type HeroState } from "../../components/HeroImage";
+import { ScanHero, Swap } from "../../cmm5/Swap";
+import { HeroImage } from "../../components/HeroImage";
 import { labelFor } from "./labels";
 import { RecycleBinPanel, binVisible, useRecycleBin } from "./RecycleBin";
 import iconSystemJunk from "./assets/system-junk.png";
@@ -108,13 +109,6 @@ function subtitleForRule(ruleId: string | undefined, locale: "fr" | "en"): strin
   if (cat === "mail") return labelFor("cc5.scan.subtitle_mail", locale);
   if (cat === "trash") return labelFor("cc5.scan.subtitle_trash", locale);
   return labelFor("cc5.scan.subtitle_system", locale);
-}
-
-/** Ramène les phases à l'un des états visuels de l'illustration CMM 5. */
-function toHeroState(p: CleanupPhase): HeroState {
-  if (p === "scanning" || p === "cleaning") return "scanning";
-  if (p === "results" || p === "done") return "results";
-  return "intro";
 }
 
 export function CleanupView(_props: CleanupViewProps = {}) {
@@ -252,6 +246,9 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const showBin = binVisible(bin);
   const cards = useMemo(() => resultCards(groupsFiles, selection, showBin), [groupsFiles, selection, showBin]);
   const cardCount = cards.length + (showBin ? 1 : 0);
+  // Ce qui part au nettoyage, figé à l'instant des résultats (lignes de la carte d'exécution).
+  const sent = useRef<CategorySummary[]>([]);
+  if (phase === "results") sent.current = cards.filter((c) => c.selectedCount > 0);
   const totalBytes = useMemo(() => {
     let n = 0;
     for (const g of groupsFiles.values()) n += g.bytes;
@@ -291,6 +288,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   useChrome({
     rail: phase !== "intro",
     bg: phase === "intro" ? "intro" : "results",
+    sheet: phase === "results" && !!review,
     title: phase !== "intro" ? tr("cc5.chrome.title") : undefined,
     back,
     badge:
@@ -364,7 +362,9 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   // Accueil : gabarit CMM 5 commun (kit presse `cmm.cleanup.intro.jpg`), bouton réel. Moteur
   // absent : même gabarit, message d'erreur à la place du texte, sans bouton.
   if (phase === "intro") {
-    return engineDown ? (
+    return (
+      <Swap id="intro" level={0}>
+      {engineDown ? (
       <ModuleIntro
         module="cleanup"
         demo={demo ? t("app.demo") : null}
@@ -377,6 +377,8 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         demo={demo ? t("app.demo") : null}
         button={{ label: t("cm.btn.scan"), onClick: () => void onPrimary(), disabled: primaryDisabled }}
       />
+      )}
+      </Swap>
     );
   }
 
@@ -445,7 +447,10 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     }
   };
 
+  const exec = phase === "cleaning" || phase === "done";
+  const scene = exec ? "exec" : hasJunk ? (review ? "review" : "results") : phase;
   return (
+    <Swap id={scene} level={exec || phase === "scanning" ? 1 : scene === "review" ? 3 : 2}>
     <section className={`cc5 cc5-${phase}${review ? " cc5-reviewing" : ""}`} aria-labelledby="cc5-heading" onKeyDown={onKeyDown}>
       {demo && (
         <p className="cc5-demo" role="status">
@@ -469,13 +474,13 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         />
       ) : hasJunk ? (
         <div className="cc5-results">
-          <h1 id="cc5-heading" className="cc5-rtitle">
+          <h1 id="cc5-heading" className="cc5-rtitle mv">
             {tr("cc5.results.title", { size: formatBytes(totalBytes, locale) })}
           </h1>
-          <button type="button" className="cc5-glass-btn cc5-review-all" onClick={() => setReview(cards[0]?.firstGroup ?? null)}>
+          <button type="button" className="cc5-glass-btn cc5-review-all mv" onClick={() => setReview(cards[0]?.firstGroup ?? null)}>
             {tr("cc5.results.reviewAll")}
           </button>
-          <p className="cc5-info" aria-live="polite">
+          <p className="cc5-info mv" aria-live="polite">
             <span className="cc5-info-sel">{selectedText}</span>
             {notice && (
               <span className="cc5-warn" role="alert">
@@ -496,7 +501,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
               </span>
             )}
           </p>
-          <ul className={`cc5-cards cc5-cards-n${Math.min(cardCount, 6)}`} role="list">
+          <ul className={`cc5-cards mv cc5-cards-n${Math.min(cardCount, 6)}`} style={{ "--mv-i": 1 } as CSSProperties} role="list">
             {cards.map((k, i) => (
               <ResultCard
                 key={k.id}
@@ -510,34 +515,53 @@ export function CleanupView(_props: CleanupViewProps = {}) {
             {showBin && <RecycleBinPanel card state={bin} blocked={binBlocked} tr={tr} locale={locale} />}
           </ul>
         </div>
+      ) : exec ? (
+        <ExecCard
+          done={phase === "done"}
+          title={heading}
+          text={text}
+          rows={sent.current}
+          tr={tr}
+          locale={locale}
+          extra={phase === "done" && showBin && <RecycleBinPanel card={false} state={bin} blocked={binBlocked} tr={tr} locale={locale} />}
+          actions={
+            phase === "done" && (
+              <>
+                <button type="button" className="cc5-glass-btn" onClick={() => go("recovery")}>
+                  {t("cm.sc.viewLog")}
+                </button>
+                <button type="button" className="cc5-glass-btn cc5-white" onClick={startOver}>
+                  {tr("cc5.done.close")}
+                </button>
+              </>
+            )
+          }
+        />
       ) : (
-        <div className="cc5-stage" key={phase}>
-          <h1 id="cc5-heading" className="cc5-stitle">
+        <div className="cc5-stage">
+          <h1 id="cc5-heading" className="cc5-stitle mv">
             {heading}
           </h1>
-          <p className="cc5-stext">{text}</p>
+          <p className="cc5-stext mv">{text}</p>
           <div className="cc5-hero">
-            <HeroImage module="cleanup" state={toHeroState(phase)} size={300} className="cc5-hero-img" />
+            {phase === "scanning" ? (
+              <ScanHero module="cleanup" className="cc5-hero-img" />
+            ) : (
+              <HeroImage module="cleanup" state="results" size={300} className="cc5-hero-img mv" />
+            )}
           </div>
           {phase === "scanning" && (
-            <p className="cc5-current" title={current}>
+            <p className="cc5-current mv" title={current}>
               <bdi>{current}</bdi>
             </p>
           )}
           {showBin && <RecycleBinPanel card={false} state={bin} blocked={binBlocked} tr={tr} locale={locale} />}
-          {phase === "done" && (
-            <button type="button" className="cc5-glass-btn cc5-to-recovery" onClick={() => go("recovery")}>
-              {t("nav.recovery")}
-            </button>
-          )}
         </div>
       )}
 
       {phase === "scanning" ? (
         <ScanButton module="cleanup" label={t("cm.btn.stop")} onClick={cancelScan} progress={prog} />
-      ) : phase === "cleaning" ? (
-        <ScanButton module="cleanup" label={tr("cc5.btn.working")} disabled progress={null} className="cc5-busy" />
-      ) : hasJunk ? (
+      ) : exec ? null : hasJunk ? (
         <ScanButton
           module="cleanup"
           label={deletion.mode === "permanent" ? tr("cc5.btn.delete") : tr("cc5.btn.clean")}
@@ -589,6 +613,63 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         </Dialog>
       )}
     </section>
+    </Swap>
+  );
+}
+
+/** Carte d'exécution (démonstration, 5 min 10 s) : petite illustration à gauche, ce qui part à
+ *  droite ; à la fin l'illustration grandit et déborde de la carte, le bilan remplace la liste.
+ *  Le moteur ne rend compte qu'à la fin : les lignes tournent, sans pourcentage inventé. */
+function ExecCard({
+  done,
+  title,
+  text,
+  rows,
+  actions,
+  extra,
+  tr,
+  locale,
+}: {
+  done: boolean;
+  title: string;
+  text: string;
+  rows: CategorySummary[];
+  actions: ReactNode;
+  extra: ReactNode;
+  tr: Tr;
+  locale: "fr" | "en";
+}) {
+  const more = rows.length - 5;
+  return (
+    <div className={`cc5-exec mv${done ? " cc5-exec-done" : ""}`} data-exec>
+      <div className="cc5-exec-glass" aria-hidden="true" />
+      <div className="cc5-exec-art" aria-hidden="true">
+        <HeroImage module="cleanup" state="intro" size={190} />
+      </div>
+      <div className="cc5-exec-body" key={done ? "done" : "run"}>
+        <h1 id="cc5-heading">{title}</h1>
+        <p>{text}</p>
+        {done ? (
+          extra
+        ) : (
+          <ul role="list">
+            {rows.slice(0, 5).map((r) => {
+              const g = CLEANUP_GROUPS.find((x) => x.id === r.id);
+              return (
+                <li key={r.id}>
+                  <img src={g ? groupIcon(g) : CATEGORY_ICON[r.id as CleanupCategoryId]} alt="" draggable={false} />
+                  <span>{g ? tr(g.labelKey) : tr(`cc5.card.${r.id}`, { size: "" })}</span>
+                  <small>{formatBytes(r.selectedBytes, locale)}</small>
+                  <i className="cc5-exec-pie" aria-hidden="true" />
+                </li>
+              );
+            })}
+            {more > 0 && <li className="cc5-exec-more">{tr("cc5.exec.more", { count: more })}</li>}
+          </ul>
+        )}
+      </div>
+      {actions && <div className="cc5-exec-foot">{actions}</div>}
+    </div>
   );
 }
 
@@ -672,7 +753,7 @@ function ReviewPanel({
   const state = gf ? groupState(gf.files, selection) : "none";
   const listId = `cc5-files-${active}`;
   return (
-    <div className="cc5-review">
+    <div className="cc5-review cm-sheet" data-sheet>
       <aside className="cc5-rv-side">
         <h1 id="cc5-heading" className="cc5-rv-title">
           {tr("cc5.review.title")}

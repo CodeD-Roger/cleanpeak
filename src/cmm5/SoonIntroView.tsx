@@ -15,6 +15,7 @@ export function SoonIntroView({ module, extra }: { module: Cmm5Module; extra?: R
   const { demo, info } = useStore();
   useChrome({ rail: false, bg: "intro" });
   return (
+    <div className="mv-solo">
     <ModuleIntro
       module={module}
       demo={demo ? t("app.demo") : null}
@@ -25,5 +26,6 @@ export function SoonIntroView({ module, extra }: { module: Cmm5Module; extra?: R
         reason: info.engine_error ? t("app.engineError", { message: info.engine_error }) : t("cm.soon.note"),
       }}
     />
+    </div>
   );
 }

@@ -27,7 +27,6 @@
   font-weight: 500;
   line-height: calc(33 * var(--u));
   letter-spacing: calc(-0.2 * var(--u));
-  animation: lb-in var(--cm-results-dur) var(--cm-card-ease) both;
 }
 .lb-all,
 .lb-btn {
@@ -91,7 +90,6 @@
   display: grid;
   gap: calc(18 * var(--u));
   grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
-  animation: lb-fade var(--cm-grid-in-dur) var(--cm-grid-in-ease) both;
 }
 .lb-card {
   position: relative;
@@ -198,10 +196,10 @@
   font-variant-numeric: tabular-nums;
 }
 .lv-stage .lv-hero {
-  inset: calc(46% - 30 * var(--u)) auto auto 50% !important;
+  inset: calc(46% - 30 * var(--u)) auto auto 50%;
   translate: -50% -50%;
-  width: calc(290 * var(--u)) !important;
-  height: calc(290 * var(--u)) !important;
+  width: calc(320 * var(--u));
+  height: calc(320 * var(--u));
 }
 
 /* ---- Télescope ------------------------------------------------------------------------ */
@@ -211,7 +209,6 @@
   display: grid;
   grid-template-columns: calc(402 * var(--u)) minmax(0, 1fr);
   gap: calc(14 * var(--u));
-  animation: lb-fade var(--cm-grid-in-dur) var(--cm-grid-in-ease) both;
 }
 .sl svg {
   flex: none;

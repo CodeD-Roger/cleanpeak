@@ -18,6 +18,8 @@ export interface ChromeSpec {
   rail?: boolean;
   /** Variante de fond : `intro` (accueil d'un module) ou `results` (analyse, résultats). */
   bg?: "intro" | "results";
+  /** Feuille d'examen ouverte (fond clair sous la barre de titre) : textes de la barre foncés. */
+  sheet?: boolean;
   /** Titre centré dans la barre de titre (affiché en mode rail). */
   title?: string;
   /** Bouton « Recommencer » à gauche de la barre de titre. Absent → pas de bouton. */

@@ -9,9 +9,11 @@ import { useChrome } from "../../cmm5/chrome";
 import { ModuleIntro } from "../../cmm5/ModuleIntro";
 import { ScanButton } from "../../cmm5/ScanButton";
 import { INTROS, type Cmm5Module } from "../../cmm5/modules";
-import { HeroImage, type HeroModule } from "../../components/HeroImage";
+import { ScanHero, Swap, minScan } from "../../cmm5/Swap";
+import type { HeroModule } from "../../components/HeroImage";
 import { ApiError } from "../../bridge/api";
 import { useI18n } from "../../i18n";
+import { useReducedMotion } from "../../motion-engine";
 import "./live.css";
 
 type Phase<T> = { s: "intro" } | { s: "scanning" } | { s: "results"; data: T } | { s: "error"; error: unknown };
@@ -36,6 +38,7 @@ export interface LiveModuleProps<T> {
 export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, alert, results, detail }: LiveModuleProps<T>) {
   const { t } = useI18n();
   const { demo } = useStore();
+  const reduced = useReducedMotion();
   const [phase, setPhase] = useState<Phase<T>>({ s: "intro" });
   const [progress, setProgress] = useState("");
   const [review, setReview] = useState<string | null>(null);
@@ -60,12 +63,16 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
 
   const start = async () => {
     const id = ++run.current;
+    const shownFor = minScan(reduced);
+    const t0 = performance.now();
     busy.current = true;
     setReview(null);
     setProgress("");
     setPhase({ s: "scanning" });
     try {
       const data = await load((text) => id === run.current && setProgress(text));
+      const left = shownFor - (performance.now() - t0);
+      if (data !== null && left > 0) await new Promise((r) => setTimeout(r, left));
       if (id === run.current) setPhase(data === null ? { s: "intro" } : { s: "results", data });
     } catch (error) {
       if (id === run.current) setPhase({ s: "error", error });
@@ -95,6 +102,7 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
       : {
           rail: true,
           bg: "results",
+          sheet: s === "results" && review !== null,
           title: spec ? t(spec.titleKey) : undefined,
           badge: s === "scanning" ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
           back:
@@ -110,6 +118,7 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
     const e = s === "error" ? phase.error : null;
     const message = e instanceof ApiError && e.code === "unsupported" ? t("common.unsupportedOs") : e instanceof Error ? e.message : String(e);
     return (
+      <Swap id={s} level={0}>
       <ModuleIntro
         module={module}
         demo={demo ? t("app.demo") : null}
@@ -122,9 +131,12 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
           reason: available ? undefined : t("common.unsupportedOs"),
         }}
       />
+      </Swap>
     );
   }
+  const sheet = s === "results" && review !== null && !!detail;
   return (
+    <Swap id={s === "scanning" ? "scanning" : sheet ? "review" : "results"} level={s === "scanning" ? 1 : sheet ? 3 : 2}>
     <div className="lv">
       {demo && (
         <p className="cm-demo" role="status">
@@ -133,16 +145,17 @@ export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, 
       )}
       {s === "scanning" ? (
         <section className="lv-stage" aria-busy="true">
-          <h1 className="lb-title">{scanTitle}</h1>
-          <p className="lv-progress">{progress}</p>
-          <HeroImage module={hero} state="scanning" size={290} className="lv-hero" />
+          <h1 className="lb-title mv">{scanTitle}</h1>
+          <p className="lv-progress mv">{progress}</p>
+          <ScanHero module={hero} className="lv-hero mv-hero" />
           <ScanButton module={module} label={t("cm.btn.stop")} onClick={onStop} progress={null} />
         </section>
       ) : review !== null && detail ? (
-        <div className="wm">{detail(phase.data, review, update)}</div>
+        <div className="wm cm-sheet" data-sheet>{detail(phase.data, review, update)}</div>
       ) : (
         results(phase.data, setReview)
       )}
     </div>
+    </Swap>
   );
 }

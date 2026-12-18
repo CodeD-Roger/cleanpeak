@@ -62,7 +62,6 @@
   transition:
     top var(--cm-results-dur) var(--cm-card-ease),
     bottom var(--cm-results-dur) var(--cm-card-ease);
-  animation: scg-grid-in var(--cm-grid-in-dur) var(--cm-grid-in-ease) both;
 }
 .scg-titled .scg-grid {
   top: calc(150 * var(--pt, 1px));
@@ -130,28 +129,41 @@
 .scg .scg-applications { left: 0; }
 .scg .scg-myclutter { left: calc(var(--wh) + var(--g)); }
 
-/* Disposition « focus » (analyse, exécution) : Nettoyage agrandi. */
+/* Disposition « focus » (analyse, relais, exécution) : une carte au premier plan. Largeurs de la
+   rangée haute (--a1..3), hauteur de cette rangée (--rt), largeur de la 1re carte basse (--b1) ;
+   vidéo main-topper (Nettoyage) et démonstration 1080p (relais, timings-video-cmm5.md). */
+.scg-l-focus .scg-grid {
+  --a1: 0.57; --a2: 0.215; --a3: 0.215; --rt: 0.7; --b1: 0.57;
+}
+.scg-l-focus .scg-f-protection { --a1: 0.215; --a2: 0.57; --a3: 0.215; --b1: 0.5; }
+.scg-l-focus .scg-f-performance { --a1: 0.215; --a2: 0.215; --a3: 0.57; --b1: 0.43; }
+.scg-l-focus .scg-f-applications { --a1: 0.3333; --a2: 0.3333; --a3: 0.3333; --rt: 0.33; --b1: 0.69; }
+.scg-l-focus .scg-f-myclutter { --a1: 0.3333; --a2: 0.3333; --a3: 0.3333; --rt: 0.33; --b1: 0.31; }
 .scg-l-focus .scg-card {
-  --wa: calc((100% - 2 * var(--g)) * 0.57);
-  --wn: calc((100% - 2 * var(--g)) * 0.215);
-  --ht: calc((100% - var(--g)) * 0.7);
-  --hb: calc((100% - var(--g)) * 0.3);
+  --w: calc(100% - 2 * var(--g));
+  --v: calc(100% - var(--g));
 }
-.scg-l-focus .scg-cleanup,
-.scg-l-focus .scg-protection,
+.scg-l-focus :is(.scg-cleanup, .scg-protection, .scg-performance) {
+  height: calc(var(--v) * var(--rt));
+}
+.scg-l-focus .scg-cleanup { width: calc(var(--w) * var(--a1)); }
+.scg-l-focus .scg-protection {
+  left: calc(var(--w) * var(--a1) + var(--g));
+  width: calc(var(--w) * var(--a2));
+}
 .scg-l-focus .scg-performance {
-  height: var(--ht);
+  left: calc(var(--w) * (var(--a1) + var(--a2)) + 2 * var(--g));
+  width: calc(var(--w) * var(--a3));
 }
-.scg-l-focus .scg-cleanup { width: var(--wa); }
-.scg-l-focus .scg-protection { left: calc(var(--wa) + var(--g)); width: var(--wn); }
-.scg-l-focus .scg-performance { left: calc(var(--wa) + var(--wn) + 2 * var(--g)); width: var(--wn); }
-.scg-l-focus .scg-applications,
+.scg-l-focus :is(.scg-applications, .scg-myclutter) {
+  top: calc(var(--v) * var(--rt) + var(--g));
+  height: calc(var(--v) * (1 - var(--rt)));
+}
+.scg-l-focus .scg-applications { width: calc(var(--v) * var(--b1)); }
 .scg-l-focus .scg-myclutter {
-  top: calc(var(--ht) + var(--g));
-  height: var(--hb);
+  left: calc(var(--v) * var(--b1) + var(--g));
+  width: calc(var(--v) * (1 - var(--b1)));
 }
-.scg-l-focus .scg-applications { width: var(--wa); }
-.scg-l-focus .scg-myclutter { left: calc(var(--wa) + var(--g)); width: calc(100% - var(--wa) - var(--g)); }
 
 /* Fond saturé de la carte active (vidéo 3 s : du translucide en haut au vert vif en bas). */
 .scg-fill {
@@ -160,9 +172,14 @@
   opacity: 0;
   transition: opacity var(--cm-card-fill-dur) var(--cm-card-fill-ease);
 }
-.scg-cleanup .scg-fill {
-  background: linear-gradient(180deg, #ffffff14 0%, #5fd39a99 55%, #4fe08cf2 100%);
+.scg-fill {
+  background: linear-gradient(180deg, #ffffff14 0%, var(--f1) 55%, var(--f2) 100%);
 }
+.scg-cleanup { --f1: #5fd39a99; --f2: #4fe08cf2; }
+.scg-protection { --f1: #e0509c99; --f2: #f0489ef2; }
+.scg-performance { --f1: #f0954a99; --f2: #f5862cf2; }
+.scg-applications { --f1: #5a8ff299; --f2: #3d86f7f2; }
+.scg-myclutter { --f1: #4cc7c299; --f2: #2fc4bbf2; }
 .scg-active .scg-fill {
   opacity: 1;
 }
@@ -215,6 +232,25 @@
 .scg-l-focus .scg-applications .scg-art,
 .scg-l-focus .scg-myclutter .scg-art {
   transform: translate(50%, -10%);
+}
+
+/* Relais : la carte qui a fini rend la vedette, son illustration remonte dans le coin. */
+.scg-l-focus .scg-settled:not(.scg-active) .scg-art {
+  top: calc(-18 * var(--pt, 1px));
+  right: calc(-30 * var(--pt, 1px));
+  width: calc(124 * var(--pt, 1px));
+  height: calc(124 * var(--pt, 1px));
+  transform: none;
+  opacity: 0.8;
+}
+.scg-l-focus .scg-settled .scg-value {
+  right: calc(14 * var(--pt, 1px));
+}
+.scg-l-focus .scg-settled .scg-value strong {
+  font-size: calc(20 * var(--pt, 1px));
+}
+.scg-l-focus .scg-settled .scg-value span {
+  font-size: calc(12.5 * var(--pt, 1px));
 }
 
 /* ---- Textes --------------------------------------------------------------------------- */
@@ -302,6 +338,9 @@
   color: #0f3a24cc;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.scg-active:not(.scg-cleanup) .scg-live-file {
+  color: #ffffffcc;
 }
 
 .scg-value {

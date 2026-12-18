@@ -346,8 +346,8 @@ export function ToolsView() {
   const panels = info.capabilities.panels && !demo;
   useChrome({ rail: true, bg: "results", title: t("menu.cmm5.toolbox") });
   return (
-    <div className="wm">
-      <div className="page">
+    <div className="wm mv-solo">
+      <div className="page mv">
         <PageHead title={t("menu.cmm5.toolbox")} sub={t("cm.tools.subtitle")} />
         {error ? <ErrorNote error={error} /> : null}
         <h2 className="section-title">{t("cm.tools.inApp")}</h2>

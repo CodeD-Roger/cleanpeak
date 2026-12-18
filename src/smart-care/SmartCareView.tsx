@@ -8,6 +8,7 @@
 //     prêtes… », coche + valeur + « Examiner » par carte, bouton Exécuter.
 //   - Exécution : la carte Nettoyage repasse au premier plan, puis bilan.
 //
+// Après le nettoyage, la vedette passe de carte en carte (relais `tour`) au rythme des lectures.
 // Les quatre autres cartes sont lues en parallèle (`extras.ts`, lecture seule) et montrent un fait
 // réel ; « Examiner » mène à leur module. Exécuter ne concerne que le nettoyage : elles n'ont donc
 // pas de coche.
@@ -21,20 +22,21 @@
 // instantané des identifiants (même garde-fou que la vue Nettoyage, revue Codex E11).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ScanFeed, curves, strictScanFraction, useFrame } from "../motion-engine";
+import { ScanFeed, curves, strictScanFraction, useFrame, useReducedMotion } from "../motion-engine";
 import { api } from "../bridge/api";
 import type { CleanupOutcome, DeletionMode } from "../bridge/types";
 import { useStore, type Route } from "../app/store";
 import { useI18n, type T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { outcomeComplete, scanHealth, type ScanHealth } from "../app/scanHealth";
-import { extraValue, useCareExtras } from "./extras";
+import { extraValue, useCareExtras, type ExtraId } from "./extras";
 import { createCareController, type CareController, type CareState } from "./controller";
 import { HeroImage, type HeroModule } from "../components/HeroImage";
 import { Dialog } from "../components/ui";
 import { ModuleIntro } from "../cmm5/ModuleIntro";
 import { ScanButton } from "../cmm5/ScanButton";
 import { useChrome } from "../cmm5/chrome";
+import { Swap } from "../cmm5/Swap";
 import "./smart-care.css";
 
 /** Arc = `CABasicAnimation("strokeEnd")` de CMProgressIndicator, 0,389 s EaseInEaseOut. */
@@ -55,6 +57,23 @@ const CARD_ROUTE: Record<Exclude<CardId, "cleanup">, Route> = {
   performance: "startup",
   applications: "apps",
   myclutter: "storage",
+};
+
+/** Relais entre les cartes après le nettoyage (démonstration CMM 5) : chacune passe au premier plan
+ *  jusqu'à ce que SA lecture réelle soit finie, au moins le temps d'être vue. Une lecture trop
+ *  longue (gros dossier personnel) n'attend pas : elle se termine sur les résultats. */
+const DWELL_MS = 1100;
+const HOLD_MS = 20_000;
+/** Part de l'arc du bouton due au nettoyage ; le reste avance d'un palier par carte. */
+const CLEANUP_SHARE = 0.6;
+export const arcOf = (step: number, fraction: number) =>
+  step === 0 ? fraction * CLEANUP_SHARE : CLEANUP_SHARE + ((step - 1) * (1 - CLEANUP_SHARE)) / 4;
+const LIVE_TITLE: Record<CardId, string> = {
+  cleanup: "cm.card.cleanup.scanning",
+  protection: "cm.live.pr.scanning",
+  performance: "cm.live.pf.scanning",
+  applications: "cm.live.ap.scanning",
+  myclutter: "cm.live.mc.scanning",
 };
 
 /** Exécution du nettoyage depuis Smart Care. */
@@ -105,6 +124,9 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   const controller = useRef<CareController | null>(null);
   const engineDown = info.engine_error;
   const { extras, start: startExtras, stop: stopExtras } = useCareExtras();
+  const reduced = useReducedMotion();
+  /** Carte au premier plan pendant le relais (1..4), `null` hors relais. */
+  const [tour, setTour] = useState<number | null>(null);
 
   useEffect(() => {
     const c = createCareController({
@@ -113,6 +135,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         setState(s);
         setRun({ status: "idle" });
         setIncluded(true);
+        setTour(s === "results" ? 1 : null);
         if (s === "scanning") startExtras();
         else if (s !== "results") stopExtras();
       },
@@ -155,6 +178,19 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     // Relu aussi à chaque retour sur la vue (Réglages a pu changer le mode, M12).
   }, [state, route === "home"]);
 
+  const touring = state === "results" && tour !== null;
+  const waiting = touring && extras[CARDS[tour] as ExtraId].s === "loading";
+  const since = useRef(0);
+  useEffect(() => {
+    since.current = performance.now();
+  }, [tour]);
+  useEffect(() => {
+    if (!touring) return;
+    const left = (waiting ? HOLD_MS : reduced ? 0 : DWELL_MS) - (performance.now() - since.current);
+    const timer = window.setTimeout(() => setTour((n) => (n === null || n >= CARDS.length - 1 ? null : n + 1)), Math.max(reduced ? 0 : 250, left));
+    return () => window.clearTimeout(timer);
+  }, [touring, tour, waiting, reduced]);
+
   // Progression lissée : une lecture par image, quantifiée pour la pastille du rail (2 %).
   const scanning = state === "scanning";
   const [badgeP, setBadgeP] = useState<number | null>(null);
@@ -191,21 +227,23 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           rail: true,
           bg: "results",
           title: t("cm.sc.title"),
-          back: state === "results" && !cleaning ? { label: t("cm.startOver"), onClick: reset, icon: "chevron" } : undefined,
-          badge: scanning || cleaning ? "progress" : "done",
-          badgeProgress: scanning ? badgeP : null,
+          back: state === "results" && !cleaning && !touring ? { label: t("cm.startOver"), onClick: reset, icon: "chevron" } : undefined,
+          badge: scanning || cleaning || touring ? "progress" : "done",
+          badgeProgress: touring ? arcOf(tour, 0) : scanning && badgeP !== null ? arcOf(0, badgeP) : null,
         },
   );
 
   // ---- Accueil, arrêt, erreur, moteur absent : gabarit commun ----------------------------
   if (engineDown) {
     return (
+      <Swap id="down" level={0}>
       <ModuleIntro
         module="smart-care"
         title={t("ss.unavailable")}
         subtitle={t("ss.unavailableText", { message: engineDown })}
         button={{ label: t("cm.btn.scan"), disabled: true, reason: t("app.engineError", { message: engineDown }) }}
       />
+      </Swap>
     );
   }
   if (state === "intro" || state === "cancelled" || state === "error") {
@@ -216,6 +254,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           : t("ss.errorText", { message: scan.error instanceof Error ? scan.error.message : String(scan.error ?? "") })
         : undefined;
     return (
+      <Swap id={state} level={0}>
       <ModuleIntro
         module="smart-care"
         signature={state === "intro"}
@@ -224,6 +263,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         subtitle={state === "cancelled" ? t("ss.cancelledText") : err}
         button={{ label: t("cm.btn.scan"), onClick: () => void controller.current?.run() }}
       />
+      </Swap>
     );
   }
 
@@ -276,9 +316,11 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   };
 
   // Disposition : « focus » = carte Nettoyage agrandie (analyse, exécution) ; « grid » = 3 + 2.
-  const layout = scanning || cleaning ? "focus" : "grid";
+  const layout = scanning || cleaning || touring ? "focus" : "grid";
+  const front: CardId | null = scanning || cleaning ? "cleanup" : touring ? CARDS[tour] : null;
   let heading = "";
-  if (state === "results" && run.status === "idle") heading = t("cm.sc.resultsTitle");
+  if (touring) heading = "";
+  else if (state === "results" && run.status === "idle") heading = t("cm.sc.resultsTitle");
   else if (run.status === "done")
     heading = outcomeComplete(run.outcome) ? t("cm.sc.doneTitle") : t("cm.sc.partialTitle");
   else if (run.status === "failed") heading = t("cm.sc.failedTitle");
@@ -297,6 +339,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             : undefined;
 
   return (
+    <Swap id="care" level={2}>
     <section className={`scg scg-l-${layout}${heading ? " scg-titled" : ""}`} aria-labelledby="scg-heading">
       {demo && (
         <p className="cm-demo" role="status">
@@ -307,22 +350,24 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         {heading || t("cm.sc.title")}
       </h1>
       <p className="scg-sr" aria-live="polite">
-        {scanning ? t("cm.card.cleanup.scanning") : cleaning ? t("cm.card.cleanup.cleaning") : heading}
+        {scanning ? t("cm.card.cleanup.scanning") : touring ? t(LIVE_TITLE[CARDS[tour]]) : cleaning ? t("cm.card.cleanup.cleaning") : heading}
       </p>
-      <div className="scg-grid">
-        {CARDS.map((id) => (
+      <div className={`scg-grid mv${front ? ` scg-f-${front}` : ""}`}>
+        {CARDS.map((id, i) => (
           <Card
             key={id}
             id={id}
             t={t}
-            active={id === "cleanup" && layout === "focus"}
-            phase={scanning ? "scan" : cleaning ? "clean" : finished ? "done" : "results"}
+            active={id === front}
+            phase={scanning || (touring && i >= tour) ? "scan" : cleaning ? "clean" : finished ? "done" : "results"}
             current={id === "cleanup" && scanning ? (feed.last?.current ?? "") : ""}
             value={id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : extraValue(id, extras, t, locale)}
             checked={id === "cleanup" ? included : undefined}
-            onCheck={id === "cleanup" && state === "results" && run.status === "idle" && selectedIds.length > 0 ? setIncluded : undefined}
+            onCheck={id === "cleanup" && state === "results" && !touring && run.status === "idle" && selectedIds.length > 0 ? setIncluded : undefined}
             onReview={
-              id !== "cleanup"
+              touring
+                ? undefined
+                : id !== "cleanup"
                 ? () => go(CARD_ROUTE[id])
                 : state === "results" && run.status === "idle" && report
                   ? () => go("cleanup")
@@ -334,6 +379,17 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
 
       {scanning ? (
         <LiveButton feed={feed} label={t("cm.btn.stop")} onClick={cancelScan} />
+      ) : touring ? (
+        // Stop pendant le relais : les résultats tout de suite, la lecture du disque s'arrête.
+        <ScanButton
+          module="smart-care"
+          label={t("cm.btn.stop")}
+          progress={arcOf(tour, 0)}
+          onClick={() => {
+            stopExtras();
+            setTour(null);
+          }}
+        />
       ) : cleaning ? (
         <ScanButton module="smart-care" label={t("cm.btn.run")} disabled progress={null} />
       ) : finished ? (
@@ -346,7 +402,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         <ScanButton module="smart-care" label={t("cm.btn.run")} onClick={() => void onRun()} disabled={!!blocker} reason={reason} live={!blocker} />
       )}
 
-      {state === "results" && run.status === "idle" && !blocker && (
+      {state === "results" && !touring && run.status === "idle" && !blocker && (
         <p className="scg-mode" role="note">
           {t("settings.deletion")} : {t(`settings.deletion.${deletion.mode}`)}
           {deletion.error ? ` — ${deletion.error}` : ""}{" "}
@@ -355,7 +411,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           </button>
         </p>
       )}
-      {state === "results" && run.status === "idle" && health?.partial && (
+      {state === "results" && !touring && run.status === "idle" && health?.partial && (
         <p className="scg-mode scg-warn scg-note-left" role="status">
           {t("cm.scan.partial", { count: formatNumber(Math.max(1, health.incomplete.length), locale) })}
         </p>
@@ -413,6 +469,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         </Dialog>
       )}
     </section>
+    </Swap>
   );
 }
 
@@ -478,7 +535,7 @@ function Card({
   const settled = phase === "results" || phase === "done";
   return (
     <article
-      className={`scg-card scg-${id}${active ? " scg-active" : ""}${value?.off && settled ? " scg-off" : ""}`}
+      className={`scg-card scg-${id}${active ? " scg-active" : ""}${settled ? " scg-settled" : ""}${value?.off && settled ? " scg-off" : ""}`}
       aria-label={t(`cm.card.${id}`)}
     >
       <div className="scg-fill" aria-hidden="true" />
@@ -498,7 +555,7 @@ function Card({
       </header>
       {active && (
         <div className="scg-live">
-          <p className="scg-live-title">{t(phase === "clean" ? "cm.card.cleanup.cleaning" : "cm.card.cleanup.scanning")}</p>
+          <p className="scg-live-title">{t(phase === "clean" ? "cm.card.cleanup.cleaning" : LIVE_TITLE[id])}</p>
           <p className="scg-live-file" title={current}>
             {current}
           </p>
@@ -532,7 +589,7 @@ function LiveButton({ feed, label, onClick }: { feed: ScanFeed; label: string; o
   const born = useRef(performance.now());
   useFrame(() => {
     const reliable = !!feed.last && strictScanFraction(feed.last) !== null;
-    const v = reliable ? Math.min(0.99, feed.display) : null;
+    const v = reliable ? arcOf(0, Math.min(1, feed.display)) : null;
     if (v !== p) setP(v);
   });
   return (

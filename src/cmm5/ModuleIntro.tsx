@@ -7,7 +7,7 @@
 //   - bouton : centré sur la zone de contenu.
 // Toutes les mesures : docs/motion-design/mesures-kit-presse.md §3.
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { HeroImage, type HeroModule } from "../components/HeroImage";
 import { ScanButton, type ScanButtonProps } from "./ScanButton";
@@ -52,10 +52,10 @@ export function ModuleIntro({ module, button, title, subtitle, extra, signature,
           {demo}
         </p>
       )}
-      <div className="cm-intro-hero">
+      <div className="cm-intro-hero mv" data-morph>
         {hero && <HeroImage module={hero} state="intro" size={380} className="cm-intro-img" />}
       </div>
-      <div className="cm-intro-text">
+      <div className="cm-intro-text mv" style={{ "--mv-i": 1 } as CSSProperties}>
         <h1 id={`cm-intro-${module}`} className="cm-intro-title">
           {title ?? (spec ? t(spec.titleKey) : "")}
         </h1>
@@ -73,7 +73,7 @@ export function ModuleIntro({ module, button, title, subtitle, extra, signature,
         {extra && <div className="cm-intro-extra">{extra}</div>}
       </div>
       {button && <ScanButton module={module} {...button} />}
-      {signature && <img className="cm-signature" src={byMacPaw} alt={t("cm.byMacPaw")} draggable={false} />}
+      {signature && <img className="cm-signature mv" src={byMacPaw} alt={t("cm.byMacPaw")} draggable={false} />}
     </section>
   );
 }

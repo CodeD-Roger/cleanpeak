@@ -67,19 +67,19 @@ export function ActivityView() {
         : { title: t("cm.ac.adviceStartup"), text: t("cm.ac.adviceStartupText"), route: "startup" as const, icon: sidebarIcon("performance", true) };
 
   return (
-    <section className="ac" aria-labelledby="ac-title">
+    <section className="ac mv-solo" aria-labelledby="ac-title">
       {demo && (
         <p className="cm-demo" role="status">
           {t("app.demo")}
         </p>
       )}
-      <header>
+      <header className="mv">
         <h1 id="ac-title">{t("cm.menu.myActivity")}</h1>
         {a?.since != null && <span>{t("cm.ac.since", { date: formatDay(a.since, locale) })}</span>}
       </header>
       {error ? <ErrorNote error={error} /> : null}
       {hist && hist.corrupt_lines > 0 && <p className="ac-warn">{t("recovery.corrupt", { count: hist.corrupt_lines })}</p>}
-      <div className="ac-grid">
+      <div className="ac-grid mv">
         <article className={`ac-card ac-health ac-${h?.level ?? "unknown"}`}>
           <p>{t("cm.ac.health")}</p>
           <strong>{h ? t(`cm.ac.${h.level}`) : t("common.unknown")}</strong>

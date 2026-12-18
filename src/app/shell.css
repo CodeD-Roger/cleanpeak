@@ -66,8 +66,9 @@
     opacity: 0;
   }
 }
+/* L'ancien fond reste plein SOUS le nouveau, qui apparaît par-dessus : pas de passage au noir. */
 .cm-bg.cm-bg-out {
-  opacity: 0;
+  transition: none;
 }
 
 /* ---- Barre latérale ------------------------------------------------------------------ */
@@ -380,9 +381,9 @@
 
 /* ---- Zone principale --------------------------------------------------------------- */
 
-/* Une couche par vue montée, empilées dans la même cellule : la vue qui part reste le temps du
-   fondu (léger recul) pendant que la nouvelle entre. App.tsx démonte la vue sortante à la fin
-   de son fondu (transitionend). */
+/* Une couche par vue montée, empilées dans la même cellule. Le contenu (`.mv`) part vers le haut
+   et arrive du bas (motion.css) ; l'opacité de la vue sortante ne sert qu'à la démonter
+   (transitionend, App.tsx) une fois son contenu parti. */
 .cp-main {
   position: relative;
   z-index: 1;
@@ -393,24 +394,36 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .cp-view {
+  /* Couches étanches : le bouton (z-index) de la vue qui entre ne passe pas devant celle qui sort. */
+  isolation: isolate;
   grid-area: 1 / 1;
   position: relative;
   min-width: 0;
   min-height: 0;
-  transition:
-    opacity var(--cm-view-dur) var(--cm-view-ease),
-    transform var(--cm-view-dur) var(--cm-view-ease);
-}
-@starting-style {
-  .cp-view-in {
-    opacity: 0;
-    transform: scale(0.97);
-  }
 }
 .cp-view-out {
+  z-index: 2;
   opacity: 0;
-  transform: scale(0.97);
+  transition: opacity 20ms linear 290ms;
   pointer-events: none;
+}
+/* Pages classiques : la page entière suit le même trajet. */
+.cp-view.main {
+  transition:
+    opacity var(--mv-in-dur) var(--mv-in-ease) var(--mv-in-delay),
+    transform var(--mv-in-dur) var(--mv-in-ease) var(--mv-in-delay);
+}
+@starting-style {
+  .cp-view-in.main {
+    opacity: 0;
+    transform: translateY(var(--mv-down));
+  }
+}
+.cp-view.main.cp-view-out {
+  transform: translateY(var(--mv-up));
+  transition:
+    opacity var(--mv-out-dur) var(--mv-out-ease),
+    transform var(--mv-out-dur) var(--mv-out-ease);
 }
 .cp-view-hero {
   overflow: hidden;

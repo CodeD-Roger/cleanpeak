@@ -5,13 +5,13 @@
    docs/motion-design/mesures-kit-presse.md. */
 
 :root {
-  /* Changement de vue (module → module) : fabrique 4 × CABasicAnimation 0,49 s EaseInEaseOut
-     (binaire) ; toujours valable hors Smart Care (SYNTHESE §1.1). */
+  /* Fabrique 4 × CABasicAnimation 0,49 s EaseInEaseOut (binaire). Le changement de module et
+     d'écran suit désormais motion.css (mesuré sur la démonstration 1080p). */
   --cm-view-dur: 490ms;
   --cm-view-ease: cubic-bezier(0.42, 0, 0.58, 1);
-  /* Barre latérale déployée ↔ rail, fond accueil ↔ résultats : non mesuré (aucune vidéo de
-     changement de module). Même fabrique 0,49 s que le changement de vue, en attendant. */
-  --cm-window-dur: 490ms;
+  /* Barre latérale déployée ↔ rail (300..400 ms) et fondu des fonds (≈ 400 ms) : démonstration
+     1080p, timings-video-cmm5.md. */
+  --cm-window-dur: 380ms;
   --cm-window-ease: cubic-bezier(0.42, 0, 0.58, 1);
   /* Smart Care, redimensionnement des cartes (carte active qui s'agrandit, voisines poussées) :
      280..370 ms, Bézier (0.4, 0, 0.2, 1), sans rebond, deux rangées synchrones, aucun décalage

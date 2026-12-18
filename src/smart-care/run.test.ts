@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARDS, runBlocker } from "./SmartCareView";
+import { CARDS, arcOf, runBlocker } from "./SmartCareView";
 
 const ok = { demo: false, canClean: true, expired: false, included: true, selected: 3, modeReady: true };
 
@@ -17,5 +17,13 @@ describe("Smart Care — bouton Exécuter", () => {
   });
   it("garde les 5 cartes CMM 5 dans l'ordre du kit presse", () => {
     expect(CARDS).toEqual(["cleanup", "protection", "performance", "applications", "myclutter"]);
+  });
+});
+
+describe("Smart Care — arc du bouton", () => {
+  it("avance sans jamais reculer du nettoyage à la dernière carte, et n'atteint 100 % qu'à la fin", () => {
+    const steps = [arcOf(0, 0), arcOf(0, 0.5), arcOf(0, 1), arcOf(1, 0), arcOf(2, 0), arcOf(3, 0), arcOf(4, 0)];
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThanOrEqual(steps[i - 1]);
+    expect(steps[6]).toBeLessThan(1);
   });
 });

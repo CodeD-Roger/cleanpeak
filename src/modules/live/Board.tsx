@@ -2,7 +2,7 @@
 // titre centré sur une ou deux lignes, bouton vitré, une grande carte à gauche (trois pictogrammes),
 // puis des cartes empilées à droite. Une carte n'existe que si ses données existent.
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 export interface BoardCard {
   id: string;
@@ -27,16 +27,16 @@ export function Board({
 }) {
   return (
     <section className="lb" aria-labelledby="lb-title">
-      <h1 id="lb-title" className="lb-title">
+      <h1 id="lb-title" className="lb-title mv">
         {title}
       </h1>
       {action && (
-        <button type="button" className="lb-all" onClick={action.onClick}>
+        <button type="button" className="lb-all mv" onClick={action.onClick}>
           {action.label}
         </button>
       )}
-      {note && <div className="lb-note">{note}</div>}
-      <ul className={`lb-cards lb-n${Math.min(cards.length, 4)}`} role="list">
+      {note && <div className="lb-note mv">{note}</div>}
+      <ul className={`lb-cards mv lb-n${Math.min(cards.length, 4)}`} style={{ "--mv-i": 1 } as CSSProperties} role="list">
         {cards.slice(0, 4).map((c, i) => {
           const icons = c.icons.filter((x): x is string => !!x);
           return (

@@ -5,7 +5,7 @@ import { api, isTauri } from "../bridge/api";
 import type { AppInfo } from "../bridge/types";
 import { I18nProvider, detectLocale, translator, useI18n, type Locale } from "../i18n";
 import { Skeleton } from "../components/ui";
-import { useReducedMotion } from "../motion-engine";
+import { useReducedMotion, useTier } from "../motion-engine";
 import { StoreProvider, useStore, type Route } from "./store";
 import { SmartCareView } from "../smart-care";
 import { ModuleHeroView } from "../modules-3d/ModuleHeroView";
@@ -27,6 +27,7 @@ import { SoonIntroView } from "../cmm5/SoonIntroView";
 import badgeDone from "../cmm5/assets/misc/badge-done.png";
 import "../cmm5/tokens.css";
 import "../cmm5/cmm5.css";
+import "../cmm5/motion.css";
 
 // ---- Appearance context ------------------------------------------------
 
@@ -110,8 +111,8 @@ export function App() {
 
 // ---- Shell CleanMyMac 5 ------------------------------------------------
 
-/** Filet de démontage d'une vue sortante si `transitionend` ne vient pas. La transition elle-même
- *  (jeton --cm-view-dur, fabrique 4 × CABasicAnimation 0,49 s du binaire CMM) est dans shell.css. */
+/** Filet de démontage d'une vue sortante si `transitionend` ne vient pas. La chorégraphie
+ *  (src/cmm5/motion.css) et la fin de vie de la vue (opacité, shell.css) sont en CSS. */
 const VIEW_FALLBACK_MS = 3000;
 
 /** Vues plein cadre CMM 5 (fond dégradé du module) ; les autres sont des pages Windows classiques. */
@@ -136,6 +137,7 @@ function ShellInner() {
   const { route, demo, info, go } = useStore();
   const { t } = useI18n();
   const reduced = useReducedMotion();
+  const { caps } = useTier();
   const chrome = useChromeOf(route);
   const { status: updateStatus } = useUpdate();
   // Vues montées, dans l'ordre d'insertion : la vue courante et celles qui sortent. Une vue qui
@@ -191,11 +193,12 @@ function ShellInner() {
   const shellStyle = { "--cm-check": `url(${badgeDone})` } as CSSProperties;
 
   return (
-    <div className={`cp-shell cm-at-${ROUTE_MODULE[route]}${railed ? " cm-railed" : ""}`} style={shellStyle}>
+    <div className={`cp-shell cm-at-${ROUTE_MODULE[route]}${railed ? " cm-railed" : ""}${chrome.sheet ? " cm-sheeted" : ""}${chrome.badge === "progress" ? " cm-scanning" : ""}${caps.blur ? "" : " cm-lowfx"}`} style={shellStyle}>
       <div className="cm-bgs" aria-hidden="true">
         {bgs.map((k, i) => (
           <div key={k} className={`cm-bg cm-bg-${k}${i < bgs.length - 1 ? " cm-bg-out" : ""}`} />
         ))}
+        <div className="cm-drift" />
       </div>
       <Sidebar />
       <header className="cm-titlebar">
