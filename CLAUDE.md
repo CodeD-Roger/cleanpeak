@@ -894,4 +894,4 @@ Captures `captures/sc5-*`. `hero.ts` reste (utilisé par les autres vues `*-cmm5
 Changement de logique : « Recommencer » mémorise le `session_id` pour que `adopt()` ne reprenne pas
 aussitôt la même analyse. Pas de « Nettoyer » par carte (garde-fou de confirmation = toute la sélection).
 Nettoyage / fin / confirmation définitive non vus à l'écran (désactivés en démo) → à vérifier sur Windows.
-Étape suivante : audit Codex (`~/atelier/projet-nettoyeur/2026-12-18-audit-final/`, sortie `audit-codex.md`).
+**Audit Codex LANCÉ 13:40 UTC** (sortie `~/atelier/projet-nettoyeur/2026-12-18-audit-final/audit-codex.md`, journal `codex.log`). S'il existe : l'analyser (Codex peut se tromper), trier, corriger.
