@@ -1065,3 +1065,13 @@ Sonnet 5.5 est permis pour l'analyse.
   (IPv4 et IPv6) : `ss … | grep <port>` peut rendre DEUX processus, n'arrêter que le sien (PID noté au lancement).
 - Atelier : `~/atelier/projet-nettoyeur/2026-12-18-animations/` (`outils/cdp.py`, `faux-moteur.js` = faux ClamAV pour captures),
   `worktree-clamav/` (branche `clamav`, fusionnée).
+
+### Inventaire complet de la vidéo (2026-12-18 ~20:20 UTC), demandé par CodeD-Roger : « reproduire toutes les parties, chaque bouton »
+Planches (une image toutes les 6 s) : `~/atelier/projet-nettoyeur/2026-12-18-videos-youtube/inventaire/`. Écrans de la vidéo à reproduire :
+- 2:04 écran « Plus qu'une étape » ; 2:22 accueil « Bienvenue » puis 16:04 « Heureux de vous revoir ! » (image au centre, texte dessous).
+- 4:16 gestionnaire (feuille blanche) : recherche, « Trier par », « Sélectionner », lignes dépliables (5:10), total et bouton en bas.
+- 5:22 carte d'exécution, 5:28 fin, « Afficher l'historique » (9:16, 17:34) ; carte traitée marquée « OK » au retour (5:34).
+- 6:34 réglages d'analyse de Protection ; 6:58 fenêtre « fermez ces applications » ; 14:58 résultats Protection (caméra/micro, vie privée).
+- 8:46 tâches d'entretien ; 9:40 éléments d'ouverture ; 10:40 Applications : cartes affichées PENDANT l'analyse ; 11:46 désinstallation.
+- 12:46 choix du dossier avant analyse ; 13:40 doublons avec aperçu du fichier.
+- 17:16 exécution dans la grille ; 17:22 « en pleine forme » ; 17:46 Assistant (santé, recommandations) ; 18:34 menu près de l'horloge ; 19:10 réglages à onglets.
