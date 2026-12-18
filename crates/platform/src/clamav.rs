@@ -309,8 +309,10 @@ fn diagnostic(s: &str) -> bool {
         || s.contains(" Warning:")
 }
 
-fn update_failed(s: &str, stderr: bool) -> bool {
-    (stderr || diagnostic(s)) && !s.to_ascii_uppercase().contains("WARNING")
+/// Seule une vraie erreur annoncée compte : sous Windows, freshclam écrit aussi des lignes normales sur
+/// la sortie d'erreur. Le code de sortie et la présence de la base font foi.
+fn update_failed(s: &str) -> bool {
+    diagnostic(s) && !s.to_ascii_uppercase().contains("WARNING")
 }
 
 pub fn update_db(
@@ -341,34 +343,47 @@ pub fn update_db(
     let mut problem = None;
     let mut last = String::new();
     let mut sent = None;
-    let code = run(
-        &mut cmd,
-        cancel,
-        Duration::from_secs(1800),
-        |bytes, stderr| {
-            let s = String::from_utf8_lossy(bytes).into_owned();
-            if s.is_empty() {
-                return;
-            }
-            // « Your ClamAV installation is OUTDATED » revient à chaque nouvelle version du moteur :
-            // un avertissement n'est pas un échec, le code de sortie et la base font foi.
-            if update_failed(&s, stderr) {
-                problem.get_or_insert(s.clone());
-            }
-            if due(&mut sent) {
-                progress(Progress {
-                    operation: "update",
-                    current: s.clone(),
-                    scanned: 0,
-                });
-            }
-            last = s;
-        },
-    )?;
-    if code != Some(0) || problem.is_some() || !database(data)?.is_some_and(|(p, _)| p == db) {
+    let code = run(&mut cmd, cancel, Duration::from_secs(1800), |bytes, _| {
+        let s = String::from_utf8_lossy(bytes).into_owned();
+        if s.is_empty() {
+            return;
+        }
+        // « Your ClamAV installation is OUTDATED » revient à chaque nouvelle version du moteur :
+        // un avertissement n'est pas un échec, le code de sortie et la base font foi.
+        if update_failed(&s) {
+            problem.get_or_insert(s.clone());
+        }
+        if due(&mut sent) {
+            progress(Progress {
+                operation: "update",
+                current: s.clone(),
+                scanned: 0,
+            });
+        }
+        last = s;
+    })?;
+    let found = database(data)?;
+    // Debian et Ubuntu confinent freshclam (AppArmor) : il ne lit que /etc/clamav. La base y est tenue à
+    // jour par le service du système ; récente, il n'y a rien à faire de plus.
+    #[cfg(target_os = "linux")]
+    if code == Some(2) && Path::new("/etc/apparmor.d/usr.bin.freshclam").exists() {
+        let s = status(data)?;
+        return if s.age_days.is_some_and(|d| d <= 3) {
+            Ok(s)
+        } else {
+            Err(io::Error::other(
+                "la base est gérée par le système : lancez « sudo freshclam » dans un terminal",
+            ))
+        };
+    }
+    if code != Some(0) || problem.is_some() || !found.as_ref().is_some_and(|(p, _)| *p == db) {
+        let files: Vec<_> = fs::read_dir(&db)?
+            .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+            .collect();
         return Err(io::Error::other(format!(
-            "mise à jour incomplète ({code:?}) {}",
-            problem.unwrap_or(last)
+            "mise à jour incomplète ({code:?}) {} [{}]",
+            problem.unwrap_or(last),
+            files.join(", ")
         )));
     }
     status(data)
@@ -749,12 +764,14 @@ mod tests {
     #[test]
     fn an_outdated_engine_warning_does_not_fail_the_update() {
         assert!(!update_failed(
-            "WARNING: Your ClamAV installation is OUTDATED!",
-            false
+            "WARNING: Your ClamAV installation is OUTDATED!"
         ));
-        assert!(!update_failed("LibClamAV Warning: old database", true));
-        assert!(update_failed("ERROR: Can't download daily.cvd", false));
-        assert!(update_failed("connexion refusée", true));
+        assert!(!update_failed("LibClamAV Warning: old database"));
+        // Ligne normale écrite sur la sortie d'erreur par freshclam sous Windows (essai réel du 18/12).
+        assert!(!update_failed(
+            "bytecode.cvd updated (version: 339, sigs: 80)"
+        ));
+        assert!(update_failed("ERROR: Can't download daily.cvd"));
     }
 
     #[test]

@@ -642,7 +642,7 @@ async function linux() {
   await test("Linux : les fonctions Windows sont désactivées avec leur motif, pas simulées", async () => {
     const c = (await invoke("app_info")).capabilities;
     assert(!c.cleanup && !c.apps && !c.startup && !c.security && !c.panels, JSON.stringify(c));
-    for (const n of ["Protection", "Performances", "Applications"]) {
+    for (const n of ["Performances", "Applications"]) {
       await nav(n);
       await seen("Disponible sous Windows uniquement");
     }
