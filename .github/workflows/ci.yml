@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -122,11 +123,41 @@ jobs:
           if ($app.HasExited) { throw "l'application s'est arrêtée au démarrage (code $($app.ExitCode))" }
           "Application toujours lancée après 12 s : OK"
           Stop-Process -Id $app.Id -Force
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cleanpeak-windows-x64
+          path: dist-release/
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-app:
+    name: Application Windows (bout en bout)
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Récupérer l'installateur construit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -n cleanpeak-windows-x64 -D dist-release
+      - name: Initialiser la Corbeille, installer l'application
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist-release/*-setup.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList "/S" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "installation échouée" }
+          $f = Join-Path $env:TEMP "init-corbeille.txt"; "x" | Out-File $f
+          Add-Type -AssemblyName Microsoft.VisualBasic
+          [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin')
       - name: Test de bout en bout (application installée, pilotée comme un utilisateur)
         shell: pwsh
         timeout-minutes: 12
         run: |
-          cargo install tauri-driver --locked
           $exe = Get-ChildItem "$env:LOCALAPPDATA\CleanMyMac" -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
           $env:APP_BIN = $exe.FullName
           $env:NATIVE_DRIVER = "$env:EDGEWEBDRIVER\msedgedriver.exe"
@@ -138,12 +169,6 @@ jobs:
           path: e2e-out/
           if-no-files-found: ignore
           retention-days: 14
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: cleanpeak-windows-x64
-          path: dist-release/
-          if-no-files-found: error
-          retention-days: 30
 
   linux-app:
     name: Application Linux (bout en bout, non publiée)
@@ -276,7 +301,7 @@ jobs:
   release:
     name: Prerelease (privée, dépôt privé)
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [checks, windows, macos]
+    needs: [checks, windows, windows-app, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -305,7 +330,8 @@ jobs:
     if: >-
       always() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.checks.result == 'success' && needs.windows.result == 'success'
-    needs: [checks, windows, macos]
+      && needs.windows-app.result == 'success'
+    needs: [checks, windows, windows-app, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

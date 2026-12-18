@@ -961,5 +961,11 @@ machine, et ne plus voir autant de « Bientôt disponible ».
 - **Caches de navigateurs (18/12)** : Chrome, Edge, Brave, Firefox + npm, pip. `Rule.within` (sous-dossiers
   autorisés) et `Rule.closed_apps` : mesurés toujours, nettoyés seulement si l'application est fermée
   (`Engine::with_app_check`, « ouverte » par défaut si on ne sait pas).
-- **Reste sur Windows** : désinstallateur + restes, doublons, analyses Defender, corbeille/journaux dans
+- **Désinstallateur, étape 1 (18/12)** : `crates/platform/src/uninstall.rs` lance le désinstalleur déclaré
+  (MSI `/x`, `.exe` local existant seulement, jamais d'interpréteur), attend, vérifie que l'application a
+  quitté le registre. Étape 2 à faire : recherche des restes (dossiers, registre, raccourcis), applis du Store.
+- **Bout en bout Windows** : run 50308257491 = AUCUN scénario exécuté (`DevToolsActivePort`, pilote qui ne peut
+  pas lancer l'app). Remplacé par lancement avec port de débogage + attache ; job séparé `windows-app`, qui
+  bloque la publication.
+- **Reste sur Windows** : restes d'applications, doublons, analyses Defender, corbeille/journaux dans
   Nettoyage, suppression depuis Mes fichiers inutiles / Télescope, Entretien intelligent sur 5 modules.

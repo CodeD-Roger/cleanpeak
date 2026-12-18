@@ -25,10 +25,35 @@ const assert = (ok, msg) => {
 
 // ---------------------------------------------------------------- WebDriver
 
-const driver = spawn(process.env.TAURI_DRIVER ?? "tauri-driver", ["--native-driver", process.env.NATIVE_DRIVER], {
-  stdio: ["ignore", fs.openSync(path.join(OUT, "driver.log"), "w"), "inherit"],
-});
+// Linux : tauri-driver lance l'application. Windows : msedgedriver n'arrive pas à la lancer lui-même
+// (« DevToolsActivePort file doesn't exist », run 50308257491) ; on la lance avec un port de débogage
+// et on s'y attache, méthode documentée par Microsoft pour WebView2.
+const DEBUG = "127.0.0.1:9222";
+const log = fs.openSync(path.join(OUT, "driver.log"), "w");
+const driver = WIN
+  ? spawn(process.env.NATIVE_DRIVER, ["--port=4444"], { stdio: ["ignore", log, log] })
+  : spawn(process.env.TAURI_DRIVER ?? "tauri-driver", ["--native-driver", process.env.NATIVE_DRIVER], { stdio: ["ignore", log, "inherit"] });
+driver.on("error", (e) => console.error("pilote non lancé :", e.message));
 let session = null;
+let app = null;
+
+/** Windows : lance l'application installée et attend son port de débogage. */
+async function launch() {
+  app = spawn(process.env.APP_BIN, [], {
+    stdio: ["ignore", log, log],
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG.split(":")[1]}` },
+  });
+  app.on("error", (e) => console.error("application non lancée :", e.message));
+  for (let i = 0; i < 40; i++) {
+    const r = await fetch(`http://${DEBUG}/json/list`).catch(() => null);
+    const pages = r?.ok ? await r.json() : [];
+    if (pages.some((p) => p.type === "page")) return;
+    await sleep(500);
+  }
+  const seen = ps("Get-CimInstance Win32_Process -Filter \"Name like '%webview2%' or Name like '%cleanpeak%'\" | ForEach-Object { $_.Name + ' :: ' + $_.CommandLine }");
+  fs.writeFileSync(path.join(OUT, "processus.txt"), seen);
+  throw new Error(`port de débogage fermé (application ${app.exitCode === null ? "lancée" : `arrêtée, code ${app.exitCode}`})`);
+}
 
 async function wd(method, url, body) {
   const r = await fetch(BASE + url, {
@@ -43,15 +68,19 @@ async function wd(method, url, body) {
 }
 
 async function open() {
+  if (WIN) await launch();
+  const caps = WIN
+    ? { browserName: "webview2", "ms:edgeOptions": { debuggerAddress: DEBUG } }
+    : { browserName: "wry", "tauri:options": { application: process.env.APP_BIN } };
   for (let i = 0; ; i++) {
     try {
       const v = await wd("POST", "/session", {
-        capabilities: { alwaysMatch: { browserName: "wry", "tauri:options": { application: process.env.APP_BIN } } },
+        capabilities: { alwaysMatch: caps },
       });
       session = v.sessionId;
       break;
     } catch (e) {
-      if (i >= 10) throw e;
+      if (i >= 4) throw e;
       await sleep(1000);
     }
   }
@@ -62,6 +91,19 @@ async function open() {
 async function close() {
   if (session) await wd("DELETE", `/session/${session}`).catch((e) => console.log("fermeture :", e.message));
   session = null;
+  if (app && app.exitCode === null) {
+    // Fermeture normale (comme la croix), puis forcée si elle ne suffit pas.
+    for (const force of [[], ["/F", "/T"]]) {
+      try {
+        execFileSync("taskkill", ["/PID", String(app.pid), ...force], { stdio: "ignore" });
+      } catch {
+        console.log(`taskkill ${force.join(" ")} : sans effet`);
+      }
+      for (let i = 0; i < 20 && app.exitCode === null && app.signalCode === null; i++) await sleep(250);
+      if (app.exitCode !== null || app.signalCode !== null) break;
+    }
+  }
+  app = null;
   await sleep(1500);
 }
 
