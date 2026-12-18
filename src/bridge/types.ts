@@ -366,3 +366,30 @@ export interface IpcError {
   code: string;
   message: string;
 }
+
+export type ClamMode = "quick" | "balanced" | "deep" | "folder";
+
+export interface ClamStatus {
+  installed: boolean;
+  version: string | null;
+  database: boolean;
+  /** Date Unix en secondes. */
+  database_at: number | null;
+  age_days: number | null;
+  install_command: string | null;
+}
+
+export interface ClamProgress {
+  operation: "install" | "update" | "scan";
+  current: string;
+  scanned: number;
+}
+
+export interface ClamScan {
+  scanned: number;
+  duration_ms: number;
+  /** Un id nul indique que la quarantaine est indisponible pour ce fichier. */
+  detections: { id: string | null; path: string; signature: string }[];
+  incomplete: boolean;
+  reason: string | null;
+}

@@ -169,6 +169,8 @@ pub fn mtime_secs(meta: &Metadata) -> Option<i64> {
     }
 }
 
+#[cfg(windows)]
+pub use imp::read_verified;
 pub use imp::{delete_verified, move_verified, probe, recycle_verified, DirGuard};
 
 /// Le chemin réel d'un fichier ouvert est-il exactement celui qu'on attend ? Plus strict que « sous
@@ -664,6 +666,26 @@ mod imp {
             return Err(SkipReason::OutsideRoot);
         }
         Ok((h, f, real))
+    }
+
+    /// Fournit au scanner le handle dont l'identité et le chemin ont été contrôlés.
+    /// Le partage interdit les écritures et les renommages pendant cette lecture.
+    pub fn read_verified(
+        src: &Path,
+        expected: &Expected,
+        root: &Path,
+    ) -> Result<std::fs::File, SkipReason> {
+        use std::os::windows::io::FromRawHandle;
+        use windows_sys::Win32::Foundation::GENERIC_READ;
+        let h = open(src, GENERIC_READ, FILE_SHARE_READ).map_err(map_err)?;
+        check_facts(&info(&h).map_err(map_err)?, expected)?;
+        let real = final_path(&h).map_err(map_err)?;
+        if !is_within(root, &real) || !same_path(src, &real) {
+            return Err(SkipReason::OutsideRoot);
+        }
+        let h = std::mem::ManuallyDrop::new(h);
+        // SAFETY: CreateFileW a réussi et la propriété passe intégralement à File.
+        Ok(unsafe { std::fs::File::from_raw_handle(h.0) })
     }
 
     /// Suppression définitive PAR LE HANDLE vérifié (`FileDispositionInfo`) : aucune fenêtre

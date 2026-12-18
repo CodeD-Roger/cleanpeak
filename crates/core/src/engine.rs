@@ -75,6 +75,7 @@ pub struct Engine {
     protected: Vec<PathBuf>,
     /// Voir `with_personal_protected` ; `None` = fichiers personnels intouchables.
     personal_protected: Option<Vec<PathBuf>>,
+    antivirus_root: Option<PathBuf>,
     leftover_roots: Vec<LeftoverRoot>,
     mutation_enabled: bool,
     ttl: Duration,
@@ -172,6 +173,7 @@ impl Engine {
             operations: data_canon.join("operations"),
             protected: vec![data_canon, quarantine.base().to_path_buf()],
             personal_protected: None,
+            antivirus_root: None,
             leftover_roots: vec![],
             quarantine,
             mutation_enabled,
@@ -534,6 +536,40 @@ impl Engine {
         self.execute(items, skipped, bytes, DeletionMode::RecycleBin)
     }
 
+    /// Racine stable pour la restauration, résolue par la plateforme à chaque démarrage.
+    pub fn with_antivirus_root(mut self, profile: Option<PathBuf>) -> Self {
+        self.antivirus_root = profile.and_then(|p| crate::safefs::canonical_root(&p).ok());
+        self
+    }
+
+    pub fn antivirus_allowed(&self, file: &PersonalFile, settings: &Settings) -> bool {
+        self.antivirus_root.as_ref() == Some(&file.root)
+            && is_within(&file.root, &file.path)
+            && self.personal_allowed(&file.path)
+            && !self.personal_skipped(&file.path, settings)
+    }
+
+    /// Toujours en quarantaine, indépendamment des préférences de nettoyage.
+    pub fn quarantine_detections(
+        &self,
+        files: &[PersonalFile],
+        settings: &Settings,
+    ) -> Result<CleanupOutcome, EngineError> {
+        if files.is_empty() {
+            return Err(EngineError::EmptySelection);
+        }
+        let _guard = self.begin_op()?;
+        let mut items = Vec::new();
+        for file in files {
+            if !self.antivirus_allowed(file, settings) {
+                return Err(EngineError::Unsupported);
+            }
+            items.push(item_of(items.len(), "clamav_profile", file));
+        }
+        let bytes = files.iter().map(|f| f.expected.size).sum();
+        self.execute(items, vec![], bytes, DeletionMode::Quarantine)
+    }
+
     /// Dossier ou fichier à ignorer en cherchant des doublons : protégé ou exclu par l'utilisateur.
     pub fn personal_skipped(&self, path: &Path, settings: &Settings) -> bool {
         is_protected(&self.protected, path)
@@ -886,6 +922,9 @@ impl Engine {
         let out = self
             .quarantine
             .restore(operation_id, only, &|rule_id: &str| {
+                if rule_id == "clamav_profile" {
+                    return self.antivirus_root.clone();
+                }
                 if let Some(r) = self.leftover_roots.iter().find(|r| r.id == rule_id) {
                     return Some(r.path.clone());
                 }

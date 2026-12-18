@@ -287,6 +287,14 @@ export const demo = {
         return r({ items: 37, bytes: 1.4 * 2 ** 30 });
       case "recycle_bin_empty":
         throw refused("le vidage de la Corbeille");
+      case "clamav_status":
+        return r({ installed: false, version: null, database: false, database_at: null, age_days: null, install_command: null });
+      case "clamav_install":
+      case "clamav_update":
+      case "clamav_scan":
+      case "clamav_cancel":
+      case "clamav_quarantine":
+        throw refused("ClamAV");
       case "defender_scan":
         throw refused("l'analyse antivirus");
       case "leftovers_clean":
