@@ -49,6 +49,11 @@ export interface CleanupController {
   clean(): Promise<void>;
   /** Retour à l'intro depuis results / cancelled / error / done. Refuse pendant scanning / cleaning. */
   reset(): void;
+  /**
+   * Reprend une analyse déjà terminée ailleurs (Smart Care) : intro / cancelled / error → results
+   * sans relancer d'analyse. Sans effet dans toute autre phase.
+   */
+  adopt(totals: { candidates: number; bytes: number }): void;
   /** Démontage : plus aucun changement n'est notifié. */
   dispose(): void;
 }
@@ -140,6 +145,16 @@ export function createCleanupController(opts: {
       outcome = null;
       feed.reset();
       set("intro");
+    },
+    adopt(totals) {
+      if (disposed || (phase !== "intro" && phase !== "cancelled" && phase !== "error")) return;
+      token++;
+      busy = false;
+      lastError = null;
+      outcome = null;
+      feed.start();
+      feed.finish(totals);
+      set("results");
     },
     dispose() {
       disposed = true;

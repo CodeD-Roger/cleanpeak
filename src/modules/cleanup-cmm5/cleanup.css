@@ -378,3 +378,117 @@
     transition-duration: 150ms;
   }
 }
+
+/* ── Sélection fichier par fichier (2026-12-18) ─────────────────────────── */
+.cc5-selected {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.cc5-group-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.cc5-review,
+.cc5-more {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  padding: 2px var(--space-3);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-in-out), border-color 150ms var(--ease-in-out);
+}
+.cc5-review:hover,
+.cc5-more:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+.cc5-review:focus-visible,
+.cc5-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cc5-files {
+  grid-column: 1 / -1;
+  margin: var(--space-2) 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+  animation: cc5-files-in 250ms var(--ease-in-out) both;
+}
+@keyframes cc5-files-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.cc5-files ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cc5-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 4px var(--space-1);
+  border-radius: 6px;
+  font-size: var(--fs-sm);
+}
+.cc5-file:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.cc5-file label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  cursor: pointer;
+}
+/* Chemin long : on coupe au DÉBUT pour garder le nom du fichier visible. */
+.cc5-file-path {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+  min-width: 0;
+}
+.cc5-file-date,
+.cc5-file-size {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cc5-file-size {
+  color: var(--text);
+  min-width: 6ch;
+  text-align: right;
+}
+.cc5-check-sm {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.cc5-more {
+  margin-top: var(--space-2);
+}
+@media (max-width: 720px) {
+  .cc5-file { grid-template-columns: minmax(0, 1fr) auto; }
+  .cc5-file-date { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc5-files { animation: none; }
+}

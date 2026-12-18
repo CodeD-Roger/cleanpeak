@@ -37,14 +37,23 @@ import {
 } from "../../motion-engine";
 import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
-import { formatBytes, formatNumber } from "../../lib/format";
+import { formatBytes, formatDate, formatNumber } from "../../lib/format";
+import type { CandidateView } from "../../bridge/types";
+import {
+  filesByGroup,
+  groupState,
+  selectionTotals,
+  setMany,
+  toggleOne,
+  visibleSelection,
+  type GroupFiles,
+} from "./selection";
 import {
   CLEANUP_CATEGORIES,
   CLEANUP_GROUPS,
   groupForRule,
   isGroupAvailable,
   type CleanupCategoryId,
-  type CleanupGroup,
 } from "./groups";
 import {
   createCleanupController,
@@ -62,23 +71,6 @@ const STROKE_END_MS = 389;
 
 export interface CleanupViewProps {
   className?: string;
-}
-
-/** Agrège les compteurs backend (`feed.results`) par groupe CMM 5. */
-function aggregate(
-  feed: ScanFeed,
-): Map<string, { bytes: number; candidates: number; files: number }> {
-  const out = new Map<string, { bytes: number; candidates: number; files: number }>();
-  for (const [ruleId, r] of Object.entries(feed.results)) {
-    const g = groupForRule(ruleId);
-    if (!g) continue;
-    const cur = out.get(g.id) ?? { bytes: 0, candidates: 0, files: 0 };
-    cur.bytes += r.bytes;
-    cur.candidates += r.candidates;
-    cur.files += r.files;
-    out.set(g.id, cur);
-  }
-  return out;
 }
 
 /** Sous-titre CMM 5 par catégorie en cours (spec §2.5). */
@@ -107,7 +99,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     return viaDict === key ? labelFor(key, locale, vars) : viaDict;
   };
 
-  const { startScan, cancelScan, clean: cleanApi, info, demo, scan, go } = useStore();
+  const { startScan, cancelScan, clean: cleanApi, info, demo, scan, go, setSelection, planExpired } = useStore();
   const reduced = useReducedMotion();
 
   const feed = useMemo(() => {
@@ -119,7 +111,6 @@ export function CleanupView(_props: CleanupViewProps = {}) {
 
   const [phase, setPhase] = useState<CleanupPhase>("intro");
   const [known, setKnown] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const controller = useRef<CleanupController | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const engineDown = info.engine_error;
@@ -133,8 +124,6 @@ export function CleanupView(_props: CleanupViewProps = {}) {
       onPhase: (p) => {
         setPhase(p);
         setKnown(false);
-        // Au début d'une analyse ou d'un reset, la sélection repart à zéro.
-        if (p === "intro" || p === "scanning") setSelected(new Set());
       },
     });
     controller.current = c;
@@ -149,6 +138,15 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   useEffect(() => {
     if (resuming) void controller.current?.scan();
   }, [resuming]);
+
+  // Analyse déjà terminée ailleurs (Smart Care) et encore valable : on affiche ses résultats
+  // au lieu de demander une seconde analyse.
+  const adoptable = phase === "intro" && scan.status === "done" && !!scan.report && !planExpired();
+  useEffect(() => {
+    if (!adoptable || !scan.report) return;
+    controller.current?.adopt({ candidates: scan.report.candidates.length, bytes: scan.report.total_bytes });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adoptable]);
 
   // Peinture de l'anneau (uniquement en phase scanning).
   useFrame(
@@ -202,46 +200,22 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     );
   }, [phase]);
 
-  const aggregated = useMemo(() => aggregate(feed), [feed, scan.progress, phase]);
-
+  // Résultats = fichiers réels de l'analyse, rangés par groupe. La sélection (identifiants de
+  // fichiers) vit dans le store : c'est EXACTEMENT ce que `cleanup_execute` recevra.
+  const report = phase === "results" ? scan.report : null;
+  const groupsFiles = useMemo(() => filesByGroup(report), [report]);
+  const selection = useMemo(() => visibleSelection(scan.selection, groupsFiles), [scan.selection, groupsFiles]);
+  const totals = useMemo(() => selectionTotals(selection, groupsFiles), [selection, groupsFiles]);
   const totalBytes = useMemo(() => {
     let n = 0;
-    for (const v of aggregated.values()) n += v.bytes;
+    for (const g of groupsFiles.values()) n += g.bytes;
     return n;
-  }, [aggregated]);
-
-  const selectedBytes = useMemo(() => {
-    let n = 0;
-    for (const id of selected) n += aggregated.get(id)?.bytes ?? 0;
-    return n;
-  }, [selected, aggregated]);
-
-  // Sélection par défaut au passage en `results` : tous les groupes disponibles ET non vides.
+  }, [groupsFiles]);
+  const selectedBytes = totals.bytes;
+  // Le store ne doit contenir que des fichiers affichés (une règle sans groupe ne part jamais).
   useEffect(() => {
-    if (phase !== "results") return;
-    const next = new Set<string>();
-    for (const g of CLEANUP_GROUPS) {
-      if (!isGroupAvailable(g)) continue;
-      const a = aggregated.get(g.id);
-      if (a && a.candidates > 0) next.add(g.id);
-    }
-    setSelected(next);
-    // On ne veut PAS écraser la sélection utilisateur à chaque changement de aggregated,
-    // seulement au passage en results.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
-
-  const toggleGroup = (g: CleanupGroup) => {
-    if (!isGroupAvailable(g)) return;
-    const a = aggregated.get(g.id);
-    if (!a || a.candidates === 0) return;
-    setSelected((cur) => {
-      const n = new Set(cur);
-      if (n.has(g.id)) n.delete(g.id);
-      else n.add(g.id);
-      return n;
-    });
-  };
+    if (report && selection.size !== scan.selection.size) setSelection(selection);
+  }, [report, selection, scan.selection, setSelection]);
 
   const onPrimary = () => {
     const c = controller.current;
@@ -270,7 +244,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         : tr("cc5.results.nothing");
     text = totalBytes > 0 ? "" : tr("cc5.results.nothing.desc");
     cta =
-      totalBytes > 0 && selected.size > 0
+      totalBytes > 0 && totals.count > 0
         ? tr("cc5.results.cleanWithSize", { size: formatBytes(selectedBytes, locale) })
         : tr("cc5.results.restart");
   } else if (phase === "cleaning") {
@@ -309,7 +283,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
 
   const primaryDisabled =
     !!engineDown ||
-    (phase === "results" && totalBytes > 0 && (selected.size === 0 || !canClean));
+    (phase === "results" && totalBytes > 0 && (totals.count === 0 || !canClean || planExpired()));
 
   const cleanDisabledReason =
     phase === "results" && totalBytes > 0 && !canClean
@@ -391,6 +365,17 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           </p>
         )}
 
+        {phase === "results" && totalBytes > 0 && (
+          <p className="cc5-selected" aria-live="polite">
+            {totals.count > 0
+              ? tr("cc5.results.selected", {
+                  count: formatNumber(totals.count, locale),
+                  size: formatBytes(totals.bytes, locale),
+                })
+              : tr("cc5.results.noneSelected")}
+          </p>
+        )}
+
         {phase === "results" && (
           <div className="cc5-categories">
             {CLEANUP_CATEGORIES.map((cat) => (
@@ -398,9 +383,9 @@ export function CleanupView(_props: CleanupViewProps = {}) {
                 key={cat.id}
                 catId={cat.id}
                 catTitle={tr(cat.titleKey)}
-                aggregated={aggregated}
-                selected={selected}
-                onToggle={toggleGroup}
+                groupsFiles={groupsFiles}
+                selection={selection}
+                onSelection={setSelection}
                 tr={tr}
                 locale={locale}
               />
@@ -415,22 +400,23 @@ export function CleanupView(_props: CleanupViewProps = {}) {
 function CategoryBlock({
   catId,
   catTitle,
-  aggregated,
-  selected,
-  onToggle,
+  groupsFiles,
+  selection,
+  onSelection,
   tr,
   locale,
 }: {
   catId: CleanupCategoryId;
   catTitle: string;
-  aggregated: Map<string, { bytes: number; candidates: number; files: number }>;
-  selected: Set<string>;
-  onToggle: (g: CleanupGroup) => void;
+  groupsFiles: Map<string, GroupFiles>;
+  selection: Set<string>;
+  onSelection: (s: Set<string>) => void;
   tr: (k: string, v?: Record<string, string | number>) => string;
   locale: "fr" | "en";
 }) {
   const groups = CLEANUP_GROUPS.filter((g) => g.category === catId);
   const availableCount = groups.filter((g) => isGroupAvailable(g)).length;
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="cc5-cat" aria-label={catTitle}>
       <header className="cc5-cat-head">
@@ -441,38 +427,35 @@ function CategoryBlock({
       </header>
       <ul className="cc5-groups" role="list">
         {groups.map((g, i) => {
-          const a = aggregated.get(g.id);
+          const gf = groupsFiles.get(g.id);
           const avail = isGroupAvailable(g);
-          const hasData = avail && a && a.candidates > 0;
-          const checked = selected.has(g.id);
+          const hasData = avail && !!gf && gf.files.length > 0;
+          const state = gf ? groupState(gf.files, selection) : "none";
           const label = tr(g.labelKey);
           const desc = tr(g.descriptionKey);
-          const sizeText = hasData
-            ? formatBytes(a!.bytes, locale)
-            : avail
-              ? "0"
-              : "—";
+          const expanded = hasData && open === g.id;
+          const sizeText = hasData ? formatBytes(gf!.bytes, locale) : avail ? "0" : "—";
           const metaText = hasData
             ? tr("cc5.group.files", {
-                count: formatNumber(a!.candidates, locale),
-                size: formatBytes(a!.bytes, locale),
+                count: formatNumber(gf!.files.length, locale),
+                size: formatBytes(gf!.bytes, locale),
               })
             : avail
               ? tr("cc5.group.empty")
               : tr(g.reasonKey ?? "cc5.unavailable.alpha");
+          const listId = `cc5-files-${g.id}`;
           return (
             <li
               key={g.id}
-              className={`cc5-group${hasData ? "" : " cc5-group-empty"}${avail ? "" : " cc5-group-unavailable"}`}
+              className={`cc5-group${hasData ? "" : " cc5-group-empty"}${avail ? "" : " cc5-group-unavailable"}${expanded ? " cc5-group-open" : ""}`}
               style={{ "--cc5-i": String(i) } as CSSProperties}
             >
-              <input
-                type="checkbox"
+              <TriCheckbox
                 className="cc5-check"
-                aria-label={label}
-                checked={checked}
+                label={label}
+                state={state}
                 disabled={!hasData}
-                onChange={() => onToggle(g)}
+                onChange={() => onSelection(setMany(selection, gf!.files, state !== "all"))}
               />
               <div className="cc5-group-body">
                 <div className="cc5-group-title-row">
@@ -486,13 +469,118 @@ function CategoryBlock({
                 <span className="cc5-group-desc">{desc}</span>
                 <span className="cc5-group-meta">{metaText}</span>
               </div>
-              <div className="cc5-group-size" aria-hidden="true">
-                {sizeText}
+              <div className="cc5-group-side">
+                <span className="cc5-group-size" aria-hidden="true">
+                  {sizeText}
+                </span>
+                {hasData && (
+                  <button
+                    type="button"
+                    className="cc5-review"
+                    aria-expanded={expanded}
+                    aria-controls={listId}
+                    onClick={() => setOpen(expanded ? null : g.id)}
+                  >
+                    {tr(expanded ? "cc5.results.hide" : "cc5.results.review")}
+                  </button>
+                )}
               </div>
+              {expanded && (
+                <FileList
+                  id={listId}
+                  files={gf!.files}
+                  selection={selection}
+                  onSelection={onSelection}
+                  tr={tr}
+                  locale={locale}
+                />
+              )}
             </li>
           );
         })}
       </ul>
     </section>
+  );
+}
+
+/** Case à cocher à trois états (toutes / certaines / aucune) : `indeterminate` n'existe qu'en DOM. */
+function TriCheckbox({
+  className,
+  label,
+  state,
+  disabled,
+  onChange,
+}: {
+  className: string;
+  label: string;
+  state: "all" | "some" | "none";
+  disabled: boolean;
+  onChange: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = state === "some";
+  }, [state]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className={className}
+      aria-label={label}
+      aria-checked={state === "some" ? "mixed" : state === "all"}
+      checked={state === "all"}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  );
+}
+
+/** Une page = 200 lignes : une analyse de 30 000 fichiers temporaires reste fluide. */
+const PAGE = 200;
+
+function FileList({
+  id,
+  files,
+  selection,
+  onSelection,
+  tr,
+  locale,
+}: {
+  id: string;
+  files: readonly CandidateView[];
+  selection: Set<string>;
+  onSelection: (s: Set<string>) => void;
+  tr: (k: string, v?: Record<string, string | number>) => string;
+  locale: "fr" | "en";
+}) {
+  const [shown, setShown] = useState(PAGE);
+  const rest = files.length - shown;
+  return (
+    <div className="cc5-files" id={id}>
+      <ul role="list">
+        {files.slice(0, shown).map((f) => (
+          <li key={f.id} className="cc5-file">
+            <label>
+              <input
+                type="checkbox"
+                className="cc5-check cc5-check-sm"
+                checked={selection.has(f.id)}
+                onChange={() => onSelection(toggleOne(selection, f.id))}
+              />
+              <span className="cc5-file-path" title={f.display_path}>
+                <bdi>{f.display_path}</bdi>
+              </span>
+            </label>
+            <span className="cc5-file-date">{formatDate(f.modified, locale)}</span>
+            <span className="cc5-file-size">{formatBytes(f.size, locale)}</span>
+          </li>
+        ))}
+      </ul>
+      {rest > 0 && (
+        <button type="button" className="cc5-more" onClick={() => setShown((n) => n + PAGE)}>
+          {tr("cc5.results.more", { count: formatNumber(Math.min(PAGE, rest), locale), rest: formatNumber(rest, locale) })}
+        </button>
+      )}
+    </div>
   );
 }

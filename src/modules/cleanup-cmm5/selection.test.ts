@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import type { CandidateView, ScanReport } from "../../bridge/types";
+import { filesByGroup, groupState, selectionTotals, setMany, toggleOne, visibleSelection } from "./selection";
+
+const c = (id: string, rule_id: string, size: number): CandidateView => ({
+  id,
+  rule_id,
+  display_path: `C:\\Temp\\${id}`,
+  size,
+  modified: 1_700_000_000,
+});
+
+const report = (candidates: CandidateView[]): ScanReport => ({
+  contract: 1,
+  session_id: "s",
+  started_at: 0,
+  finished_at: 1,
+  cancelled: false,
+  rules: [],
+  candidates,
+  total_bytes: candidates.reduce((n, x) => n + x.size, 0),
+  skipped: [],
+  expires_in_secs: 600,
+});
+
+describe("sélection fine du Nettoyage", () => {
+  const r = report([
+    c("a", "user_temp", 10),
+    c("b", "user_temp", 300),
+    c("d", "user_crash_dumps", 50),
+    c("x", "regle_inconnue", 999),
+  ]);
+  const groups = filesByGroup(r);
+
+  it("range par groupe, du plus gros au plus petit, sans les règles sans groupe", () => {
+    expect(groups.get("system_junk_user_cache")?.files.map((f) => f.id)).toEqual(["b", "a"]);
+    expect(groups.get("system_junk_user_cache")?.bytes).toBe(310);
+    expect(groups.get("system_junk_crash_reports")?.files.map((f) => f.id)).toEqual(["d"]);
+    expect([...groups.values()].flatMap((g) => g.files).some((f) => f.id === "x")).toBe(false);
+  });
+
+  it("un identifiant non affiché ne part jamais au nettoyage", () => {
+    expect([...visibleSelection(new Set(["a", "x"]), groups)]).toEqual(["a"]);
+  });
+
+  it("un seul fichier peut être décoché ou coché", () => {
+    const all = setMany(new Set(), groups.get("system_junk_user_cache")!.files, true);
+    const oneOff = toggleOne(all, "a");
+    expect([...oneOff]).toEqual(["b"]);
+    expect(groupState(groups.get("system_junk_user_cache")!.files, oneOff)).toBe("some");
+    expect([...toggleOne(new Set(), "d")]).toEqual(["d"]);
+  });
+
+  it("case de groupe : toutes / certaines / aucune, et (dé)cochage en bloc", () => {
+    const files = groups.get("system_junk_user_cache")!.files;
+    expect(groupState(files, new Set())).toBe("none");
+    expect(groupState(files, new Set(["a", "b"]))).toBe("all");
+    expect(setMany(new Set(["a", "b", "d"]), files, false)).toEqual(new Set(["d"]));
+  });
+
+  it("totaux = somme exacte des fichiers cochés et affichés", () => {
+    expect(selectionTotals(new Set(["b", "d", "x"]), groups)).toEqual({ count: 2, bytes: 350 });
+  });
+});

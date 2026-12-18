@@ -85,6 +85,15 @@ function setup() {
 }
 
 describe("contrôleur Junk Cleanup CMM 5", () => {
+  it("adopt() : une analyse terminée ailleurs ouvre directement les résultats, sans relancer", () => {
+    const s = setup();
+    s.c.adopt({ candidates: 3, bytes: 300 });
+    expect(s.c.phase).toBe("results");
+    expect(s.scanStarts()).toBe(0);
+    s.c.adopt({ candidates: 1, bytes: 1 });
+    expect(s.phases).toEqual(["results"]);
+  });
+
   it("intro → scanning → results (reclics ignorés pendant scanning)", async () => {
     const s = setup();
     expect(s.c.phase).toBe("intro");
