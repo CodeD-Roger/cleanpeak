@@ -808,6 +808,7 @@ export const en: Dict = {
   "cm.pf.runningText": "Accept the Windows prompt for each task. You can keep using your PC.",
   "cm.pf.doneTitle": "Your maintenance tasks are done",
   "cm.pf.partialTitle": "Some tasks did not complete",
+  "cm.pf.partialText": "The history gives the reason for each task.",
   "cm.pf.selected": "{count} tasks selected",
   "cm.pf.selected.one": "1 task selected",
   "cm.pf.unavailable": "Program missing from this Windows",

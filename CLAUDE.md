@@ -1091,3 +1091,15 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - CI de la branche (run 50378808438, avant les derniers correctifs) : Windows 30/31, Linux 10/12 ; EICAR détecté sur les deux. À relancer.
 - Codex, l'un après l'autre, dans `worktree-entretien` (branche `entretien`) : `maintenance.rs` puis `hardening.rs` ; missions et comptes rendus dans
   `~/atelier/projet-nettoyeur/2026-12-18-entretien/`. À relire avant fusion.
+
+### Point de reprise (2026-12-18, soir) : lot « vidéos » n° 1 livré sur `animations-video`
+- Faits : feuille « Gestionnaire » et carte d'exécution communes (`src/cmm5/{Manager,Exec,job}.tsx`), Performances
+  (`src/modules/PerformanceManager.tsx`, moteur `maintenance.rs` : DNS, optimisation, composants, réparation, tous via l'accord
+  UAC), Protection du système (`moonlock/{Stage,Guide}.tsx`, textes `guides.ts`, moteur `hardening.rs` : 17 réglages LUS, rien
+  d'écrit ; `inactivity_limit` sans mode d'emploi donc jamais affiché), Coach sécurité (12 conseils, engagements dans `localStorage`).
+- Scénarios de bout en bout réécrits pour ces écrans ; **à confirmer par la CI de la branche**.
+- Captures avec actions actives : `INIT=outils/faux-moteur.js` (atelier animations), sinon la démo désactive les boutons.
+- **Reste de la vidéo** : choix du type d'analyse antivirus (menu vers le haut + Configurer), caméra/micro et vie privée des navigateurs,
+  « fermez ces applications », cartes pendant l'analyse, choix du dossier avant analyse, aperçu des doublons, exécution dans la
+  grille d'Entretien intelligent, Assistant, menu près de l'horloge, réglages à onglets, « Plus qu'une étape ».
+- Publier sur `main` : demander l'accord de CodeD-Roger.

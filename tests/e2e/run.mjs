@@ -153,6 +153,14 @@ const click = (text, scope = `${VIEW}, .cm-titlebar, dialog`) =>
      if (b) b.click(); return !!b;`,
     [text, scope],
   );
+/** Case d'une ligne du gestionnaire, par le début de son nom accessible. */
+const tick = (label) =>
+  until(
+    `case « ${label} »`,
+    `const c = [...document.querySelectorAll("${VIEW} .mg input[type=checkbox]")].find(x => !x.disabled && x.getAttribute("aria-label")?.startsWith(arguments[0])); if (c) c.click(); return !!c;`,
+    [label],
+  );
+const unfold = () => js(`document.querySelectorAll('${VIEW} .mg-fold[aria-expanded=false]').forEach(b => b.click())`);
 const nav = async (text) => {
   await click(text, ".cp-side");
   await sleep(700);
@@ -384,7 +392,8 @@ async function windows() {
       Set-ItemProperty 'HKCU:\\Software\\Appli ${tag}\\sous' langue 'fr'`);
     const key = () => ps(`Test-Path 'HKCU:\\Software\\Appli ${tag}'`);
     const left = async () => (await invoke("apps_list")).some((x) => x.name === `Appli ${tag}`);
-    await until("le bouton", `const b = [...document.querySelectorAll('${VIEW} button')].find(b => b.getAttribute("aria-label") === arguments[0]); if (!b || b.disabled) return false; b.click(); return true;`, [`Désinstaller : Appli ${tag}`]);
+    await tick(`Choisir Appli ${tag}`);
+    await click("Désinstaller", VIEW);
     await until("la confirmation", "return !!document.querySelector('dialog[open]')");
     assert(await left(), "désinstallée avant confirmation");
     await shot("desinstallation-confirmation");
@@ -392,11 +401,15 @@ async function windows() {
     await seen("est désinstallée", 60_000);
     assert(!(await left()), "toujours inscrite au registre");
     // Ses restes : proposés, non cochés ; seul celui qu'on coche part, en quarantaine.
+    await shot("desinstallation-finie");
+    await click("Examiner les restes (1)");
     await seen(`Restes de « Appli ${tag} »`);
+    await unfold();
+    await until("les restes dépliés", `return document.querySelectorAll("${VIEW} .mg-kids li").length > 0`);
     await shot("restes");
-    const offered = await js("return [...document.querySelectorAll('.left-box label')].map(l => l.innerText.replace(/\\s+/g, ' '))");
+    const offered = await js("return [...document.querySelectorAll('.mg-kids li')].map(l => l.innerText.replace(/\\s+/g, ' '))");
     assert(offered.length === 4 && !offered.some((x) => x.includes("Vivant")), `proposés : ${offered.join(" | ")}`);
-    await js("[...document.querySelectorAll('.left-box label')].filter(l => /Roaming|HKCU/.test(l.innerText)).forEach(l => l.querySelector('input').click())");
+    await js("[...document.querySelectorAll('.mg-kids li')].filter(l => /Roaming|HKCU/.test(l.innerText)).forEach(l => l.querySelector('input').click())");
     await click("Retirer les restes", VIEW);
     await click("Retirer les restes", "dialog");
     await seen("2 fichier(s) mis en quarantaine");
@@ -437,6 +450,20 @@ async function windows() {
       assert(raw === (want ? "2" : "3"), `registre : ${raw}`);
     }
   });
+  await test("Performances : une tâche d'entretien réellement exécutée par Windows", async () => {
+    const tasks = await invoke("maintenance_list");
+    assert(tasks.length === 4 && tasks.find((x) => x.id === "dns")?.available, JSON.stringify(tasks));
+    await until("le groupe", `const b = document.querySelector('${VIEW} .mg-side button[title^="Tâches"]'); if (b) b.click(); return !!b;`);
+    await seen("Vider le cache DNS");
+    await tick("Optimiser le disque");
+    await seen("1 tâche sélectionnée");
+    await shot("entretien");
+    await click("Exécuter", VIEW);
+    await seen("Vos tâches d'entretien sont terminées", 70_000);
+    await shot("entretien-fini");
+    await click("Terminé");
+    await refused("maintenance_run", { id: "inconnue" });
+  });
   await test("Protection : antivirus, Defender et pare-feu lus", async () => {
     await nav("Protection");
     await click("Analyser");
@@ -457,6 +484,36 @@ async function windows() {
     await shot("protection");
     return s.errors.length ? `non lu ici : ${s.errors.join(" ; ")}` : "tout est lu";
   });
+  await test("Protection du système : réglages lus dans Windows, jamais devinés", async () => {
+    const l = await invoke("hardening_check");
+    const of = (id) => l.find((x) => x.id === id)?.state;
+    assert(l.length === 17, `${l.length} réglages`);
+    const adv = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+    const before = ps(`(Get-ItemProperty '${adv}').HideFileExt`);
+    try {
+      for (const [v, want] of [[1, "attention"], [0, "ok"]]) {
+        ps(`Set-ItemProperty '${adv}' HideFileExt ${v} -Type DWord`);
+        const s = (await invoke("hardening_check")).find((x) => x.id === "file_extensions").state;
+        assert(s === want, `extensions : ${s} au lieu de ${want}`);
+      }
+    } finally {
+      ps(before === "" ? `Remove-ItemProperty '${adv}' HideFileExt` : `Set-ItemProperty '${adv}' HideFileExt ${before} -Type DWord`);
+    }
+    const uac = ps("(Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System').EnableLUA");
+    assert(of("uac") === (uac === "0" ? "attention" : "ok"), `UAC ${uac} lu ${of("uac")}`);
+    await refused("hardening_open", { id: "ms-settings:x" });
+    await nav("Nettoyage");
+    await nav("Protection");
+    await click("Analyser");
+    await click("Ouvrir Protection du système");
+    await click("Lancer");
+    await until("le bilan", `return !!document.querySelector("${VIEW} .ml-after")`, [], 40_000);
+    await shot("protection-systeme");
+    await click("Examiner");
+    await until("la liste", `return document.querySelectorAll("${VIEW} .gd .mg-side li").length === 16`);
+    await shot("protection-systeme-liste");
+    return `non lus ici : ${l.filter((x) => x.state === "unknown").map((x) => x.id).join(", ") || "aucun"}`;
+  });
   await test("Doublons : un exemplaire à la Corbeille depuis l'écran, l'autre gardé", async () => {
     const dir = path.join(os.homedir(), `${tag}-doublons`);
     fs.mkdirSync(dir);
@@ -468,7 +525,9 @@ async function windows() {
       await nav("Mes fichiers inutiles");
       await click("Analyser");
       await until("la carte des doublons", `const b = [...document.querySelectorAll("${VIEW} .lb-card")].find(c => c.innerText.includes("doublons"))?.querySelector("button"); if (b) b.click(); return !!b;`, [], 80_000);
-      await until("la case à cocher", "const c = [...document.querySelectorAll('input[type=checkbox]')].find(x => x.getAttribute('aria-label')?.startsWith(arguments[0])); if (c) c.click(); return !!c;", [`Choisir photo (1).jpg dans ${tag}-doublons`]);
+      await until("les groupes", `return document.querySelectorAll("${VIEW} .mg-fold").length > 0`);
+      await unfold();
+      await tick(`Choisir photo (1).jpg dans ${tag}-doublons`);
       await shot("doublons");
       await click("Mettre à la Corbeille", VIEW);
       await click("Mettre à la Corbeille", "dialog");

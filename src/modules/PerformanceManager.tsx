@@ -59,7 +59,7 @@ export function maintenanceJob(t: T, tasks: MaintenanceTask[]): Job {
           current = false;
         }
       }
-      return { ok, title: t(ok ? "cm.pf.doneTitle" : "cm.pf.partialTitle") };
+      return { ok, title: t(ok ? "cm.pf.doneTitle" : "cm.pf.partialTitle"), text: ok ? undefined : t("cm.pf.partialText") };
     },
   };
 }

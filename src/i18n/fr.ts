@@ -806,6 +806,7 @@ export const fr = {
   "cm.pf.runningText": "Acceptez la demande de Windows pour chaque tâche. Vous pouvez continuer à utiliser votre PC.",
   "cm.pf.doneTitle": "Vos tâches d'entretien sont terminées",
   "cm.pf.partialTitle": "Certaines tâches n'ont pas abouti",
+  "cm.pf.partialText": "L'historique donne la raison pour chaque tâche.",
   "cm.pf.selected": "{count} tâches sélectionnées",
   "cm.pf.selected.one": "1 tâche sélectionnée",
   "cm.pf.unavailable": "Programme absent de ce Windows",
