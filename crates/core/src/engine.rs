@@ -2,6 +2,7 @@
 
 use crate::history::{History, HistoryEntry, OpKind, OpStatus};
 use crate::journal::{self, Intent, Journal};
+use crate::leftovers::{self, AppIdentity, Leftover, LeftoverRoot};
 use crate::model::{
     count_skips, now_secs, CandidateView, CleanupOutcome, DeletionMode, PurgeOutcome, ScanProgress,
     ScanReport, SkipReason, CONTRACT_VERSION,
@@ -74,6 +75,7 @@ pub struct Engine {
     protected: Vec<PathBuf>,
     /// Voir `with_personal_protected` ; `None` = fichiers personnels intouchables.
     personal_protected: Option<Vec<PathBuf>>,
+    leftover_roots: Vec<LeftoverRoot>,
     mutation_enabled: bool,
     ttl: Duration,
     session: Mutex<Option<Session>>,
@@ -131,6 +133,21 @@ fn instance_lock(dir: &Path) -> std::io::Result<std::fs::File> {
     }
 }
 
+fn item_of(n: usize, rule_id: &str, f: &PersonalFile) -> Item {
+    Item {
+        n: n as u32,
+        rule_id: rule_id.into(),
+        root: f.root.clone(),
+        original: f.path.clone(),
+        size: f.expected.size,
+        modified: f.expected.modified,
+        identity: f.expected.identity,
+        precise_mtime: f.expected.precise_mtime,
+        birth: f.expected.birth,
+        status: ItemStatus::Pending,
+    }
+}
+
 pub fn random_id() -> String {
     let mut b = [0u8; 12];
     // Sans aléa système, on refuse plutôt que de générer un identifiant prévisible.
@@ -155,6 +172,7 @@ impl Engine {
             operations: data_canon.join("operations"),
             protected: vec![data_canon, quarantine.base().to_path_buf()],
             personal_protected: None,
+            leftover_roots: vec![],
             quarantine,
             mutation_enabled,
             ttl: Duration::from_secs(30 * 60),
@@ -295,6 +313,135 @@ impl Engine {
         Ok(journal)
     }
 
+    /// Exécute des éléments déjà vérifiés, dans le mode choisi, puis écrit bilan et historique.
+    /// `skipped` : éléments déjà écartés. Verrou d'opération tenu par l'appelant.
+    fn execute(
+        &self,
+        items: Vec<Item>,
+        mut skipped: Vec<SkipReason>,
+        bytes_selected: u64,
+        mode: DeletionMode,
+    ) -> Result<CleanupOutcome, EngineError> {
+        let op = operation_id();
+        let mut outcome = CleanupOutcome {
+            contract: CONTRACT_VERSION,
+            operation_id: op.clone(),
+            mode,
+            requested: (items.len() + skipped.len()) as u64,
+            moved: 0,
+            bytes_selected,
+            bytes_moved: 0,
+            bytes_freed: 0,
+            skipped: vec![],
+            warning: None,
+        };
+        let mut journal = None;
+        if mode != DeletionMode::Quarantine {
+            if !items.is_empty() {
+                journal =
+                    Some(self.run_journaled(&op, mode, &items, &mut outcome, &mut skipped)?);
+            }
+        } else if !items.is_empty() {
+            let mut manifest = new_manifest(op.clone(), items);
+            self.quarantine
+                .begin(&manifest)
+                .map_err(|e| EngineError::Io(e.to_string()))?;
+            for i in 0..manifest.items.len() {
+                match self.quarantine.move_in(&mut manifest, i) {
+                    Ok(()) => {
+                        outcome.moved += 1;
+                        outcome.bytes_moved += manifest.items[i].size;
+                    }
+                    Err(r) => skipped.push(r),
+                }
+                // Sauvegarde périodique : la reprise sait de toute façon retrouver un élément
+                // `pending` déjà présent dans la quarantaine.
+                if (i + 1) % 200 == 0 {
+                    if let Err(e) = self.quarantine.save(&manifest) {
+                        // Journal impossible à écrire : on arrête le lot, le reste n'est pas touché.
+                        outcome.warning = Some(format!("journal de quarantaine non écrit ({e}) : nettoyage arrêté, l'état sera réconcilié au prochain démarrage"));
+                        let untouched = manifest.items.len() - (i + 1);
+                        skipped.extend(std::iter::repeat_n(SkipReason::IoError, untouched));
+                        break;
+                    }
+                }
+            }
+            if skipped.contains(&SkipReason::Uncertain) && outcome.warning.is_none() {
+                outcome.warning = Some("certains fichiers n'ont pas pu être confirmés en quarantaine : ils restent listés dans Récupération et seront vérifiés au prochain démarrage".into());
+            }
+            if outcome.warning.is_none() {
+                manifest.state = OpState::Complete;
+            }
+            if let Err(e) = self.quarantine.save(&manifest) {
+                outcome.warning = Some(format!("journal de quarantaine non écrit ({e}) : l'état sera réconcilié au prochain démarrage"));
+            }
+        }
+        self.conclude(&mut outcome, skipped, journal);
+        Ok(outcome)
+    }
+
+    /// Retire les restes choisis d'une application désinstallée, dans le mode de suppression de
+    /// l'utilisateur, puis leurs dossiers devenus vides. Renvoie aussi les restes entièrement partis.
+    pub fn clean_leftovers(
+        &self,
+        chosen: &[&Leftover],
+        settings: &Settings,
+        mode: DeletionMode,
+    ) -> Result<(CleanupOutcome, Vec<u32>), EngineError> {
+        if !self.mutation_enabled {
+            return Err(EngineError::Unsupported);
+        }
+        let _guard = self.begin_op()?;
+        if chosen.is_empty() {
+            return Err(EngineError::EmptySelection);
+        }
+        let (mut items, mut skipped, mut bytes) = (vec![], vec![], 0);
+        for l in chosen {
+            for f in &l.files {
+                bytes += f.expected.size;
+                if settings
+                    .excluded_paths
+                    .iter()
+                    .any(|x| is_within(x, &f.path))
+                {
+                    skipped.push(SkipReason::Excluded);
+                } else if is_protected(&self.protected, &f.path) || !is_within(&l.dir, &f.path) {
+                    skipped.push(SkipReason::Protected);
+                } else {
+                    items.push(item_of(items.len(), l.root_id, f));
+                }
+            }
+        }
+        let outcome = self.execute(items, skipped, bytes, mode)?;
+        let gone = chosen
+            .iter()
+            .filter(|l| leftovers::remove_empty_dirs(l))
+            .map(|l| l.view.id)
+            .collect();
+        Ok((outcome, gone))
+    }
+
+    /// Emplacements où chercher les restes d'applications ; nécessaires aussi pour les restaurer.
+    pub fn with_leftover_roots(mut self, roots: Vec<LeftoverRoot>) -> Self {
+        self.leftover_roots = roots;
+        self
+    }
+
+    pub fn find_leftovers(
+        &self,
+        app: &AppIdentity,
+        others: &[AppIdentity],
+        settings: &Settings,
+    ) -> Vec<Leftover> {
+        leftovers::find(app, &self.leftover_roots, others, &|p| {
+            // Dans les deux sens : ni dans un dossier protégé, ni un dossier qui en contient un.
+            self.protected
+                .iter()
+                .chain(&settings.excluded_paths)
+                .any(|x| is_within(x, p) || is_within(p, x))
+        })
+    }
+
     /// Bilan et historique d'une opération ; le journal n'est retiré qu'ensuite.
     fn conclude(
         &self,
@@ -357,7 +504,6 @@ impl Engine {
         if files.is_empty() && refused.is_empty() {
             return Err(EngineError::EmptySelection);
         }
-        let mode = DeletionMode::RecycleBin;
         let mut skipped = refused;
         let mut items = vec![];
         for f in files {
@@ -370,40 +516,11 @@ impl Engine {
             } else if !self.personal_allowed(&f.path) {
                 skipped.push(SkipReason::Protected);
             } else {
-                items.push(Item {
-                    n: items.len() as u32,
-                    rule_id: "personal".into(),
-                    root: f.root.clone(),
-                    original: f.path.clone(),
-                    size: f.expected.size,
-                    modified: f.expected.modified,
-                    identity: f.expected.identity,
-                    precise_mtime: f.expected.precise_mtime,
-                    birth: f.expected.birth,
-                    status: ItemStatus::Pending,
-                });
+                items.push(item_of(items.len(), "personal", f));
             }
         }
-        let op = operation_id();
-        let mut outcome = CleanupOutcome {
-            contract: CONTRACT_VERSION,
-            operation_id: op.clone(),
-            mode,
-            requested: (items.len() + skipped.len()) as u64,
-            moved: 0,
-            bytes_selected: files.iter().map(|f| f.expected.size).sum(),
-            bytes_moved: 0,
-            bytes_freed: 0,
-            skipped: vec![],
-            warning: None,
-        };
-        let journal = if items.is_empty() {
-            None
-        } else {
-            Some(self.run_journaled(&op, mode, &items, &mut outcome, &mut skipped)?)
-        };
-        self.conclude(&mut outcome, skipped, journal);
-        Ok(outcome)
+        let bytes = files.iter().map(|f| f.expected.size).sum();
+        self.execute(items, skipped, bytes, DeletionMode::RecycleBin)
     }
 
     /// Dossier ou fichier à ignorer en cherchant des doublons : protégé ou exclu par l'utilisateur.
@@ -660,62 +777,7 @@ impl Engine {
             }
         }
 
-        let op = operation_id();
-        let mut outcome = CleanupOutcome {
-            contract: CONTRACT_VERSION,
-            operation_id: op.clone(),
-            mode,
-            requested: unique.len() as u64,
-            moved: 0,
-            bytes_selected,
-            bytes_moved: 0,
-            bytes_freed: 0,
-            skipped: vec![],
-            warning: None,
-        };
-        let mut journal = None;
-        if mode != DeletionMode::Quarantine {
-            if !items.is_empty() {
-                journal =
-                    Some(self.run_journaled(&op, mode, &items, &mut outcome, &mut skipped)?);
-            }
-        } else if !items.is_empty() {
-            let mut manifest = new_manifest(op.clone(), items);
-            self.quarantine
-                .begin(&manifest)
-                .map_err(|e| EngineError::Io(e.to_string()))?;
-            for i in 0..manifest.items.len() {
-                match self.quarantine.move_in(&mut manifest, i) {
-                    Ok(()) => {
-                        outcome.moved += 1;
-                        outcome.bytes_moved += manifest.items[i].size;
-                    }
-                    Err(r) => skipped.push(r),
-                }
-                // Sauvegarde périodique : la reprise sait de toute façon retrouver un élément
-                // `pending` déjà présent dans la quarantaine.
-                if (i + 1) % 200 == 0 {
-                    if let Err(e) = self.quarantine.save(&manifest) {
-                        // Journal impossible à écrire : on arrête le lot, le reste n'est pas touché.
-                        outcome.warning = Some(format!("journal de quarantaine non écrit ({e}) : nettoyage arrêté, l'état sera réconcilié au prochain démarrage"));
-                        let untouched = manifest.items.len() - (i + 1);
-                        skipped.extend(std::iter::repeat_n(SkipReason::IoError, untouched));
-                        break;
-                    }
-                }
-            }
-            if skipped.contains(&SkipReason::Uncertain) && outcome.warning.is_none() {
-                outcome.warning = Some("certains fichiers n'ont pas pu être confirmés en quarantaine : ils restent listés dans Récupération et seront vérifiés au prochain démarrage".into());
-            }
-            if outcome.warning.is_none() {
-                manifest.state = OpState::Complete;
-            }
-            if let Err(e) = self.quarantine.save(&manifest) {
-                outcome.warning = Some(format!("journal de quarantaine non écrit ({e}) : l'état sera réconcilié au prochain démarrage"));
-            }
-        }
-        self.conclude(&mut outcome, skipped, journal);
-        Ok(outcome)
+        self.execute(items, skipped, bytes_selected, mode)
     }
 
     /// « Vider la quarantaine » : seulement les éléments affichés et confirmés (opération +
@@ -813,6 +875,9 @@ impl Engine {
         let out = self
             .quarantine
             .restore(operation_id, only, &|rule_id: &str| {
+                if let Some(r) = self.leftover_roots.iter().find(|r| r.id == rule_id) {
+                    return Some(r.path.clone());
+                }
                 let rule = self.rules.iter().find(|r| r.id == rule_id)?;
                 self.roots.resolve(rule.root)
             })

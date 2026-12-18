@@ -226,6 +226,13 @@ export interface InstalledApp {
   uninstall_blocked?: string | null;
 }
 
+export interface AppRemoval {
+  removed: boolean;
+  scan_id: string | null;
+  leftovers: { id: number; display_path: string; bytes: number; files: number }[];
+  leftovers_error: string | null;
+}
+
 export interface DefenderScan {
   cancelled: boolean;
   threats: { name: string; active: boolean }[];

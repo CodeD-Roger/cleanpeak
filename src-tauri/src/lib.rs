@@ -5,6 +5,7 @@
 //! - les erreurs sont typées (`IpcError { code, message }`), jamais avalées.
 
 use cleanpeak_core::history::HistoryEntry;
+use cleanpeak_core::leftovers::{Leftover, LeftoverView};
 use cleanpeak_core::model::{
     CleanupOutcome, DeletionMode, IpcError, PurgeOutcome, RestoreOutcome, ScanReport,
     CONTRACT_VERSION,
@@ -99,6 +100,7 @@ struct Inner {
     sampler: Mutex<Sampler>,
     storage: Mutex<Option<StorageTree>>,
     duplicates: Mutex<Option<Duplicates>>,
+    leftovers: Mutex<Option<(String, Vec<Leftover>)>>,
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
@@ -824,17 +826,100 @@ async fn apps_list() -> Res<Vec<InstalledApp>> {
     blocking(|| cleanpeak_platform::apps::list().map_err(platform_err)).await
 }
 
-/// Lance le désinstalleur de l'application et attend sa fin. `true` : elle n'est plus installée.
+#[derive(Serialize)]
+struct AppRemoval {
+    /// L'application n'est plus déclarée à Windows.
+    removed: bool,
+    /// Identifie cette recherche de restes ; absent s'il n'y en a pas.
+    scan_id: Option<String>,
+    leftovers: Vec<LeftoverView>,
+    /// Désinstallée, mais la recherche des restes a échoué.
+    leftovers_error: Option<String>,
+}
+
+/// Lance le désinstalleur de l'application, attend sa fin, puis cherche ce qu'il a laissé.
 #[tauri::command]
-async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<bool> {
+async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<AppRemoval> {
     let s = state.0.clone();
     if s.uninstalling.swap(true, Ordering::SeqCst) {
         return Err(err("busy", "une désinstallation est déjà en cours"));
     }
-    let done =
-        blocking(move || cleanpeak_platform::uninstall::run(&id).map_err(platform_err)).await;
+    let inner = s.clone();
+    let done = blocking(move || {
+        let s = inner;
+        // Relevée avant : sa clé de registre disparaît avec elle.
+        let app = cleanpeak_platform::apps::identities()
+            .map_err(platform_err)?
+            .into_iter()
+            .find(|(i, _)| *i == id)
+            .map(|(_, a)| a);
+        let mut out = AppRemoval {
+            removed: cleanpeak_platform::uninstall::run(&id).map_err(platform_err)?,
+            scan_id: None,
+            leftovers: vec![],
+            leftovers_error: None,
+        };
+        let (true, Some(app)) = (out.removed, app) else {
+            return Ok(out);
+        };
+        match cleanpeak_platform::apps::identities()
+            .map_err(platform_err)
+            .and_then(|others| Ok((s.engine()?, others)))
+        {
+            Ok((engine, others)) => {
+                let others: Vec<_> = others.into_iter().map(|(_, a)| a).collect();
+                let found = engine.find_leftovers(&app, &others, &s.settings());
+                if !found.is_empty() {
+                    let scan_id = cleanpeak_core::engine::random_id();
+                    out.leftovers = found.iter().map(|l| l.view.clone()).collect();
+                    out.scan_id = Some(scan_id.clone());
+                    *s.leftovers.lock().unwrap_or_else(|e| e.into_inner()) = Some((scan_id, found));
+                }
+            }
+            Err(e) => out.leftovers_error = Some(e.message),
+        }
+        Ok(out)
+    })
+    .await;
     s.uninstalling.store(false, Ordering::SeqCst);
     done
+}
+
+/// Retire les restes choisis, dans le mode de suppression confirmé par l'utilisateur.
+#[tauri::command]
+async fn leftovers_clean(
+    state: State<'_, AppState>,
+    scan_id: String,
+    ids: Vec<u32>,
+    mode: DeletionMode,
+) -> Res<PersonalTrash> {
+    let s = state.0.clone();
+    blocking(move || {
+        let stale = || err("plan_invalid", "cette recherche n'est plus à jour");
+        // Prise et non copiée : une recherche ne sert qu'une fois.
+        let found = {
+            let mut g = s.leftovers.lock().unwrap_or_else(|e| e.into_inner());
+            match g.take() {
+                Some((id, l)) if id == scan_id => l,
+                other => {
+                    *g = other;
+                    return Err(stale());
+                }
+            }
+        };
+        let ids: std::collections::BTreeSet<u32> = ids.into_iter().collect();
+        let chosen = ids
+            .iter()
+            .map(|i| found.get(*i as usize))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(stale)?;
+        let (outcome, gone) = s
+            .engine()?
+            .clean_leftovers(&chosen, &s.settings(), mode)
+            .map_err(|e| err(e.code(), e.to_string()))?;
+        Ok(PersonalTrash { outcome, gone })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -942,6 +1027,7 @@ pub fn run() {
         .map(|e| {
             e.with_app_check(cleanpeak_platform::system::any_process_running)
                 .with_personal_protected(cleanpeak_platform::roots::system_dirs())
+                .with_leftover_roots(cleanpeak_platform::roots::leftover_roots())
         })
         .map_err(|e| {
             other_instance = e.kind() == std::io::ErrorKind::WouldBlock;
@@ -960,6 +1046,7 @@ pub fn run() {
         sampler: Mutex::new(Sampler::new()),
         storage: Mutex::new(None),
         duplicates: Mutex::new(None),
+        leftovers: Mutex::new(None),
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
@@ -1003,6 +1090,7 @@ pub fn run() {
             personal_trash,
             apps_list,
             app_uninstall,
+            leftovers_clean,
             startup_list,
             startup_set_enabled,
             security_status,

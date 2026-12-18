@@ -9,3 +9,4 @@ Un lot = une mission de revue ciblée (lecture seule). À cocher une fois la rev
 - [ ] Lot 5 — désinstallateur étape 1 : `crates/platform/src/uninstall.rs`, `src/modules/Apps.tsx`
 - [ ] Lot 6 — analyse Microsoft Defender : `crates/platform/src/defender.rs`, `src/modules/Security.tsx`
 - [ ] Lot 7 — doublons et Corbeille pour fichiers personnels : `crates/core/src/personal.rs`, `Engine::recycle_personal`, `personal_trash` (src-tauri), `src/modules/Duplicates.tsx`, `src/modules/live/trash.tsx`
+- [ ] Lot 8 — restes d'applications : `crates/core/src/leftovers.rs`, `Engine::{find_leftovers,clean_leftovers,execute}`, `app_uninstall` / `leftovers_clean` (src-tauri), `src/modules/Leftovers.tsx`

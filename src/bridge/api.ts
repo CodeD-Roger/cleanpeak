@@ -3,6 +3,7 @@
 // fictives et refuse toute mutation : il ne peut rien modifier.
 
 import type {
+  AppRemoval,
   DuplicateReport,
   PersonalTrash,
   DefenderScan,
@@ -115,7 +116,9 @@ export const api = {
   appsList: () => call<InstalledApp[]>("apps_list"),
   startupList: () => call<StartupEntry[]>("startup_list"),
   /** Attend la fin du désinstalleur. `true` : l'application n'est plus installée. */
-  appUninstall: (id: string) => call<boolean>("app_uninstall", { id }),
+  appUninstall: (id: string) => call<AppRemoval>("app_uninstall", { id }),
+  leftoversClean: (scanId: string, ids: number[], mode: DeletionMode) =>
+    call<PersonalTrash>("leftovers_clean", { scanId, ids, mode }),
   /** Analyse rapide de Microsoft Defender : rend la main à la fin (quelques minutes). */
   defenderScan: () => call<DefenderScan>("defender_scan"),
   defenderCancel: () => call<void>("defender_cancel"),

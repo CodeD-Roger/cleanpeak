@@ -28,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "personal_trash",
     "apps_list",
     "app_uninstall",
+    "leftovers_clean",
     "startup_list",
     "startup_set_enabled",
     "security_status",

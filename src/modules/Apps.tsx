@@ -1,12 +1,13 @@
 import { ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../bridge/api";
-import type { InstalledApp } from "../bridge/types";
+import type { AppRemoval, InstalledApp } from "../bridge/types";
 import { Dialog, ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatInstallDate } from "../lib/format";
 import { useStore } from "../app/store";
 import { ROUTE_ICONS } from "./accents";
+import { Leftovers } from "./Leftovers";
 
 /** `initial` : liste déjà lue (et filtrée) par l'écran de résultats. */
 export function Apps({
@@ -21,6 +22,7 @@ export function Apps({
   const [ask, setAsk] = useState<InstalledApp | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [left, setLeft] = useState<{ name: string; removal: AppRemoval } | null>(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"name" | "size">(initialSort);
 
@@ -36,12 +38,17 @@ export function Apps({
     setAsk(null);
     setError(null);
     setResult(null);
+    setLeft(null);
     setRunning(a.id);
     api
       .appUninstall(a.id)
-      .then((removed) => {
-        setResult(t(removed ? "apps.removed" : "apps.stillThere", { name: a.name }));
-        if (!removed) return;
+      .then((r) => {
+        setResult(
+          t(r.removed ? "apps.removed" : "apps.stillThere", { name: a.name }) +
+            (r.leftovers_error ? ` ${t("left.error", { message: r.leftovers_error })}` : r.removed && r.leftovers.length === 0 ? ` ${t("left.clean")}` : ""),
+        );
+        if (!r.removed) return;
+        if (r.leftovers.length > 0) setLeft({ name: a.name, removal: r });
         setApps((l) => l && l.filter((x) => x.id !== a.id));
         onRemoved?.(a.id);
       })
@@ -68,6 +75,7 @@ export function Apps({
       />
       {error ? <ErrorNote error={error} onRetry={load} /> : null}
       <div role="status">{result && <Note>{result}</Note>}</div>
+      {left && <Leftovers key={left.removal.scan_id} name={left.name} removal={left.removal} onClose={() => setLeft(null)} />}
       {!apps && !error && <Skeleton lines={6} />}
       {apps && (
         <>

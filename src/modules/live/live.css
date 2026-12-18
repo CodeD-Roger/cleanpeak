@@ -839,3 +839,7 @@ button.sl-bubble:hover {
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+.left-box {
+  margin: 12px 0 20px;
+}

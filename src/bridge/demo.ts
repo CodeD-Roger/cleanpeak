@@ -283,6 +283,7 @@ export const demo = {
         throw refused("la restauration");
       case "defender_scan":
         throw refused("l'analyse antivirus");
+      case "leftovers_clean":
       case "app_uninstall":
         throw refused("la désinstallation");
       case "startup_set_enabled":

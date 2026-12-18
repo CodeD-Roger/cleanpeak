@@ -8,6 +8,7 @@ import { I18nProvider } from "../../i18n";
 import { activityOf, diskHealth } from "./Activity";
 import { filterApps, filterFiles, packBubbles } from "./facts";
 import { Duplicates, withoutFiles } from "../Duplicates";
+import { Leftovers } from "../Leftovers";
 import { Security } from "../Security";
 import { Startup } from "../Startup";
 import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from ".";
@@ -225,5 +226,28 @@ describe("doublons et Corbeille", () => {
     const r = withoutFiles(report(), [1, 4]);
     expect(r.groups.map((g) => g.files.length)).toEqual([2]);
     expect([r.total_groups, r.wasted_bytes]).toEqual([1, 5]);
+  });
+});
+
+describe("restes d'une application désinstallée", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+  const removal = { removed: true, scan_id: "l1", leftovers: [{ id: 0, display_path: "C:\\A", bytes: 10, files: 1 }, { id: 1, display_path: "C:\\B", bytes: 5, files: 2 }], leftovers_error: null };
+  it("rien n'est coché ; le mode des Réglages est relu et confirmé ; seuls les dossiers choisis partent", async () => {
+    vi.spyOn(api, "settingsGet").mockResolvedValue({ deletion_mode: "permanent" } as Awaited<ReturnType<typeof api.settingsGet>>);
+    const outcome = { contract: 3, operation_id: "x", mode: "permanent", requested: 2, moved: 2, bytes_selected: 5, bytes_moved: 5, bytes_freed: 5, skipped: [], warning: null } as CleanupOutcome;
+    const call = vi.spyOn(api, "leftoversClean").mockResolvedValue({ outcome, gone: [1] });
+    mount(<Leftovers name="Truc" removal={removal} onClose={() => {}} />);
+    const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
+    expect(boxes.some((b) => b.checked)).toBe(false);
+    fireEvent.click(boxes[1]);
+    fireEvent.click(screen.getByText("Retirer les restes"));
+    expect(await screen.findByText("Suppression définitive")).toBeTruthy();
+    expect(call).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByText("Retirer les restes").at(-1)!);
+    expect(await screen.findByText(/2 fichier\(s\) supprimés/)).toBeTruthy();
+    expect(call).toHaveBeenCalledWith("l1", [1], "permanent");
   });
 });

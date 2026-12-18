@@ -326,6 +326,11 @@ async function windows() {
     await shot("applications");
   });
   await test("Applications : désinstallation confirmée, lancée et vérifiée", async () => {
+    const rest = [process.env.APPDATA, process.env.LOCALAPPDATA].map((d) => path.join(d, `Appli ${tag}`));
+    for (const d of rest) {
+      fs.mkdirSync(d);
+      fs.writeFileSync(path.join(d, "reglages.ini"), "x");
+    }
     const left = async () => (await invoke("apps_list")).some((x) => x.name === `Appli ${tag}`);
     await until("le bouton", `const b = [...document.querySelectorAll('${VIEW} button')].find(b => b.getAttribute("aria-label") === arguments[0]); if (!b || b.disabled) return false; b.click(); return true;`, [`Désinstaller : Appli ${tag}`]);
     await until("la confirmation", "return !!document.querySelector('dialog[open]')");
@@ -334,6 +339,17 @@ async function windows() {
     await click("Désinstaller", "dialog");
     await seen("est désinstallée", 60_000);
     assert(!(await left()), "toujours inscrite au registre");
+    // Ses restes : proposés, non cochés ; seul celui qu'on coche part, en quarantaine.
+    await seen(`Restes de « Appli ${tag} »`);
+    await shot("restes");
+    await js("[...document.querySelectorAll('.left-box label')].find(l => l.innerText.includes('Roaming')).querySelector('input').click()");
+    await click("Retirer les restes", VIEW);
+    await click("Retirer les restes", "dialog");
+    await seen("1 fichier(s) mis en quarantaine");
+    assert(!fs.existsSync(rest[0]) && fs.existsSync(rest[1]), "mauvais dossier retiré");
+    const op = (await invoke("quarantine_list")).operations[0];
+    const back = await invoke("quarantine_restore", { operationId: op.operation_id, items: null });
+    assert(back.restored === 1 && fs.existsSync(path.join(rest[0], "reglages.ini")), `non restauré : ${JSON.stringify(back)}`);
     await refused("app_uninstall", { id: "user:..\\..\\x" }, "platform");
   });
   await test("Performances : état activé / désactivé exact", async () => {

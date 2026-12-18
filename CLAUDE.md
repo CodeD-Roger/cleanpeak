@@ -976,5 +976,12 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   (`roots::system_dirs`, `Protected`) ; liste absente = tout refusé. `scan_id` lie l'action à l'analyse.
   Écrans : `src/modules/Duplicates.tsx`, `src/modules/live/trash.tsx` (aussi dans « Plus gros fichiers »).
   Télescope reste en lecture seule (il liste des dossiers, pas des fichiers).
-- **Reste sur Windows** : restes d'applications, corbeille/journaux dans
+- **Restes d'applications (18/12)** : `crates/core/src/leftovers.rs` (dossiers au nom EXACT de l'application,
+  ou éditeur\\nom, ou dossier d'installation déclaré ; rien si une autre application porte le nom ou occupe le
+  dossier), `Engine::clean_leftovers` (mode des Réglages ; identifiants `leftover_*` écrits dans la
+  quarantaine : ne jamais les renommer), `src/modules/Leftovers.tsx`. Pas encore : registre, raccourcis,
+  services, tâches planifiées, Store.
+- **CI, essai rapide** : `gh workflow run ci.yml --ref <branche> -f app_run=<id d'un run>` rejoue le bout en
+  bout Windows sur un installateur déjà construit (~5 min au lieu de ~25).
+- **Reste sur Windows** : registre et raccourcis des restes, Store, corbeille/journaux dans
   Nettoyage, suppression depuis Mes fichiers inutiles / Télescope, Entretien intelligent sur 5 modules.

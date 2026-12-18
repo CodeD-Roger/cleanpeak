@@ -92,6 +92,66 @@ pub fn system_dirs() -> std::io::Result<Vec<PathBuf>> {
     }
 }
 
+/// Où chercher les restes d'une application désinstallée. Les identifiants sont écrits dans la
+/// quarantaine : ne jamais les renommer, la restauration en dépend.
+pub fn leftover_roots() -> Vec<cleanpeak_core::leftovers::LeftoverRoot> {
+    #[cfg(windows)]
+    {
+        use cleanpeak_core::leftovers::LeftoverRoot;
+        use windows_sys::Win32::UI::Shell::{
+            FOLDERID_LocalAppDataLow, FOLDERID_ProgramData, FOLDERID_ProgramFiles,
+            FOLDERID_ProgramFilesX86, FOLDERID_RoamingAppData,
+        };
+        let local = local_app_data();
+        [
+            (
+                "leftover_programs",
+                known_folder(&FOLDERID_ProgramFiles),
+                true,
+            ),
+            (
+                "leftover_programs_x86",
+                known_folder(&FOLDERID_ProgramFilesX86),
+                true,
+            ),
+            (
+                "leftover_user_programs",
+                local.as_ref().map(|p| p.join("Programs")),
+                true,
+            ),
+            ("leftover_local", local, false),
+            (
+                "leftover_locallow",
+                known_folder(&FOLDERID_LocalAppDataLow),
+                false,
+            ),
+            (
+                "leftover_roaming",
+                known_folder(&FOLDERID_RoamingAppData),
+                false,
+            ),
+            (
+                "leftover_program_data",
+                known_folder(&FOLDERID_ProgramData),
+                false,
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(id, path, programs)| {
+            Some(LeftoverRoot {
+                id,
+                path: path?,
+                programs,
+            })
+        })
+        .collect()
+    }
+    #[cfg(not(windows))]
+    {
+        vec![]
+    }
+}
+
 /// Variable d'environnement contenant un chemin absolu, sinon `None`.
 fn env_dir(var: &str) -> Option<PathBuf> {
     std::env::var_os(var)

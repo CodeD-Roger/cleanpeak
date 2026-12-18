@@ -7,6 +7,7 @@
 // Hors Windows, la logique pure ne sert qu'aux tests.
 #![cfg_attr(not(windows), allow(dead_code))]
 use crate::types::{AppSource, InstalledApp, PlatformError};
+use cleanpeak_core::leftovers::AppIdentity;
 use std::collections::{HashMap, HashSet};
 
 /// Valeur de registre, indépendante de `winreg` (partagée avec `startup`).
@@ -105,6 +106,37 @@ pub(crate) fn dedup(apps: Vec<InstalledApp>) -> Vec<InstalledApp> {
     out
 }
 
+/// Nom, éditeur et dossier déclarés, pour chercher ses restes ou protéger ceux des autres. Les
+/// entrées masquées à l'utilisateur (composants système) comptent : leurs dossiers sont occupés.
+pub(crate) fn identity(values: &RegValues) -> Option<AppIdentity> {
+    Some(AppIdentity {
+        name: get_str(values, "DisplayName")?.to_string(),
+        publisher: get_str(values, "Publisher").map(str::to_string),
+        install_location: get_str(values, "InstallLocation")
+            .map(|p| p.trim_matches('"').trim())
+            .filter(|p| !p.is_empty())
+            .map(Into::into),
+    })
+}
+
+/// Toutes les applications déclarées à Windows, avec leur identifiant.
+pub fn identities() -> Result<Vec<(String, AppIdentity)>, PlatformError> {
+    #[cfg(windows)]
+    {
+        let mut out = vec![];
+        win::each(&mut |source, sub, values| {
+            if let Some(i) = identity(values) {
+                out.push((format!("{}:{sub}", source_key(source)), i));
+            }
+        })?;
+        Ok(out)
+    }
+    #[cfg(not(windows))]
+    {
+        Err(PlatformError::Unsupported)
+    }
+}
+
 pub fn list() -> Result<Vec<InstalledApp>, PlatformError> {
     #[cfg(windows)]
     {
@@ -175,12 +207,25 @@ pub(crate) mod win {
     }
 
     pub(super) fn list() -> Result<Vec<InstalledApp>, PlatformError> {
+        let mut apps = Vec::new();
+        each(&mut |source, sub, values| {
+            if let Some(mut app) = entry_to_app(source, sub, values) {
+                app.uninstall_blocked = crate::uninstall::win::plan_for(sub, values).err();
+                apps.push(app);
+            }
+        })?;
+        Ok(dedup(apps))
+    }
+
+    /// Parcourt les sous-clés `Uninstall` lisibles des trois sources.
+    pub(super) fn each(
+        f: &mut dyn FnMut(AppSource, &str, &RegValues),
+    ) -> Result<(), PlatformError> {
         let sources = [
             (HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY, AppSource::MachineX64),
             (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, AppSource::MachineX86),
             (HKEY_CURRENT_USER, 0, AppSource::User),
         ];
-        let mut apps = Vec::new();
         for (root, view, source) in sources {
             let key = open_read(root, UNINSTALL, view).map_err(|e| {
                 PlatformError::Failed(format!(
@@ -201,13 +246,10 @@ pub(crate) mod win {
                 let Ok(values) = read_values(&k) else {
                     continue;
                 };
-                if let Some(mut app) = entry_to_app(source, &sub, &values) {
-                    app.uninstall_blocked = crate::uninstall::win::plan_for(&sub, &values).err();
-                    apps.push(app);
-                }
+                f(source, &sub, &values);
             }
         }
-        Ok(dedup(apps))
+        Ok(())
     }
 }
 
@@ -245,6 +287,22 @@ mod tests {
         assert_eq!(a.version.as_deref(), Some("24.08"));
         assert_eq!(a.install_date.as_deref(), Some("20241130"));
         assert_eq!(a.estimated_size, Some(5_000 * 1024));
+    }
+
+    #[test]
+    fn identite_pour_les_restes() {
+        let v = vals(&[
+            ("DisplayName", s("Truc")),
+            ("Publisher", s("Acme")),
+            ("InstallLocation", s("\"C:\\Truc\"")),
+            ("SystemComponent", RegVal::Dword(1)),
+        ]);
+        let i = identity(&v).unwrap();
+        assert_eq!(i.name, "Truc");
+        assert_eq!(i.install_location, Some("C:\\Truc".into()));
+        let v = vals(&[("DisplayName", s("Truc")), ("InstallLocation", s(" "))]);
+        assert_eq!(identity(&v).unwrap().install_location, None);
+        assert!(identity(&vals(&[])).is_none());
     }
 
     #[test]

@@ -4,6 +4,7 @@
 pub mod engine;
 pub mod history;
 pub mod journal;
+pub mod leftovers;
 pub mod model;
 pub mod personal;
 pub mod quarantine;
