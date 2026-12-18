@@ -8,19 +8,22 @@ import { formatBytes, formatInstallDate } from "../lib/format";
 import { useStore } from "../app/store";
 import { ROUTE_ICONS } from "./accents";
 
-export function Apps() {
+/** `initial` : liste déjà lue (et filtrée) par l'écran de résultats. */
+export function Apps({ initial, initialSort = "name" }: { initial?: InstalledApp[]; initialSort?: "name" | "size" } = {}) {
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
-  const [apps, setApps] = useState<InstalledApp[] | null>(null);
+  const [apps, setApps] = useState<InstalledApp[] | null>(initial ?? null);
   const [error, setError] = useState<unknown>(null);
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<"name" | "size">("name");
+  const [sort, setSort] = useState<"name" | "size">(initialSort);
 
   const load = useCallback(() => {
     setError(null);
     api.appsList().then(setApps).catch(setError);
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => {
+    if (!initial) load();
+  }, [initial, load]);
 
   const f = q.trim().toLowerCase();
   const list = (apps ?? [])

@@ -9,19 +9,19 @@ import { useStore } from "../app/store";
 import { ROUTE_ICONS } from "./accents";
 
 export interface StorageProps {
-  /** Lance l'analyse du dossier personnel à l'ouverture (clic « Analyser » de l'accueil). */
-  autoStart?: boolean;
+  /** Analyse déjà faite par l'écran de résultats. */
+  initial?: { summary: StorageSummary; level: StorageLevel; files: FileView[] };
   initialTab?: "folders" | "files";
   title?: string;
   subtitle?: string;
 }
 
-export function Storage({ autoStart = false, initialTab = "folders", title, subtitle }: StorageProps = {}) {
+export function Storage({ initial, initialTab = "folders", title, subtitle }: StorageProps = {}) {
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
-  const [summary, setSummary] = useState<StorageSummary | null>(null);
-  const [level, setLevel] = useState<StorageLevel | null>(null);
-  const [top, setTop] = useState<FileView[]>([]);
+  const [summary, setSummary] = useState<StorageSummary | null>(initial?.summary ?? null);
+  const [level, setLevel] = useState<StorageLevel | null>(initial?.level ?? null);
+  const [top, setTop] = useState<FileView[]>(initial?.files ?? []);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -58,13 +58,8 @@ export function Storage({ autoStart = false, initialTab = "folders", title, subt
     }
   };
 
-  const started = useRef(false);
   useEffect(() => {
     alive.current = true;
-    if (autoStart && !started.current) {
-      started.current = true;
-      void start("home");
-    }
     return () => {
       alive.current = false;
       // Vue quittée pendant l'analyse : on l'arrête, sinon la suivante serait refusée (« busy »).
@@ -75,7 +70,6 @@ export function Storage({ autoStart = false, initialTab = "folders", title, subt
         }
       }, 0);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const reveal = (kind: "folder" | "file", id: number) => api.storageReveal(kind, id).catch(setError);

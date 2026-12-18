@@ -36,6 +36,7 @@ export const ROUTE_MODULE: Record<Route, Cmm5Module> = {
   optimization: "performance",
   monitor: "neutral",
   recovery: "neutral",
+  activity: "neutral",
   settings: "neutral",
 };
 
@@ -46,7 +47,8 @@ const SIDEBAR = glob(
   import.meta.glob<string>("./assets/sidebar/*.png", { eager: true, query: "?url", import: "default" }),
   "sidebar",
 );
-const BULLETS = glob(
+/** Pictogrammes du bundle (cartes et puces). */
+export const BULLET_ICONS = glob(
   import.meta.glob<string>("./assets/bullets/*.png", { eager: true, query: "?url", import: "default" }),
   "bullets",
 );
@@ -75,7 +77,7 @@ export interface IntroSpec {
   bullets: IntroBullet[];
 }
 
-const b = (icon: string, key: string): IntroBullet => ({ icon: BULLETS(`${icon}.png`), key });
+const b = (icon: string, key: string): IntroBullet => ({ icon: BULLET_ICONS(`${icon}.png`), key });
 
 /** Écrans d'accueil (titre, sous-titre, trois ou quatre puces) — kit presse `cmm.<module>.intro.jpg`. */
 export const INTROS: Partial<Record<Cmm5Module, IntroSpec>> = {

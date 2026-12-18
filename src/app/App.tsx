@@ -16,7 +16,7 @@ import { Monitor } from "../modules/Monitor";
 // Protection, Performances, Applications, Mes fichiers inutiles et Télescope : accueil CMM 5, puis
 // écran branché sur le moteur (src/modules/live). Les vues `*-cmm5/` de la Vague 3, sans pilote,
 // restent sur disque, plus montées (règle projet : ne rien supprimer sans accord).
-import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from "../modules/live";
+import { ActivityView, ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from "../modules/live";
 import { Recovery } from "../modules/Recovery";
 import { Settings } from "../modules/Settings";
 import { Sidebar } from "./Sidebar";
@@ -178,6 +178,7 @@ function ShellInner() {
     spacelens: <SpaceLensLive />,
     cloud: <SoonIntroView module="cloud" />,
     tools: <ToolsView />,
+    activity: <ActivityView />,
     monitor: <Monitor />,
     apps: <ApplicationsLive />,
     startup: <PerformanceLive />,

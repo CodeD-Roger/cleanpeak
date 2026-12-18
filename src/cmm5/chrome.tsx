@@ -23,7 +23,7 @@ export interface ChromeSpec {
   /** Bouton « Recommencer » à gauche de la barre de titre. Absent → pas de bouton. */
   back?: { label: string; onClick: () => void; icon?: "chevron" | "restart" };
   /** Pastille d'état sur l'icône du module dans le rail (analyse en cours, terminé). */
-  badge?: "progress" | "done" | "attention" | null;
+  badge?: "progress" | "done" | "attention" | "ready" | null;
   /** Progression 0..1 de la pastille `progress` (camembert), si connue. */
   badgeProgress?: number | null;
 }

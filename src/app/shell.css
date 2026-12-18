@@ -252,6 +252,10 @@
 .cp-dot.cm-badge-progress {
   background: conic-gradient(#fff calc(var(--p, 0.08) * 360deg), #ffffff59 0);
 }
+/* Résultats prêts : point blanc (kit `cmm.<module>.scan.results.jpg`). */
+.cp-dot.cm-badge-ready {
+  background: #f4efff;
+}
 .cp-dot.cm-badge-done {
   border-radius: 0;
   box-shadow: none;

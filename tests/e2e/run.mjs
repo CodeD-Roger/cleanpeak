@@ -214,16 +214,25 @@ async function common() {
     await test(`${entry} : analyse réelle du dossier personnel`, async () => {
       await nav(entry);
       await click("Analyser");
-      await seen("dossiers illisibles", 80_000);
-      if (id === "fichiers") await seen(path.basename(big));
-      else {
+      await until("les résultats", `return !!document.querySelector("${VIEW} :is(.lb, .sl)")`, [], 80_000);
+      await shot(`${id}-resultats`);
+      if (id === "fichiers") {
+        await click("Examiner les plus gros");
+        await seen(path.basename(big));
+        await shot(`${id}-examen`);
+        await click("Retour");
+      } else {
         const l = await invoke("storage_level", { id: 0 });
         assert(l.children.length > 0, "aucun dossier");
         const sum = l.children.reduce((a, c) => a + c.size, 0) + l.own_files_bytes;
         assert(sum === l.crumbs[0].size, "la somme des dossiers ne fait pas le total");
         await seen(l.children[0].name);
+        const deep = l.children.find((c) => c.has_children);
+        await until("la bulle", `const b = [...document.querySelectorAll(".sl-list li > button")].find(x => x.innerText.includes(arguments[0])); if (b) { b.click(); } return !!b;`, [deep.name]);
+        await click("Ouvrir");
+        await until("le sous-dossier", "return document.querySelectorAll('.sl-crumbs span').length === 2");
+        await shot(`${id}-sous-dossier`);
       }
-      await shot(id);
       await click("Recommencer");
       await seen("Analyser");
     });
@@ -267,6 +276,9 @@ async function windows() {
   await test("Applications : une application inscrite au registre apparaît", async () => {
     await nav("Applications");
     await click("Analyser");
+    await seen("applications sur votre PC");
+    await shot("applications-resultats");
+    await click("Gérer mes applications");
     await seen(`Appli ${tag}`);
     const a = (await invoke("apps_list")).find((x) => x.name === `Appli ${tag}`);
     assert(a.estimated_size === 2048 * 1024 && a.source === "user", JSON.stringify(a));
@@ -275,6 +287,9 @@ async function windows() {
   await test("Performances : état activé / désactivé exact", async () => {
     await nav("Performances");
     await click("Analyser");
+    await seen("avec votre PC");
+    await shot("performances-resultats");
+    await click("Voir tous les éléments");
     await seen(`${tag}-on`);
     const l = await invoke("startup_list");
     const st = (n) => l.find((x) => x.name === `${tag}-${n}`)?.enabled;
@@ -285,7 +300,10 @@ async function windows() {
   await test("Protection : antivirus, Defender et pare-feu lus", async () => {
     await nav("Protection");
     await click("Analyser");
-    await seen("Pare-feu", 40_000);
+    await until("les cartes", `return !!document.querySelector("${VIEW} .lb")`, [], 40_000);
+    await shot("protection-resultats");
+    await click("Examiner la protection");
+    await seen("Pare-feu");
     const s = await invoke("security_status");
     assert(s.firewall.length === 3, JSON.stringify(s));
     await shot("protection");

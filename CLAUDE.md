@@ -935,3 +935,9 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   macOS = tests Rust + lancement (pas de WebDriver pour WKWebView).
 - **Demande ajoutée par CodeD-Roger (18/12)** : les écrans de RÉSULTATS de chaque module doivent être les plus
   fidèles possible à CleanMyMac (kit presse `…/2026-12-18-recherche-videos/presse/kit/`), pas seulement les accueils.
+- **Écrans de résultats fidèles au kit (18/12)** : `src/modules/live/` = `LiveModule` (accueil → analyse →
+  résultats → examen), `Board` (gabarit 1 grande carte + 2-3 empilées, commun à 4 modules), `SpaceLens`
+  (liste + bulles `packBubbles`), `Activity` (tableau de bord « Mon activité », route `activity`),
+  `facts.ts` (chiffres des cartes, purs et testés). Une carte sans donnée réelle n'est pas affichée.
+  Encore « Bientôt » : Nettoyage cloud seulement (aucun moteur).
+- macOS : lancement réel vérifié en CI (capture d'écran, artefact `e2e-macos`).

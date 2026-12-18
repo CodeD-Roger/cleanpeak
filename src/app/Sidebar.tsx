@@ -42,7 +42,7 @@ export const MODULES: Entry[] = [
 export const FOOT: Entry[] = [
   { key: "menu.cmm5.toolbox", slug: "tools", route: "tools" },
   // Journal réel des analyses, nettoyages et restaurations.
-  { key: "cm.menu.myActivity", icon: activityIcon, route: "recovery" },
+  { key: "cm.menu.myActivity", icon: activityIcon, route: "activity", also: ["recovery"] },
 ];
 
 function Item({ e, t }: { e: Entry; t: T }) {

@@ -5,6 +5,8 @@ import { api } from "../../bridge/api";
 import type { AppInfo } from "../../bridge/types";
 import { StoreProvider } from "../../app/store";
 import { I18nProvider } from "../../i18n";
+import { activityOf, diskHealth } from "./Activity";
+import { filterApps, filterFiles, packBubbles } from "./facts";
 import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from ".";
 
 const info = (on: boolean): AppInfo => ({
@@ -60,11 +62,12 @@ describe("modules branchés sur le moteur", () => {
     const spy = vi.spyOn(api, "storageScan");
     const a = mount(<ClutterLive />, false);
     scan();
-    expect(await screen.findByText("vacances-2025.mp4", {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Examiner les plus gros" }, { timeout: 3000 }));
+    expect(screen.getByText("vacances-2025.mp4")).toBeTruthy();
     a.unmount();
     mount(<SpaceLensLive />, false);
     scan();
-    expect(await screen.findByText("AppData", {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^AppData,/ }, { timeout: 3000 })).toBeTruthy();
     expect(spy.mock.calls).toEqual([["home"], ["home"]]);
   });
 
@@ -87,5 +90,36 @@ describe("modules branchés sur le moteur", () => {
     v.unmount();
     mount(<ToolsView />, false);
     expect((screen.getByRole("button", { name: "Corbeille" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("faits affichés par les cartes", () => {
+  it("bulles : jamais de chevauchement, toutes dans le cadre", () => {
+    for (const sizes of [[5], [10, 9, 8, 1, 0], [100, 40, 40, 20, 5, 5, 1, 1, 1], Array(9).fill(3)]) {
+      const b = packBubbles(sizes);
+      expect(b.length).toBe(sizes.length);
+      b.forEach((p, i) => {
+        expect(Math.min(p.x - p.r, p.y - p.r)).toBeGreaterThan(-0.001);
+        expect(Math.max(p.x + p.r, p.y + p.r)).toBeLessThan(100.001);
+        for (const q of b.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThanOrEqual(p.r + q.r);
+      });
+    }
+  });
+  it("applications récentes : date absente ou invalide jamais comptée", () => {
+    const now = Date.UTC(2026, 11, 18);
+    const mk = (install_date: string | null) => ({ id: "x", name: "x", publisher: null, version: null, install_date, estimated_size: null, source: "user" as const });
+    expect(filterApps([mk("20261201"), mk("20250101"), mk(null), mk("abc")], "recent", now).length).toBe(1);
+    expect(filterApps([mk(null)], "heavy", now)).toEqual([]);
+  });
+  it("fichiers anciens : date inconnue jamais comptée", () => {
+    const f = (modified: number | null) => ({ id: 0, name: "a.zip", folder: "", size: 1, modified });
+    expect(filterFiles([f(null), f(1), f(Date.now() / 1000)], "old").length).toBe(1);
+    expect(filterFiles([f(null)], "archives").length).toBe(1);
+  });
+  it("activité : totaux du journal, disque inconnu = pas d'état inventé", () => {
+    const e = (kind: "scan" | "cleanup", bytes_moved: number) => ({ id: "", at: 5, kind, status: "ok" as const, files: 1, bytes_selected: 0, bytes_moved, bytes_freed: 0, skipped: [], error: null });
+    expect(activityOf([e("scan", 0), e("cleanup", 7), e("cleanup", 3)])).toMatchObject({ scans: 1, cleanups: 2, cleanedBytes: 10, freedBytes: 0, since: 5 });
+    expect(activityOf([])).toMatchObject({ since: null, lastScan: null });
+    expect(diskHealth(null)).toBeNull();
   });
 });

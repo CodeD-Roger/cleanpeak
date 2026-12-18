@@ -1,63 +1,292 @@
-// Écrans réels des modules CMM 5 : chacun reprend la vue Windows existante (Security, Startup, Apps,
-// Storage) derrière l'accueil du module.
+// Écrans réels des modules CMM 5 : accueil → analyse → cartes du kit presse → examen détaillé (vue
+// Windows existante : Security, Startup, Apps, Storage). Aucune carte sans donnée réelle.
 
 import { useState } from "react";
 import { api } from "../../bridge/api";
-import type { SystemPanel } from "../../bridge/types";
+import type {
+  FileView,
+  InstalledApp,
+  SecurityStatus,
+  StartupEntry,
+  StorageLevel,
+  StorageSummary,
+  SystemPanel,
+} from "../../bridge/types";
 import { useStore, type Route } from "../../app/store";
 import { useChrome } from "../../cmm5/chrome";
+import { BULLET_ICONS, INTROS, type Cmm5Module } from "../../cmm5/modules";
 import { ErrorNote, PageHead } from "../../components/ui";
 import { useI18n } from "../../i18n";
+import { formatBytes, formatNumber } from "../../lib/format";
 import { Apps } from "../Apps";
+import { securityLevel } from "../Home";
 import { Security } from "../Security";
 import { Startup } from "../Startup";
 import { Storage } from "../Storage";
+import { Board, type BoardCard } from "./Board";
+import { filterApps, filterFiles, filterStartup, sum, type AppFilter, type FileFilter, type StartFilter } from "./facts";
 import { LiveModule } from "./LiveModule";
+import { SpaceLens } from "./SpaceLens";
+
+export { ActivityView } from "./Activity";
+
+const bullet = (m: Cmm5Module, i: number) => INTROS[m]?.bullets[i]?.icon;
+/** Clé au singulier (`.one`) quand il n'y a qu'un élément. */
+const pl = (key: string, n: number) => (n === 1 ? `${key}.one` : key);
+const art = (name: string) => BULLET_ICONS(`${name}.png`);
 
 export function ProtectionLive() {
-  const { info } = useStore();
+  const { t, locale } = useI18n();
+  const { info, demo } = useStore();
+  const [error, open] = usePanel();
+  const panel = { label: t("cm.live.open"), primary: true, disabled: !info.capabilities.panels || demo, onClick: () => open("windows_security") };
   return (
-    <LiveModule module="protection" available={info.capabilities.security}>
-      <Security />
-    </LiveModule>
+    <LiveModule<SecurityStatus>
+      module="protection"
+      hero="protection"
+      available={info.capabilities.security}
+      scanTitle={t("cm.live.pr.scanning")}
+      load={() => api.securityStatus()}
+      detail={(s) => <Security initial={s} />}
+      alert={(s) => securityLevel(s) !== "ok"}
+      results={(s, review) => {
+        const level = securityLevel(s);
+        const on = s.firewall.filter((f) => f.enabled === true).length;
+        const av = s.antivirus.filter((a) => a.enabled === true);
+        const d = s.defender;
+        const look = (id: string) => ({ label: t("cm.card.review"), onClick: () => review(id) });
+        const cards: BoardCard[] = [
+          {
+            id: "av",
+            title: av.length ? t("cm.live.pr.avOn", { name: av[0].name }) : s.antivirus.length ? t("cm.live.pr.avOff") : t("cm.live.pr.avUnknown"),
+            text: t(av.length ? "cm.live.pr.avOnText" : "cm.live.pr.avOffText"),
+            icons: [bullet("protection", 1), bullet("protection", 0), bullet("protection", 2)],
+            actions: [look("av"), panel],
+          },
+          {
+            id: "fw",
+            title: s.firewall.length ? t("cm.live.pr.fw", { on, count: s.firewall.length }) : t("cm.live.pr.fwUnknown"),
+            text: t("cm.live.pr.fwText"),
+            icons: [bullet("protection", 1)],
+            actions: [look("fw")],
+          },
+        ];
+        if (d?.signature_age_days != null)
+          cards.push({ id: "sig", title: t("cm.live.pr.sig", { days: d.signature_age_days }), icons: [art("malware-removal")], actions: [look("sig")] });
+        if (d?.quick_scan_age_days != null)
+          cards.push({ id: "scan", title: t("cm.live.pr.quick", { days: d.quick_scan_age_days }), icons: [art("quick-scan")], actions: [look("scan")] });
+        return (
+          <Board
+            title={t(`cm.live.pr.${level}`)}
+            action={{ label: t("cm.live.pr.all"), onClick: () => review("all") }}
+            cards={cards}
+            note={error ?? (s.errors.length ? t("cm.live.pr.partial", { count: formatNumber(s.errors.length, locale) }) : null)}
+          />
+        );
+      }}
+    />
   );
 }
 
 export function PerformanceLive() {
-  const { info } = useStore();
+  const { t, locale } = useI18n();
+  const { info, demo } = useStore();
+  const [error, open] = usePanel();
+  const panels = info.capabilities.panels && !demo;
   return (
-    <LiveModule module="performance" available={info.capabilities.startup}>
-      <Startup />
-    </LiveModule>
+    <LiveModule<StartupEntry[]>
+      module="performance"
+      hero="performance"
+      available={info.capabilities.startup}
+      scanTitle={t("cm.live.pf.scanning")}
+      load={() => api.startupList()}
+      detail={(l, key) => <Startup initial={filterStartup(l, key as StartFilter)} />}
+      results={(l, review) => {
+        const n = (f: StartFilter) => filterStartup(l, f).length;
+        const card = (f: StartFilter, icons: (string | undefined)[], extra: BoardCard["actions"] = []): BoardCard => ({
+          id: f,
+          title: t(pl(`cm.live.pf.${f}`, n(f)), { count: formatNumber(n(f), locale) }),
+          text: t(`cm.live.pf.${f}Text`),
+          icons,
+          actions: [{ label: t("cm.card.review"), onClick: () => review(f) }, ...extra],
+        });
+        return (
+          <Board
+            title={l.length ? t(pl("cm.live.pf.title", l.length), { count: formatNumber(l.length, locale) }) : t("cm.live.pf.none")}
+            action={{ label: t("cm.live.pf.all"), onClick: () => review("all") }}
+            note={error}
+            cards={[
+              card("on", [art("maintenance-tasks"), art("login-items"), art("launch-agents")], [
+                { label: t("cm.live.manage"), primary: true, disabled: !panels, onClick: () => open("startup_apps") },
+              ]),
+              card("off", [art("login-items")]),
+              card("common", [art("launch-agents")]),
+            ]}
+          />
+        );
+      }}
+    />
   );
 }
 
 export function ApplicationsLive() {
-  const { info } = useStore();
+  const { t, locale } = useI18n();
+  const { info, demo } = useStore();
+  const [error, open] = usePanel();
+  const panels = info.capabilities.panels && !demo;
   return (
-    <LiveModule module="applications" available={info.capabilities.apps}>
-      <Apps />
-    </LiveModule>
+    <LiveModule<InstalledApp[]>
+      module="applications"
+      hero="applications"
+      available={info.capabilities.apps}
+      scanTitle={t("cm.live.ap.scanning")}
+      load={() => api.appsList()}
+      detail={(l, key) => <Apps initial={filterApps(l, key as AppFilter)} initialSort={key === "heavy" ? "size" : "name"} />}
+      results={(l, review) => {
+        const heavy = filterApps(l, "heavy");
+        const size = formatBytes(sum(heavy.map((a) => a.estimated_size)), locale);
+        const card = (f: AppFilter, icon: string): BoardCard | null => {
+          const n = filterApps(l, f).length;
+          return n === 0
+            ? null
+            : {
+                id: f,
+                title: t(pl(`cm.live.ap.${f}`, n), { count: formatNumber(n, locale) }),
+                text: f === "recent" ? t("cm.live.ap.recentText") : undefined,
+                icons: [art(icon)],
+                actions: [{ label: t("cm.card.review"), onClick: () => review(f) }],
+              };
+        };
+        const cards: (BoardCard | null)[] = [
+          heavy.length === 0
+            ? null
+            : {
+                id: "heavy",
+                title: t(pl("cm.live.ap.heavy", heavy.length), { count: formatNumber(heavy.length, locale), size }),
+                text: t("cm.live.ap.heavyText"),
+                icons: [art("updater"), art("uninstaller"), art("app-leftovers")],
+                actions: [
+                  { label: t("cm.card.review"), onClick: () => review("heavy") },
+                  { label: t("cm.live.uninstall"), primary: true, disabled: !panels, onClick: () => open("installed_apps") },
+                ],
+              },
+          card("recent", "updater"),
+          card("x86", "app-leftovers"),
+          card("nopublisher", "uninstaller"),
+        ];
+        return (
+          <Board
+            title={t(pl("cm.live.ap.title", l.length), { count: formatNumber(l.length, locale) })}
+            action={{ label: t("cm.live.ap.all"), onClick: () => review("all") }}
+            cards={cards.filter((c) => c !== null)}
+            note={error}
+          />
+        );
+      }}
+    />
   );
 }
 
-/** Analyse de dossiers en lecture seule : disponible sur les trois systèmes. */
+type Clutter = { summary: StorageSummary; files: FileView[]; level: StorageLevel };
+
+/** Analyse du dossier personnel, en lecture seule : disponible sur les trois systèmes. */
+function useHomeScan() {
+  const { t, locale } = useI18n();
+  return async (progress: (text: string) => void): Promise<Clutter | null> => {
+    const un = await api.onStorageProgress(([count, bytes]) =>
+      progress(t("storage.progress", { count: formatNumber(count, locale), size: formatBytes(bytes, locale) })),
+    );
+    try {
+      const summary = await api.storageScan("home");
+      if (!summary) return null;
+      const [files, level] = await Promise.all([api.storageTopFiles(), api.storageLevel(summary.root_id)]);
+      return { summary, files, level };
+    } finally {
+      un();
+    }
+  };
+}
+
 export function ClutterLive() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const load = useHomeScan();
   return (
-    <LiveModule module="myclutter" available>
-      <Storage autoStart initialTab="files" title={t("cm.mc.title")} />
-    </LiveModule>
+    <LiveModule<Clutter>
+      module="myclutter"
+      hero="storage"
+      available
+      scanTitle={t("cm.live.mc.scanning")}
+      load={load}
+      stop={() => api.storageCancel()}
+      detail={(d, key) => (
+        <Storage
+          initial={{ summary: d.summary, level: d.level, files: filterFiles(d.files, key as FileFilter) }}
+          initialTab={key === "folder" ? "folders" : "files"}
+          title={t("cm.mc.title")}
+        />
+      )}
+      results={(d, review) => {
+        const top = d.level.children[0];
+        const card = (f: FileFilter, icons: string[], text?: string): BoardCard | null => {
+          const l = filterFiles(d.files, f);
+          if (l.length === 0) return null;
+          const v = { count: formatNumber(l.length, locale), size: formatBytes(sum(l.map((x) => x.size)), locale) };
+          return { id: f, title: t(f === "all" ? pl("cm.live.mc.all", l.length) : `cm.live.mc.${f}`, v), text, icons: icons.map(art), actions: [{ label: t("cm.card.review"), onClick: () => review(f) }] };
+        };
+        const cards: (BoardCard | null)[] = [
+          card("all", ["downloads", "large-old-files", "similar-files"], t("cm.live.mc.allText")),
+          top
+            ? {
+                id: "folder",
+                title: t("cm.live.mc.folder", { name: top.name, size: formatBytes(top.size, locale) }),
+                text: t("cm.live.mc.folderText"),
+                icons: [art("review-large-folders")],
+                actions: [{ label: t("cm.card.review"), onClick: () => review("folder") }],
+              }
+            : null,
+          card("old", ["large-old-files"]),
+          card("archives", ["downloads"]) ?? card("videos", ["similar-files"]),
+        ];
+        const s = d.summary;
+        return (
+          <Board
+            title={t("cm.live.mc.title", { count: formatNumber(s.files, locale), size: formatBytes(s.total_bytes, locale) })}
+            action={{ label: t("cm.live.mc.review"), onClick: () => review("all") }}
+            cards={cards.filter((c) => c !== null)}
+            note={s.cancelled ? t("storage.cancelled") : s.truncated ? t("storage.truncated") : null}
+          />
+        );
+      }}
+    />
   );
 }
 
 export function SpaceLensLive() {
   const { t } = useI18n();
+  const load = useHomeScan();
   return (
-    <LiveModule module="spacelens" available>
-      <Storage autoStart initialTab="folders" title={t("cm.sl.title")} />
-    </LiveModule>
+    <LiveModule<Clutter>
+      module="spacelens"
+      hero="spacelens"
+      available
+      scanTitle={t("cm.live.sl.scanning")}
+      load={load}
+      stop={() => api.storageCancel()}
+      results={(d) => <SpaceLens summary={d.summary} first={d.level} />}
+    />
   );
+}
+
+/** Ouvre un panneau Windows ; l'échec est rendu en texte. */
+function usePanel(): [string | null, (p: SystemPanel) => void] {
+  const [error, setError] = useState<string | null>(null);
+  return [
+    error,
+    (p) => {
+      setError(null);
+      api.openPanel(p).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    },
+  ];
 }
 
 const IN_APP: { route: Route; key: string }[] = [

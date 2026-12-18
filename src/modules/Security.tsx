@@ -12,10 +12,11 @@ function OnOff({ v, t }: { v: boolean | null; t: T }) {
   return <span className={`pill ${v === true ? "ok" : v === false ? "danger" : ""}`}>{v === true ? t("security.on") : v === false ? t("security.off") : t("common.unknown")}</span>;
 }
 
-export function Security() {
+/** `initial` : état déjà lu par l'écran de résultats (Actualiser le relit). */
+export function Security({ initial }: { initial?: SecurityStatus } = {}) {
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
-  const [s, setS] = useState<SecurityStatus | null>(null);
+  const [s, setS] = useState<SecurityStatus | null>(initial ?? null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
   const load = useCallback(() => {
@@ -23,7 +24,9 @@ export function Security() {
     setLoading(true);
     api.securityStatus().then(setS).catch(setError).finally(() => setLoading(false));
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => {
+    if (!initial) load();
+  }, [initial, load]);
 
   return (
     <div className="page">

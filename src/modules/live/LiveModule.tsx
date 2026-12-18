@@ -1,47 +1,121 @@
-// Module CMM 5 branché sur le moteur : accueil commun (`ModuleIntro`, bouton réel), puis écran de
-// résultats en rail sur le fond du module. L'écran charge ses données à son montage et affiche
-// lui-même attente et erreurs. Fonction absente du système : bouton désactivé, avec le motif.
+// Module CMM 5 branché sur le moteur : accueil (`ModuleIntro`) → analyse (illustration, bouton Stop)
+// → résultats (cartes, `Board`) → examen détaillé (liste). Les données sont réelles ; une erreur du
+// moteur est affichée, jamais remplacée par une liste vide. Fonction absente du système : bouton
+// désactivé, avec le motif.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../../app/store";
 import { useChrome } from "../../cmm5/chrome";
 import { ModuleIntro } from "../../cmm5/ModuleIntro";
+import { ScanButton } from "../../cmm5/ScanButton";
 import { INTROS, type Cmm5Module } from "../../cmm5/modules";
+import { HeroImage, type HeroModule } from "../../components/HeroImage";
+import { ApiError } from "../../bridge/api";
 import { useI18n } from "../../i18n";
 import "./live.css";
 
-export function LiveModule({
-  module,
-  available,
-  children,
-}: {
+type Phase<T> = { s: "intro" } | { s: "scanning" } | { s: "results"; data: T } | { s: "error"; error: unknown };
+
+export interface LiveModuleProps<T> {
   module: Cmm5Module;
+  hero: HeroModule;
   /** Le système sait fournir ces données (`Capabilities`, calculé côté Rust). */
   available: boolean;
-  children: ReactNode;
-}) {
+  scanTitle: string;
+  /** Analyse réelle. `progress` : texte sous le titre. `null` : rien à montrer (choix annulé). */
+  load: (progress: (text: string) => void) => Promise<T | null>;
+  /** Interrompt l'analyse côté moteur, quand il sait le faire. */
+  stop?: () => Promise<void>;
+  /** Résultat qui demande une action : pastille jaune du rail (blanche sinon, comme le kit). */
+  alert?: (data: T) => boolean;
+  results: (data: T, review: (key: string) => void) => ReactNode;
+  /** Examen détaillé ouvert par « Examiner ». */
+  detail?: (data: T, key: string) => ReactNode;
+}
+
+export function LiveModule<T>({ module, hero, available, scanTitle, load, stop, alert, results, detail }: LiveModuleProps<T>) {
   const { t } = useI18n();
   const { demo } = useStore();
-  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<Phase<T>>({ s: "intro" });
+  const [progress, setProgress] = useState("");
+  const [review, setReview] = useState<string | null>(null);
+  const run = useRef(0);
+  const busy = useRef(false);
+  const alive = useRef(true);
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
   const spec = INTROS[module];
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      // Vue quittée pendant l'analyse : on l'arrête côté moteur, sinon la suivante serait refusée
+      // (« busy »). Différé : le double montage de StrictMode ne doit pas l'annuler.
+      setTimeout(() => {
+        if (!alive.current && busy.current) stopRef.current?.().catch((e: unknown) => console.error("arrêt", e));
+      }, 0);
+    };
+  }, []);
+
+  const start = async () => {
+    const id = ++run.current;
+    busy.current = true;
+    setReview(null);
+    setProgress("");
+    setPhase({ s: "scanning" });
+    try {
+      const data = await load((text) => id === run.current && setProgress(text));
+      if (id === run.current) setPhase(data === null ? { s: "intro" } : { s: "results", data });
+    } catch (error) {
+      if (id === run.current) setPhase({ s: "error", error });
+    } finally {
+      if (id === run.current) busy.current = false;
+    }
+  };
+  const onStop = () => {
+    // Le moteur sait s'arrêter : il rend un résultat partiel, signalé comme tel. Sinon la lecture
+    // (une seconde ou deux) se termine seule et son résultat est ignoré.
+    if (stop) stop().catch((error: unknown) => setPhase({ s: "error", error }));
+    else reset();
+  };
+  const reset = () => {
+    run.current++;
+    busy.current = false;
+    setReview(null);
+    setPhase({ s: "intro" });
+  };
+
+  const { s } = phase;
   useChrome(
-    open
-      ? {
+    s === "intro" || s === "error"
+      ? { rail: false, bg: "intro" }
+      : {
           rail: true,
           bg: "results",
           title: spec ? t(spec.titleKey) : undefined,
-          back: { label: t("cm.startOver"), onClick: () => setOpen(false), icon: "chevron" },
-        }
-      : { rail: false, bg: "intro" },
+          badge: s === "scanning" ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
+          back:
+            s === "scanning"
+              ? undefined
+              : review
+                ? { label: t("cm.back"), onClick: () => setReview(null), icon: "chevron" }
+                : { label: t("cm.startOver"), onClick: reset, icon: "chevron" },
+        },
   );
-  if (!open) {
+
+  if (s === "intro" || s === "error") {
+    const e = s === "error" ? phase.error : null;
+    const message = e instanceof ApiError && e.code === "unsupported" ? t("common.unsupportedOs") : e instanceof Error ? e.message : String(e);
     return (
       <ModuleIntro
         module={module}
         demo={demo ? t("app.demo") : null}
+        title={e ? t("cm.sc.errorTitle") : undefined}
+        subtitle={e ? message : undefined}
         button={{
           label: t("cm.btn.scan"),
-          onClick: () => setOpen(true),
+          onClick: () => void start(),
           disabled: !available,
           reason: available ? undefined : t("common.unsupportedOs"),
         }}
@@ -49,13 +123,24 @@ export function LiveModule({
     );
   }
   return (
-    <div className="wm">
+    <div className="lv">
       {demo && (
         <p className="cm-demo" role="status">
           {t("app.demo")}
         </p>
       )}
-      {children}
+      {s === "scanning" ? (
+        <section className="lv-stage" aria-busy="true">
+          <h1 className="lb-title">{scanTitle}</h1>
+          <p className="lv-progress">{progress}</p>
+          <HeroImage module={hero} state="scanning" size={290} className="lv-hero" />
+          <ScanButton module={module} label={t("cm.btn.stop")} onClick={onStop} progress={null} />
+        </section>
+      ) : review !== null && detail ? (
+        <div className="wm">{detail(phase.data, review)}</div>
+      ) : (
+        results(phase.data, setReview)
+      )}
     </div>
   );
 }

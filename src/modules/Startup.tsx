@@ -7,16 +7,19 @@ import { useI18n } from "../i18n";
 import { useStore } from "../app/store";
 import { ROUTE_ICONS } from "./accents";
 
-export function Startup() {
+/** `initial` : liste déjà lue (et filtrée) par l'écran de résultats. */
+export function Startup({ initial }: { initial?: StartupEntry[] } = {}) {
   const { t } = useI18n();
   const { info, demo } = useStore();
-  const [list, setList] = useState<StartupEntry[] | null>(null);
+  const [list, setList] = useState<StartupEntry[] | null>(initial ?? null);
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => {
     setError(null);
     api.startupList().then(setList).catch(setError);
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => {
+    if (!initial) load();
+  }, [initial, load]);
   const enabled = list?.filter((e) => e.enabled === true).length ?? 0;
 
   return (
