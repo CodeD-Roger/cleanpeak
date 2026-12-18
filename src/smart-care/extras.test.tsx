@@ -45,7 +45,7 @@ describe("Entretien intelligent — lectures en parallèle", () => {
     for (const c of calls) expect(c).not.toHaveBeenCalled();
   });
 
-  it("vue quittée : seule NOTRE analyse du disque est arrêtée", async () => {
+  it("vue quittée : seul Stop interrompt la lecture", async () => {
     vi.spyOn(api, "storageScan").mockReturnValue(new Promise(() => {}));
     const cancel = vi.spyOn(api, "storageCancel").mockResolvedValue(undefined);
     const { result } = use(false);
@@ -54,6 +54,8 @@ describe("Entretien intelligent — lectures en parallèle", () => {
     act(() => result.current.go("home"));
     act(() => result.current.start());
     act(() => result.current.go("storage"));
+    expect(cancel).not.toHaveBeenCalled();
+    act(() => result.current.stop());
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 });

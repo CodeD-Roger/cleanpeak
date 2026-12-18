@@ -86,14 +86,15 @@ describe("modules branchés sur le moteur", () => {
     expect(spy.mock.calls).toEqual([["home"], ["home"]]);
   });
 
-  it("quitter la vue pendant l'analyse du stockage l'arrête", async () => {
+  it("quitter la vue laisse continuer l’analyse du stockage", async () => {
     vi.spyOn(api, "storageScan").mockReturnValue(new Promise(() => {}));
     const cancel = vi.spyOn(api, "storageCancel").mockResolvedValue(undefined);
     const v = mount(<SpaceLensLive />);
     scan();
     await waitFor(() => expect(api.storageScan).toHaveBeenCalled());
     v.unmount();
-    await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+    await new Promise(r => setTimeout(r, 10));
+    expect(cancel).not.toHaveBeenCalled();
   });
 
   it("Mes outils ouvre chaque panneau Windows, et les désactive ailleurs", () => {

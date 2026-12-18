@@ -13,7 +13,7 @@ import type { CSSProperties } from "react";
 
 export function Recovery() {
   const { t, locale } = useI18n();
-  const { info, demo } = useStore();
+  const { info, demo, analyses } = useStore();
   const [list, setList] = useState<QuarantineList | null>(null);
   const ops = list?.operations ?? null;
   const [hist, setHist] = useState<HistoryPage | null>(null);
@@ -29,9 +29,9 @@ export function Recovery() {
 
   const load = useCallback(() => {
     setError(null);
-    api.quarantineList().then(setList).catch(setError);
-    api.historyList().then(setHist).catch(setError);
-  }, []);
+    analyses.quarantine.read(api.quarantineList, { restart: true }).then(setList).catch(setError);
+    analyses.history.read(api.historyList, { restart: true }).then(setHist).catch(setError);
+  }, [analyses]);
   useEffect(load, [load]);
 
   const restore = async () => {

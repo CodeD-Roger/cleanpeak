@@ -1,24 +1,19 @@
 // Écrans réels des modules CMM 5 : accueil → analyse → cartes du kit presse → examen détaillé (vue
 // Windows existante : Security, Startup, Apps, Storage). Aucune carte sans donnée réelle.
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { api } from "../../bridge/api";
-import type {
-  DuplicateReport,
-  FileView,
-  InstalledApp,
-  StorageLevel,
-  StorageSummary,
-  SystemPanel,
-} from "../../bridge/types";
+import { applications, clutter, performanceData, tree } from "./loaders";
+import { useAnalysis, type AppsData, type Tree, type ClutterDups } from "../../app/analyses";
+import type { SystemPanel } from "../../bridge/types";
 import { useStore, type Route } from "../../app/store";
 import { useChrome } from "../../cmm5/chrome";
 import { BULLET_ICONS } from "../../cmm5/modules";
 import { ErrorNote, PageHead } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
-import { AppsManager, hasLeftovers, LeftoversManager, type Removed } from "../AppsManager";
-import { useFolder, type FolderTarget } from "./folder";
+import { AppsManager, hasLeftovers, LeftoversManager } from "../AppsManager";
+import { useFolder } from "./folder";
 import { ClutterManager, withoutFiles } from "../ClutterManager";
 import { maintenanceJob, PerformanceManager, recommended, type PerformanceData } from "../PerformanceManager";
 import { Storage } from "../Storage";
@@ -36,7 +31,7 @@ const art = (name: string) => BULLET_ICONS(`${name}.png`);
 
 export function PerformanceLive() {
   const { t, locale } = useI18n();
-  const { info, demo } = useStore();
+  const { info, demo, analyses } = useStore();
   const [error, open] = usePanel();
   const panels = info.capabilities.panels && !demo;
   return (
@@ -45,22 +40,19 @@ export function PerformanceLive() {
       hero="performance"
       available={info.capabilities.startup}
       scanTitle={t("cm.live.pf.scanning")}
-      load={async () => {
-        // Les tâches sont un complément : leur échec s'affiche, il n'efface pas les éléments d'ouverture.
-        const tasks = api.maintenanceList().then(
-          (l) => ({ tasks: l, tasksError: null }),
-          (e: unknown) => ({ tasks: [], tasksError: e instanceof Error ? e.message : String(e) }),
-        );
-        const entries = await api.startupList();
-        return { entries, ...(await tasks) };
-      }}
+      entry={analyses.performance}
+      load={performanceData(analyses, !!analyses.performance.data)}
       detail={(d, key, update, ctl) => (
         <PerformanceManager
           data={d}
           active={key}
           onActive={ctl.show}
           run={ctl.run}
-          onChange={(e) => update((x) => ({ ...x, entries: x.entries.map((y) => (y.id === e.id ? e : y)) }))}
+          onChange={(e) => {
+            const change = (entries: PerformanceData["entries"]) => entries.map((y) => y.id === e.id ? e : y);
+            analyses.startup.update(change);
+            update((x) => ({ ...x, entries: change(x.entries) }));
+          }}
         />
       )}
       results={(d, review, _, run) => {
@@ -112,18 +104,17 @@ export function PerformanceLive() {
   );
 }
 
-type AppsData = { apps: InstalledApp[]; removed: Removed[] };
-
 export function ApplicationsLive() {
   const { t, locale } = useI18n();
-  const { info } = useStore();
+  const { info, analyses } = useStore();
   return (
     <LiveModule<AppsData>
       module="applications"
       hero="applications"
       available={info.capabilities.apps}
       scanTitle={t("cm.live.ap.scanning")}
-      load={async () => ({ apps: await api.appsList(), removed: [] })}
+      entry={analyses.applications}
+      load={applications}
       detail={(d, key, update, ctl) => key === "leftovers" ? (
         <LeftoversManager
           removed={d.removed}
@@ -136,7 +127,7 @@ export function ApplicationsLive() {
           active={key as AppFilter}
           onActive={ctl.show}
           run={ctl.run}
-          onRemoved={(id, r) => update((x) => ({ apps: x.apps.filter((a) => a.id !== id), removed: hasLeftovers(r.removal) ? [...x.removed, r] : x.removed }))}
+          onRemoved={(id, r) => update((x) => ({ apps: x.apps.filter((a) => a.id !== id), removed: hasLeftovers(r.removal) ? [...x.removed, r].slice(-100) : x.removed }))}
         />
       )}
       results={({ apps: l, removed }, review) => {
@@ -192,49 +183,11 @@ export function ApplicationsLive() {
   );
 }
 
-type Clutter = { summary: StorageSummary; files: FileView[]; level: StorageLevel };
-type ClutterDups = Clutter & { dups: DuplicateReport | null };
-
-/** Analyse du dossier choisi, en lecture seule : disponible sur les trois systèmes. */
-function useHomeScan(target: FolderTarget) {
-  const { t, locale } = useI18n();
-  return async (progress: (text: string) => void): Promise<Clutter | null> => {
-    const un = await api.onStorageProgress(([count, bytes]) =>
-      progress(t("storage.progress", { count: formatNumber(count, locale), size: formatBytes(bytes, locale) })),
-    );
-    try {
-      const summary = await api.storageScan(target);
-      if (!summary) return null;
-      const [files, level] = await Promise.all([api.storageTopFiles(), api.storageLevel(summary.root_id)]);
-      return { summary, files, level };
-    } finally {
-      un();
-    }
-  };
-}
-
 export function ClutterLive() {
   const { t, locale } = useI18n();
+  const { analyses } = useStore();
   const { target, menu } = useFolder();
-  const home = useHomeScan(target);
-  const stopped = useRef(false);
-  const load = async (progress: (text: string) => void, show: (d: ClutterDups) => void): Promise<ClutterDups | null> => {
-    stopped.current = false;
-    const d = await home(progress);
-    // Arrêtée pendant la première passe : on ne lance pas la seconde.
-    if (stopped.current && d) return { ...d, summary: { ...d.summary, cancelled: true }, dups: null };
-    if (!d || d.summary.cancelled) return d && { ...d, dups: null };
-    // Gros fichiers et dossiers sont déjà lus : ils s'affichent pendant la recherche des doublons.
-    show({ ...d, dups: null });
-    const un = await api.onDuplicatesProgress(([, bytes]) => progress(t("dup.progress", { size: formatBytes(bytes, locale) })));
-    try {
-      if (stopped.current) return { ...d, summary: { ...d.summary, cancelled: true }, dups: null };
-      progress(t("dup.progress", { size: formatBytes(0, locale) }));
-      return { ...d, dups: await api.duplicatesScan(target) };
-    } finally {
-      un();
-    }
-  };
+  const { load, stop } = clutter(analyses, target, t, locale, !!analyses.myclutter.data);
   return (
     <LiveModule<ClutterDups>
       module="myclutter"
@@ -242,11 +195,9 @@ export function ClutterLive() {
       available
       scanTitle={t("cm.live.mc.scanning")}
       intro={menu}
+      entry={analyses.myclutter}
       load={load}
-      stop={() => {
-        stopped.current = true;
-        return api.storageCancel();
-      }}
+      stop={stop}
       detail={(d, key, update, ctl) => key === "folder" ? (
         <div className="wm cm-sheet" data-sheet>
           <Storage
@@ -318,18 +269,21 @@ export function ClutterLive() {
 }
 
 export function SpaceLensLive() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { analyses } = useStore();
   const { target, menu } = useFolder();
-  const load = useHomeScan(target);
+  const clutterPhase = useAnalysis(analyses.myclutter);
   return (
-    <LiveModule<Clutter>
+    <LiveModule<Tree>
+      entry={analyses.spacelens}
+      restartBlocked={clutterPhase.s === "scanning"}
       module="spacelens"
       hero="spacelens"
       available
       scanTitle={t("cm.live.sl.scanning")}
       intro={menu}
-      load={load}
-      stop={() => api.storageCancel()}
+      load={tree(analyses, target, t, locale)}
+      stop={api.storageCancel}
       results={(d) => <SpaceLens summary={d.summary} first={d.level} />}
     />
   );

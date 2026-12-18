@@ -474,3 +474,11 @@
 [data-theme="light"] .cp-view.main {
   color-scheme: light;
 }
+
+.cm-wtitle small {
+  display: block;
+  text-align: center;
+  font-size: calc(11 * var(--pt));
+  font-weight: 400;
+  opacity: .85;
+}

@@ -6,24 +6,22 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { api } from "../../bridge/api";
 import { useStore } from "../../app/store";
 import { Dialog, ErrorNote } from "../../components/ui";
-import { useChrome } from "../../cmm5/chrome";
+import { useReadings } from "../../app/useReadings";
 import { sidebarIcon } from "../../cmm5/modules";
 import { useI18n } from "../../i18n";
 import { formatBytes } from "../../lib/format";
-import { checksOf, levelOf, tipsOf, type Readings } from "./health";
+import { checksOf, levelOf, tipsOf } from "./health";
 import "./assistant.css";
 
 export function AssistantView() {
   const { t, locale } = useI18n();
-  const { info, demo, go } = useStore();
-  const [r, setR] = useState<Readings | null>(null);
-  const [errors, setErrors] = useState<string[]>([]);
+  const { demo, go } = useStore();
+  const { readings: r, errors } = useReadings(true);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [why, setWhy] = useState(false);
   // Le menu près de l'horloge se propose une fois ; refusé, il reste dans Réglages.
   const [menu, setMenu] = useState<"no" | "tip" | "ask">("no");
   const [menuError, setMenuError] = useState<unknown>(null);
-  useChrome({ rail: true, bg: "results", title: t("as.title") });
   useEffect(() => {
     if (menuDismissed()) return;
     let live = true;
@@ -43,31 +41,6 @@ export function AssistantView() {
     setMenuError(null);
     api.traySet(true).then(() => setMenu("no"), setMenuError);
   };
-
-  useEffect(() => {
-    let live = true;
-    const failed: string[] = [];
-    const read = <T,>(p: Promise<T>): Promise<T | null> =>
-      p.catch((e: unknown) => {
-        failed.push(e instanceof Error ? e.message : String(e));
-        return null;
-      });
-    const c = info.capabilities;
-    void Promise.all([
-      read(api.systemSnapshot()),
-      read(api.historyList()),
-      read(api.quarantineList()),
-      c.security ? read(api.securityStatus()) : undefined,
-      c.startup ? read(api.startupList()) : undefined,
-    ]).then(([snap, history, quarantine, security, startup]) => {
-      if (!live) return;
-      setR({ snap, history, quarantine, security, startup });
-      setErrors(failed);
-    });
-    return () => {
-      live = false;
-    };
-  }, [info.capabilities]);
 
   const checks = r ? checksOf(r) : [];
   const level = r ? levelOf(checks) : null;

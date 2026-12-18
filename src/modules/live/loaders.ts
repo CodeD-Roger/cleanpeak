@@ -1,0 +1,86 @@
+import { api } from "../../bridge/api";
+import type { Analyses, AppsData, ClutterDups, Loader, Tree } from "../../app/analyses";
+import type { T } from "../../i18n";
+import { formatBytes, formatNumber } from "../../lib/format";
+import type { ProtectionData } from "../moonlock/facts";
+import type { PerformanceData } from "../PerformanceManager";
+import type { FolderTarget } from "./folder";
+
+const message = (e: unknown) => e instanceof Error ? e.message : String(e);
+
+export const applications: Loader<AppsData> = async () => ({ apps: await api.appsList(), removed: [] });
+
+export function performanceData(a: Analyses, restart = false): Loader<PerformanceData> {
+  return async () => {
+    const tasks = api.maintenanceList().then(
+      (l) => ({ tasks: l, tasksError: null }),
+      (e: unknown) => ({ tasks: [], tasksError: message(e) }),
+    );
+    const entries = await a.startup.read(api.startupList, { restart });
+    return entries && { entries, ...(await tasks) };
+  };
+}
+
+export async function protectionData(a: Analyses, windows: boolean, restart = false): Promise<ProtectionData> {
+  const clam = api.clamavStatus().then(
+    (c) => ({ clam: c, clamError: null }),
+    (e: unknown) => ({ clam: null, clamError: message(e) }),
+  );
+  const privacyErrors: string[] = [];
+  const optional = <X>(p: Promise<X>) => p.catch((e: unknown) => {
+    privacyErrors.push(message(e));
+    return null;
+  });
+  const permissions = windows ? optional(api.privacyPermissions()) : null;
+  const recent = windows ? optional(api.recentStatus()) : null;
+  const security = windows ? await a.security.read(api.securityStatus, { restart }) : null;
+  return { security, ...(await clam), permissions: await permissions, recent: await recent, privacyErrors };
+}
+
+export function tree(a: Analyses, target: FolderTarget, t: T, locale: "fr" | "en"): Loader<Tree> {
+  return async (progress) => {
+    // Les numéros de nœuds ne valent que pour le dernier arbre du moteur.
+    if (a.myclutter.snapshot().s !== "scanning") a.myclutter.clear();
+    a.target = target;
+    const un = await api.onStorageProgress(([count, bytes]) =>
+      progress(t("storage.progress", { count: formatNumber(count, locale), size: formatBytes(bytes, locale) })),
+    );
+    try {
+      const summary = await api.storageScan(target);
+      if (!summary) return null;
+      const [files, level] = await Promise.all([api.storageTopFiles(), api.storageLevel(summary.root_id)]);
+      return { summary, files, level };
+    } finally {
+      un();
+    }
+  };
+}
+
+export function clutter(a: Analyses, target: FolderTarget, t: T, locale: "fr" | "en", restart = false) {
+  let stopped = false;
+  const load: Loader<ClutterDups> = async (progress, show) => {
+    const lens = a.spacelens;
+    const relay = () => {
+      const p = lens.snapshot();
+      if (p.s === "scanning") progress(p.progress);
+    };
+    const off = lens.subscribe(relay);
+    const d = await lens.read(tree(a, target, t, locale), {
+      restart: restart || a.target !== target || lens.data?.summary.cancelled,
+      stop: api.storageCancel,
+    }).finally(off);
+    if (!d) return null;
+    const partial = { ...d, summary: { ...d.summary, cancelled: true }, dups: null };
+    if (stopped || d.summary.cancelled) return partial;
+    show({ ...d, dups: null });
+    const un = await api.onDuplicatesProgress(([, bytes]) => progress(t("dup.progress", { size: formatBytes(bytes, locale) })));
+    try {
+      if (stopped) return partial;
+      progress(t("dup.progress", { size: formatBytes(0, locale) }));
+      return { ...d, dups: await api.duplicatesScan(a.target) };
+    } finally {
+      un();
+    }
+  };
+  return { load, stop: () => { stopped = true; return api.storageCancel(); } };
+}

@@ -2,11 +2,9 @@
 // journal réel (analyses, nettoyages, restaurations) et l'état des disques. Pas de « temps gagné » ni
 // de « fichiers cloud » : rien ne les mesure.
 
-import { useEffect, useState } from "react";
-import { api } from "../../bridge/api";
-import type { HistoryEntry, HistoryPage, SystemSnapshot } from "../../bridge/types";
+import type { HistoryEntry, SystemSnapshot } from "../../bridge/types";
 import { useStore } from "../../app/store";
-import { useChrome } from "../../cmm5/chrome";
+import { useReadings } from "../../app/useReadings";
 import { sidebarIcon } from "../../cmm5/modules";
 import { ErrorNote } from "../../components/ui";
 import { useI18n } from "../../i18n";
@@ -41,19 +39,10 @@ export function activityOf(h: HistoryEntry[]) {
 export function ActivityView() {
   const { t, locale } = useI18n();
   const { go, demo, info } = useStore();
-  const [hist, setHist] = useState<HistoryPage | null>(null);
-  const [snap, setSnap] = useState<SystemSnapshot | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  useChrome({ rail: true, bg: "results" });
-  useEffect(() => {
-    let live = true;
-    api.historyList().then((h) => live && setHist(h)).catch((e: unknown) => live && setError(e));
-    api.systemSnapshot().then((s) => live && setSnap(s)).catch((e: unknown) => live && setError(e));
-    return () => {
-      live = false;
-    };
-  }, []);
-
+  const { readings, errors } = useReadings(false);
+  const error = errors.length ? new Error(errors.join(" · ")) : null;
+  const hist = readings?.history;
+  const snap = readings?.snap ?? null;
   const a = hist ? activityOf(hist.entries) : null;
   const h = diskHealth(snap);
   const bars = a ? ([["scan", a.scans], ["cleanup", a.cleanups], ["restore", a.restores], ["purge", a.purges]] as const) : [];

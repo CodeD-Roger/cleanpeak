@@ -1,3 +1,4 @@
+import { Analyses, expired } from "./analyses";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "../bridge/api";
 import type { AppInfo, CleanStep, CleanupOutcome, DeletionMode, ScanProgress, ScanReport } from "../bridge/types";
@@ -50,6 +51,7 @@ export function defaultSelection(report: ScanReport): Set<string> {
 }
 
 interface Store {
+  analyses: Analyses;
   info: AppInfo;
   demo: boolean;
   route: Route;
@@ -77,6 +79,7 @@ interface Store {
 const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: boolean; children: ReactNode }) {
+  const [analyses] = useState(() => new Analyses());
   const [route, setRoute] = useState<Route>("home");
   const [scan, setScan] = useState<ScanState>({
     status: "idle",
@@ -107,7 +110,7 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
         const gen = ++generation.current;
         byRule.current = new Map();
         cancelRequested.current = false;
-        setScan((s) => ({ ...s, status: "running", progress: null, error: null }));
+        setScan((s) => ({ ...s, status: "running", report: null, receivedAt: null, selection: new Set(), progress: null, error: null }));
         let unlisten: (() => void) | null = null;
         try {
           // Abonnement AVANT le lancement : aucun événement de cette analyse n'est perdu.
@@ -124,6 +127,7 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
             return "cancelled";
           }
           const report = await api.scanStart();
+          analyses.refreshHistory();
           setScan({
             status: report.cancelled ? "cancelled" : "done",
             report: report.cancelled ? null : report,
@@ -147,7 +151,7 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     return inflight.current.finally(() => {
       if (onProgress) listeners.current.delete(onProgress);
     });
-  }, []);
+  }, [analyses]);
 
   const cancelScan = useCallback(() => {
     if (!inflight.current) return;
@@ -160,41 +164,44 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
   const planExpired = useCallback(() => {
     const r = scan.report;
     if (!r || scan.receivedAt == null) return true;
-    return Date.now() - scan.receivedAt > r.expires_in_secs * 1000;
+    return expired(scan.receivedAt, r.expires_in_secs);
   }, [scan.report, scan.receivedAt]);
 
   const [cleaning, setCleaning] = useState(false);
   const [cleanSteps, setCleanSteps] = useState<CleanStep[]>([]);
   const cleaningRef = useRef(false);
   const stopRequested = useRef(false);
+  const reportGeneration = generation.current;
   const clean = useCallback(async (mode: DeletionMode, ids?: string[]) => {
     const r = scan.report;
-    if (!r) throw new Error("no scan");
+    if (!r || planExpired() || generation.current !== reportGeneration) throw new Error("Analyse expirée, recommencez l’analyse.");
     if (cleaningRef.current) throw new Error("cleanup already running");
     cleaningRef.current = true;
     stopRequested.current = false;
     setCleaning(true);
     setCleanSteps([]);
-    let outcome: CleanupOutcome;
+    let submitted = false;
     let unlisten: (() => void) | null = null;
     try {
       unlisten = await api.onCleanProgress(setCleanSteps);
       if (stopRequested.current) throw new ApiError({ code: "cancelled", message: "Nettoyage arrêté avant le premier fichier" });
-      outcome = await api.cleanupExecute(r.session_id, ids ?? [...scan.selection], mode);
+      if (planExpired() || generation.current !== reportGeneration) throw new Error("Analyse expirée, recommencez l’analyse.");
+      submitted = true;
+      generation.current++;
+      return await api.cleanupExecute(r.session_id, ids ?? [...scan.selection], mode);
     } finally {
       unlisten?.();
       cleaningRef.current = false;
       setCleaning(false);
+      // Le moteur retire le plan AVANT la validation des candidats, même en cas d’erreur.
+      if (submitted) {
+        analyses.refreshHistory(true);
+        setScan(s => s.report?.session_id === r.session_id
+          ? { status: "idle", report: null, progress: null, error: null, selection: new Set(), receivedAt: null }
+          : s);
+      }
     }
-    // Le plan est consommé côté moteur : on l'oublie aussi côté interface, sauf si une
-    // nouvelle analyse l'a remplacé entre-temps.
-    setScan((s) =>
-      s.report?.session_id === r.session_id
-        ? { status: "idle", report: null, progress: null, error: null, selection: new Set(), receivedAt: null }
-        : s,
-    );
-    return outcome;
-  }, [scan.report, scan.selection]);
+  }, [scan.report, scan.selection, planExpired, reportGeneration, analyses]);
 
   const stopClean = useCallback(() => {
     stopRequested.current = true;
@@ -204,8 +211,8 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
   const freshDeletionMode = useCallback(() => api.settingsGet().then((s) => s.deletion_mode), []);
 
   const value = useMemo<Store>(
-    () => ({ info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired }),
-    [info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired],
+    () => ({ analyses, info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired }),
+    [analyses, info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

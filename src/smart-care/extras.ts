@@ -2,9 +2,11 @@
 // démarrage, applications, plus gros fichiers. Lecture seule, en parallèle de l'analyse ; chaque
 // carte a son propre état. Un échec s'affiche comme un échec, jamais comme « rien à signaler ».
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { useStore } from "../app/store";
-import { api } from "../bridge/api";
+import { useAnalysis, type Phase } from "../app/analyses";
+import { applications, clutter, performanceData, protectionData } from "../modules/live/loaders";
+import { useI18n } from "../i18n";
 import type { FileView, InstalledApp, SecurityStatus, StartupEntry } from "../bridge/types";
 import type { T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
@@ -29,56 +31,38 @@ export type Extra<K extends ExtraId = ExtraId> =
   | { s: "error"; message: string };
 export type Extras = { [K in ExtraId]: Extra<K> };
 
-const all = (e: Extra): Extras => ({ protection: e, performance: e, applications: e, myclutter: e }) as Extras;
+function card<D, K extends ExtraId>(on: boolean, phase: Phase<D>, select: (data: D) => ExtraData[K] | null): Extra<K> {
+  if (!on) return { s: "unsupported" };
+  if (phase.s === "error") return { s: "error", message: phase.error instanceof Error ? phase.error.message : String(phase.error) };
+  if (phase.s === "scanning") return { s: "loading" };
+  const data = phase.s === "results" ? select(phase.data) : null;
+  return data === null ? { s: "stopped" } : { s: "ready", data };
+}
 
 export function useCareExtras() {
-  const { info, route } = useStore();
-  const [extras, setExtras] = useState<Extras>(() => all({ s: "stopped" }));
-  const run = useRef(0);
-  /** NOTRE analyse du dossier personnel est en cours (on n'arrête jamais celle d'un autre module). */
+  const { info: { capabilities: c }, analyses: a } = useStore();
+  const current = useI18n();
+  const i18n = useRef(current);
+  i18n.current = current;
   const walking = useRef(false);
-
   const start = useCallback(() => {
-    const id = ++run.current;
-    setExtras(all({ s: "loading" }));
-    const put = <K extends ExtraId>(k: K, e: Extra<K>) => {
-      if (id === run.current) setExtras((x) => ({ ...x, [k]: e }));
-    };
-    const load = async <K extends ExtraId>(k: K, on: boolean, read: () => Promise<ExtraData[K] | null>) => {
-      if (!on) return put(k, { s: "unsupported" });
-      try {
-        const data = await read();
-        put(k, data === null ? { s: "stopped" } : { s: "ready", data });
-      } catch (e) {
-        put(k, { s: "error", message: e instanceof Error ? e.message : String(e) });
-      }
-    };
-    const c = info.capabilities;
-    void load("protection", c.security, api.securityStatus);
-    void load("performance", c.startup, api.startupList);
-    void load("applications", c.apps, api.appsList);
-    void load("myclutter", true, async () => {
-      walking.current = true;
-      try {
-        const s = await api.storageScan("home");
-        return !s || s.cancelled ? null : await api.storageTopFiles();
-      } finally {
-        walking.current = false;
-      }
-    });
-  }, [info.capabilities]);
-
+    if (c.security) a.protection.start(() => protectionData(a, true));
+    if (c.startup) a.performance.start(performanceData(a));
+    if (c.apps) a.applications.start(applications);
+    const files = clutter(a, "home", i18n.current.t, i18n.current.locale);
+    walking.current = a.myclutter.snapshot().s !== "scanning" && a.spacelens.snapshot().s !== "scanning" && !a.myclutter.data;
+    a.myclutter.start(files.load, { stop: files.stop });
+  }, [a, c]);
   const stop = useCallback(() => {
-    if (walking.current) api.storageCancel().catch((e: unknown) => console.error("storage_cancel", e));
-  }, []);
-
-  // Vue quittée : on libère le disque, sinon « Mes fichiers inutiles » et Télescope seraient
-  // refusés (une seule analyse de stockage à la fois).
-  useEffect(() => {
-    if (route !== "home") stop();
-  }, [route, stop]);
-  useEffect(() => stop, [stop]);
-
+    if (walking.current) a.myclutter.stop();
+    walking.current = false;
+  }, [a]);
+  const extras: Extras = {
+    protection: card(c.security, useAnalysis(a.protection), d => d.security),
+    performance: card(c.startup, useAnalysis(a.performance), d => d.entries),
+    applications: card(c.apps, useAnalysis(a.applications), d => d.apps),
+    myclutter: card(true, useAnalysis(a.myclutter), d => d.summary.cancelled ? null : d.files),
+  };
   return { extras, start, stop };
 }
 

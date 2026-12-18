@@ -1,3 +1,4 @@
+import { protectionData } from "../live/loaders";
 // Module Protection : accueil CleanMyMac 5, puis tableau de bord et analyse au dessin de Moonlock
 // (accord MacPaw : reprise visuelle ; aucun code ni fichier de Moonlock), sur les lectures de Windows,
 // Microsoft Defender et ClamAV.
@@ -19,14 +20,16 @@ import "./moonlock.css";
 
 export function ProtectionLive() {
   const { t } = useI18n();
-  const { info, demo, startScan, scan, planExpired } = useStore();
+  const { analyses, info, demo, startScan, scan, planExpired } = useStore();
   const [config, setConfig] = useState(false);
   /** L'analyse du nettoyage en cours a été lancée d'ici : Stop ne coupe jamais celle d'un autre écran. */
   const mine = useRef(false);
+  const restart = !!analyses.protection.data;
   const windows = info.capabilities.security;
   return (
     <>
     <LiveModule<ProtectionData>
+      entry={analyses.protection}
       module="protection"
       hero="protection"
       available
@@ -42,26 +45,14 @@ export function ProtectionLive() {
         if (mine.current) await api.scanCancel();
       }}
       load={async (_progress, show) => {
-        // ClamAV est un second avis : son échec s'affiche, il n'efface pas l'état de Windows.
-        const clam = api.clamavStatus().then(
-          (c) => ({ clam: c, clamError: null }),
-          (e: unknown) => ({ clam: null, clamError: e instanceof Error ? e.message : String(e) }),
-        );
-        const privacyErrors: string[] = [];
-        const optional = <X,>(p: Promise<X>) =>
-          p.catch((e: unknown) => {
-            privacyErrors.push(e instanceof Error ? e.message : String(e));
-            return null;
-          });
-        const permissions = windows ? optional(api.privacyPermissions()) : null;
-        const recent = windows ? optional(api.recentStatus()) : null;
         // Caches des navigateurs : l'analyse du nettoyage, partagée ; reprise telle quelle si elle est valable.
         const sweep = (demo || info.capabilities.cleanup) && (!scan.report || planExpired()) ? startScan() : null;
         mine.current = sweep !== null && scan.status !== "running";
-        const security = windows ? await api.securityStatus() : null;
-        const out = { security, ...(await clam), permissions: await permissions, recent: await recent, privacyErrors };
+        const out = await protectionData(analyses, windows, restart);
         if (sweep) show(out);
-        if ((await sweep) === "error") privacyErrors.push(t("cm.sc.errorTitle"));
+        const result = await sweep;
+        if (result === "error" || result === "busy") out.privacyErrors?.push(t("cm.sc.errorTitle"));
+        mine.current = false;
         return out;
       }}
       alert={(d) => protectionLevel(d) !== "ok"}

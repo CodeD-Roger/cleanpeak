@@ -1,3 +1,4 @@
+import { useAnalysis, type Analysis } from "../../app/analyses";
 // Module CMM 5 branché sur le moteur : accueil (`ModuleIntro`) → analyse (illustration, bouton Stop)
 // → résultats (cartes, `Board`) → examen détaillé (liste). Les données sont réelles ; une erreur du
 // moteur est affichée, jamais remplacée par une liste vide. Fonction absente du système : bouton
@@ -18,9 +19,6 @@ import { useReducedMotion } from "../../motion-engine";
 import { Treated, type TreatedStore } from "./Board";
 import "./live.css";
 
-/** `data` pendant l'analyse : cartes déjà lues, affichées sous le bouton Stop (vidéo, 10 min 40 s). */
-type Phase<T> = { s: "intro" } | { s: "scanning"; data?: T } | { s: "results"; data: T } | { s: "error"; error: unknown };
-
 export interface DetailControl {
   /** Lance une action : carte d'exécution, bilan, puis retour aux cartes. */
   run: (job: Job) => void;
@@ -30,6 +28,8 @@ export interface DetailControl {
 
 export interface LiveModuleProps<T> {
   module: Cmm5Module;
+  entry: Analysis<T>;
+  restartBlocked?: boolean;
   hero: HeroModule;
   /** Le système sait fournir ces données (`Capabilities`, calculé côté Rust). */
   available: boolean;
@@ -55,12 +55,12 @@ export interface LiveModuleProps<T> {
   detail?: (data: T, key: string, update: (f: (data: T) => T) => void, ctl: DetailControl) => ReactNode;
 }
 
-export function LiveModule<T>({ module, hero, available, scanTitle, intro, load, stop, alert, results, resultsBg = "results", sceneBg, parent, scene, detail }: LiveModuleProps<T>) {
+export function LiveModule<T>({ entry, restartBlocked, module, hero, available, scanTitle, intro, load, stop, alert, results, resultsBg = "results", sceneBg, parent, scene, detail }: LiveModuleProps<T>) {
   const { t } = useI18n();
   const { demo } = useStore();
   const reduced = useReducedMotion();
-  const [phase, setPhase] = useState<Phase<T>>({ s: "intro" });
-  const [progress, setProgress] = useState("");
+  const phase = useAnalysis(entry);
+  const progress = phase.s === "scanning" ? phase.progress : "";
   const [review, setReview] = useState<string | null>(null);
   /** Une opération longue tourne dans l'écran plein cadre (pastille de progression du rail). */
   const [inner, setInner] = useState(false);
@@ -71,77 +71,18 @@ export function LiveModule<T>({ module, hero, available, scanTitle, intro, load,
   const [treated, setTreated] = useState<ReadonlySet<string>>(new Set());
   const memo = useRef<TreatedStore["memo"]>(new Map());
   const treatedStore = useMemo<TreatedStore>(() => ({ done: treated, memo: memo.current }), [treated]);
-  const run = useRef(0);
-  const busy = useRef(false);
-  const alive = useRef(true);
-  const stopRef = useRef(stop);
-  stopRef.current = stop;
   const spec = INTROS[module];
-
   useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      // Vue quittée pendant l'analyse : on l'arrête côté moteur, sinon la suivante serait refusée
-      // (« busy »). Différé : le double montage de StrictMode ne doit pas l'annuler.
-      setTimeout(() => {
-        if (!alive.current && busy.current) stopRef.current?.().catch((e: unknown) => console.error("arrêt", e));
-      }, 0);
-    };
-  }, []);
-
-  const start = async () => {
-    const id = ++run.current;
-    const shownFor = minScan(reduced);
-    const t0 = performance.now();
-    busy.current = true;
+    if (phase.s === "results") return;
     setReview(null);
     setJob(null);
     setTreated(new Set());
     memo.current.clear();
-    setProgress("");
-    setPhase({ s: "scanning" });
-    try {
-      const data = await load(
-        (text) => id === run.current && setProgress(text),
-        (partial) => {
-          // L'illustration garde sa durée minimale ; un résultat final arrivé entre-temps l'emporte.
-          setTimeout(
-            () => id === run.current && setPhase((p) => (p.s === "scanning" ? { s: "scanning", data: partial } : p)),
-            Math.max(0, shownFor - (performance.now() - t0)),
-          );
-        },
-      );
-      const left = shownFor - (performance.now() - t0);
-      if (data !== null && left > 0) await new Promise((r) => setTimeout(r, left));
-      if (id === run.current) setPhase(data === null ? { s: "intro" } : { s: "results", data });
-    } catch (error) {
-      if (id === run.current) setPhase({ s: "error", error });
-    } finally {
-      if (id === run.current) busy.current = false;
-    }
-  };
-  const onStop = () => {
-    // Le moteur sait s'arrêter : il rend un résultat partiel, signalé comme tel. Sinon la lecture
-    // (une seconde ou deux) se termine seule et son résultat est ignoré.
-    if (!stop) return reset();
-    const id = run.current;
-    stop().catch((error: unknown) => {
-      if (id !== run.current) return;
-      run.current++;
-      busy.current = false;
-      setPhase({ s: "error", error });
-    });
-  };
-  /** Une action de l'examen a changé les données : les cartes suivent. */
-  const update = (f: (data: T) => T) => setPhase((p) => (p.s === "results" ? { ...p, data: f(p.data) } : p));
-  const reset = () => {
-    run.current++;
-    busy.current = false;
-    setReview(null);
-    setJob(null);
-    setPhase({ s: "intro" });
-  };
+  }, [phase.s]);
+
+  const start = () => entry.start(load, { restart: true, minimum: minScan(reduced), stop });
+  const onStop = entry.stop;
+  const update = (f: (data: T) => T) => entry.update(f);
 
   const { s } = phase;
   const partial = phase.s === "scanning" ? phase.data : undefined;
@@ -159,14 +100,15 @@ export function LiveModule<T>({ module, hero, available, scanTitle, intro, load,
           rail: true,
           bg: s === "results" ? ((review !== null && !acting && sceneBg?.(review)) || resultsBg) : "results",
           sheet: s === "results" && review !== null && !full && !acting,
+          analysedAt: !acting && !review ? entry.at : undefined,
           title: spec ? t(spec.titleKey) : undefined,
           badge: s === "scanning" || inner || (acting && !acting.ended) ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
           back:
             s === "scanning" || acting
               ? undefined
               : review
-                ? locked ? undefined : { label: t("cm.back"), onClick: closeReview, icon: "chevron" }
-                : { label: t("cm.startOver"), onClick: reset, icon: "chevron" },
+                ? locked || inner ? undefined : { label: t("cm.back"), onClick: closeReview, icon: "chevron" }
+                : restartBlocked ? undefined : { label: t("cm.startOver"), onClick: start, icon: "restart" },
         },
   );
 

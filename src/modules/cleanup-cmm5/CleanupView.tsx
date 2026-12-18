@@ -190,21 +190,17 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     if (resuming) void controller.current?.scan();
   }, [resuming]);
 
-  // Analyse déjà terminée ailleurs (Smart Care) et encore valable : on affiche ses résultats
-  // au lieu de demander une seconde analyse. Sauf si l'utilisateur vient de « Recommencer » sur
-  // CE rapport : on ne le lui remet pas sous les yeux.
-  const dismissed = useRef<string | null>(null);
-  const adoptable =
-    phase === "intro" &&
-    scan.status === "done" &&
-    !!scan.report &&
-    scan.report.session_id !== dismissed.current &&
-    !planExpired();
+  // Un autre écran peut remplacer ou consommer le plan pendant l’examen.
+  const session = scan.report?.session_id;
   useEffect(() => {
-    if (!adoptable || !scan.report) return;
-    controller.current?.adopt({ candidates: scan.report.candidates.length, bytes: scan.report.total_bytes });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adoptable]);
+    const c = controller.current;
+    if (!c || c.phase === "cleaning" || c.phase === "scanning") return;
+    if (c.phase === "results" && !scan.report) c.reset();
+    if (scan.report && scan.status === "done" && c.phase !== "results") {
+      c.reset();
+      c.adopt({ candidates: scan.report.candidates.length, bytes: scan.report.total_bytes });
+    }
+  }, [session, scan.status, scan.report]);
 
   // Progression réelle et fichier en cours, lus à chaque image pendant l'analyse (React ignore
   // les mises à jour identiques).
@@ -252,8 +248,8 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const startOver = () => {
     const c = controller.current;
     if (!c) return;
-    if (scan.report) dismissed.current = scan.report.session_id;
     c.reset();
+    void c.scan();
   };
   const closeReview = useCallback(() => setReview(null), []);
 
@@ -269,7 +265,8 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     bg: phase === "intro" ? "intro" : "results",
     sheet: phase === "results" && !!review,
     title: phase !== "intro" ? tr("cc5.chrome.title") : undefined,
-    back,
+    back: storeCleaning ? undefined : back,
+    analysedAt: report && !review ? scan.receivedAt ?? undefined : undefined,
     badge:
       phase === "scanning" || phase === "cleaning"
         ? "progress"
@@ -321,7 +318,6 @@ export function CleanupView(_props: CleanupViewProps = {}) {
       }
       void c.clean();
     } else if (phase === "results" || phase === "done") {
-      if (scan.report) dismissed.current = scan.report.session_id;
       c.reset();
       void c.scan();
     } else void c.scan();

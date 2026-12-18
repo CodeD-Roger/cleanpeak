@@ -1,0 +1,40 @@
+import { useEffect } from "react";
+import { api } from "../bridge/api";
+import { useChrome } from "../cmm5/chrome";
+import { useI18n } from "../i18n";
+import { useAnalysis } from "./analyses";
+import { useStore } from "./store";
+
+/** Les deux tableaux lisent les mêmes instantanés. Une action ou une actualisation
+ * remplace la source, et les deux vues reçoivent le changement ensemble. */
+export function useReadings(assistant: boolean) {
+  const { analyses: a, info: { capabilities: c } } = useStore();
+  const { t } = useI18n();
+  const history = useAnalysis(a.history);
+  const snap = useAnalysis(a.snapshot);
+  const quarantine = useAnalysis(a.quarantine);
+  const security = useAnalysis(a.security);
+  const startup = useAnalysis(a.startup);
+  const phases = [history, snap, ...(assistant ? [quarantine, ...(c.security ? [security] : []), ...(c.startup ? [startup] : [])] : [])];
+  const pending = phases.some(p => p.s === "intro" || p.s === "scanning");
+  const errors = phases.flatMap(p => p.s === "error" ? [p.error instanceof Error ? p.error.message : String(p.error)] : []);
+  const dates = phases.flatMap(p => p.s === "results" ? [p.at] : []);
+  function read(restart: boolean) {
+    a.history.start(api.historyList, { restart });
+    a.snapshot.start(api.systemSnapshot, { restart });
+    if (!assistant) return;
+    a.quarantine.start(api.quarantineList, { restart });
+    if (c.security) a.security.start(api.securityStatus, { restart });
+    if (c.startup) a.startup.start(api.startupList, { restart });
+  }
+  useEffect(() => { read(false); }, [a, assistant, c]);
+  useChrome({
+    rail: true, bg: "results", title: t(assistant ? "as.title" : "cm.menu.myActivity"),
+    analysedAt: !pending && dates.length ? Math.min(...dates) : undefined,
+    back: pending ? undefined : { label: t("cm.startOver"), icon: "restart", onClick: () => read(true) },
+  });
+  return { errors, readings: pending ? null : {
+    history: a.history.data, snap: a.snapshot.data, quarantine: a.quarantine.data,
+    security: c.security ? a.security.data : undefined, startup: c.startup ? a.startup.data : undefined,
+  } };
+}

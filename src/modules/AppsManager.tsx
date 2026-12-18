@@ -1,3 +1,4 @@
+import { expired } from "../app/analyses";
 // Gestionnaire d'applications (démonstration, 11 min 22 s à 12 min 10 s) : plusieurs applications à la
 // fois, désinstallées l'une après l'autre par leur propre désinstalleur ; l'état de chaque ligne est
 // relu dans Windows. Puis les restes laissés derrière elles, jamais cochés d'avance.
@@ -19,6 +20,7 @@ import { filterApps, type AppFilter } from "./live/facts";
 export interface Removed {
   name: string;
   removal: AppRemoval;
+  at?: number;
 }
 export const hasLeftovers = (r: AppRemoval) => r.scan_id !== null && r.leftovers.length + r.registry.length > 0;
 
@@ -85,7 +87,7 @@ export function AppsManager({
             set(a.id, removal.removed ? "ok" : "skip");
             if (removal.leftovers_error) problems.push(`${a.name} : ${t("left.error", { message: removal.leftovers_error })}`);
             if (!removal.removed) continue;
-            const r = { name: a.name, removal };
+            const r = { name: a.name, removal, at: Date.now() };
             gone.push(r);
             onRemoved(a.id, r);
           } catch (e) {
@@ -179,7 +181,7 @@ export function LeftoversManager({ removed, run, onClean }: { removed: Removed[]
 
   const clean = (m: DeletionMode) => {
     setMode(null);
-    const todo = list.map(({ name, removal }) => ({ name, id: removal.scan_id!, f: of(removal, "f"), r: of(removal, "r") })).filter((x) => x.f.length + x.r.length > 0);
+    const todo = list.map(({ name, removal, at }) => ({ name, at, id: removal.scan_id!, f: of(removal, "f"), r: of(removal, "r") })).filter((x) => x.f.length + x.r.length > 0);
     run({
       title: t("left.running"),
       history: t("exec.history", { module: t("left.manager") }),
@@ -190,6 +192,7 @@ export function LeftoversManager({ removed, run, onClean }: { removed: Removed[]
         for (const x of todo) {
           set(x.id, "run");
           try {
+            if (x.at != null && expired(x.at)) throw new Error(t("cm.sc.runDisabledExpired"));
             const d = await api.leftoversClean(x.id, x.f, x.r, m);
             const good = (!d.outcome || outcomeComplete(d.outcome)) && d.registry_failed.length === 0;
             ok &&= good;

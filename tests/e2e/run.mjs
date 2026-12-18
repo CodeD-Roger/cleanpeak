@@ -257,8 +257,8 @@ async function common() {
   fs.closeSync(fs.openSync(big, "w"));
   fs.truncateSync(big, 3 * 2 ** 30);
   for (const [entry, id] of [
-    ["Mes fichiers inutiles", "fichiers"],
     ["Télescope", "telescope"],
+    ["Mes fichiers inutiles", "fichiers"],
   ]) {
     await test(`${entry} : analyse réelle du dossier personnel`, async () => {
       await nav(entry);
@@ -282,10 +282,17 @@ async function common() {
         await until("le sous-dossier", "return document.querySelectorAll('.sl-crumbs span').length === 2");
         await shot(`${id}-sous-dossier`);
       }
-      await click("Recommencer");
-      await seen("Analyser");
+      if (id === "telescope") {
+        await until("la date du relevé", "const d = document.querySelector('[data-analysed-at]'); if (d) window.__lensDate = d.dataset.analysedAt; return !!d");
+      }
     });
   }
+  await test("Mémoire de Télescope après un passage par Mes fichiers inutiles", async () => {
+    await nav("Télescope");
+    assert(await js(`return document.querySelectorAll("${VIEW} .sl-crumbs span").length === 2 &&
+      document.querySelector("[data-analysed-at]")?.dataset.analysedAt === window.__lensDate`), "nouvelle analyse ou sous-dossier oublié");
+    await shot("telescope-repris");
+  });
   await test("Stockage : arrêt pendant l'analyse, puis nouvelle analyse possible", async () => {
     await js("window.__p = window.__TAURI_INTERNALS__.invoke('storage_scan', { target: 'home' }).then(v => window.__r = v, e => window.__r = { err: e })");
     await invoke("storage_cancel");
@@ -437,6 +444,10 @@ async function windows() {
     await refused("app_uninstall", { id: "user:..\\..\\x" }, "platform");
   });
   await test("Performances : état activé / désactivé exact", async () => {
+    // Les entrées d’essai ont été créées après la première visite de l’Assistant.
+    await nav("Assistant");
+    await click("Recommencer", ".cm-titlebar");
+    await until("la nouvelle lecture", "return !!document.querySelector('.as-level button')");
     await nav("Performances");
     await click("Analyser");
     await seen("avec votre PC");
@@ -516,9 +527,8 @@ async function windows() {
     await refused("hardening_open", { id: "ms-settings:x" });
     await nav("Nettoyage");
     await nav("Protection");
-    await click("Analyser");
-    await until("les cartes", `return document.querySelectorAll("${VIEW} .lb-card").length > 0`, [], 80_000);
-    await click("Ouvrir le tableau de bord");
+    await seen("Pare-feu");
+    await click("Retour");
     await sleep(700);
     await click("Ouvrir Protection du système");
     await click("Lancer");
@@ -538,8 +548,8 @@ async function windows() {
     fs.writeFileSync(b, data);
     try {
       await nav("Mes fichiers inutiles");
-      await click("Analyser");
-      await until("la carte des doublons", `const b = [...document.querySelectorAll("${VIEW} .lb-card")].find(c => c.innerText.includes("doublons"))?.querySelector("button"); if (b) b.click(); return !!b;`, [], 80_000);
+      await click("Recommencer", ".cm-titlebar");
+      await until("la carte des doublons", `const b = [...document.querySelectorAll("${VIEW} .lb-card")].find(c => c.innerText.includes("doublons"))?.querySelector("button"); if (!b || b.closest("[inert]")) return false; b.click(); return true;`, [], 80_000);
       await until("le groupe", `const b = document.querySelector('${VIEW} .dp .mg-side button[title^="photo"]'); if (b) b.click(); return !!b;`);
       await tick(`Choisir photo (1).jpg dans ${tag}-doublons`);
       await shot("doublons");
@@ -666,8 +676,7 @@ async function windows() {
     // Protection peut avoir laissé un rapport partagé. La Corbeille a changé depuis.
     if (await js(`return [...document.querySelectorAll(".cm-titlebar button")].some(b => b.textContent.trim() === "Recommencer" || b.getAttribute("aria-label") === "Recommencer")`)) {
       await click("Recommencer", ".cm-titlebar");
-    }
-    await click("Analyser");
+    } else await click("Analyser");
     await click("Vider la Corbeille");
     await until("la confirmation", "return !!document.querySelector('dialog[open]')");
     assert((await invoke("recycle_bin_status")).items === seenBin.items, "vidée avant confirmation");
@@ -678,7 +687,6 @@ async function windows() {
     assert((await invoke("recycle_bin_status")).items === 0, "non vide");
     const left = ps("@((New-Object -ComObject Shell.Application).Namespace(10).Items()).Count");
     assert(left === "0", `Windows y voit encore ${left} élément(s)`);
-    await click("Recommencer");
     return `${seenBin.items} élément(s)`;
   });
   await test("Purge de la quarantaine : seul l'élément confirmé part", async () => {
@@ -711,11 +719,18 @@ async function windows() {
 
   await test("Parcours à la souris : Entretien intelligent → Exécuter → Quarantaine → tout restaurer", async () => {
     const a = seed("parcours.tmp");
+    // Ce fichier est postérieur au rapport partagé par Protection et Nettoyage.
+    await nav("Nettoyage");
+    await click("Recommencer", ".cm-titlebar");
+    await until("le nouveau rapport", `return !!document.querySelector("${VIEW} .cc5-results")`, [], 80000);
     await nav("Entretien intelligent");
     await click("Analyser");
     await seen("Vos tâches sont prêtes", 60_000);
     await until("les quatre autres cartes lues", "const c = [...document.querySelectorAll('.scg-card')]; return c.length === 5 && c.every(x => !x.classList.contains('scg-off') && x.querySelector('.scg-value strong')?.textContent)", [], 80_000);
     await shot("smart-care-resultats");
+    await click("Examiner", `${VIEW} .scg-performance`);
+    await seen("Voir tous les éléments");
+    await nav("Entretien intelligent");
     await click("Exécuter");
     await seen("Afficher l'historique", 60_000);
     assert(!fs.existsSync(a), "fichier non nettoyé");
@@ -734,9 +749,7 @@ async function windows() {
     await until("le choix définitif", `const r = document.querySelectorAll("${VIEW} input[name=deletion-mode]")[2]; if (r) r.click(); return !!r;`);
     await until("le mode enregistré", `return document.querySelectorAll("${VIEW} input[name=deletion-mode]")[2].checked`);
     await nav("Entretien intelligent");
-    await until("l'accueil", "return true");
-    if (await js(`return [...document.querySelectorAll(".cm-titlebar button")].some(b => b.textContent.includes("Recommencer"))`)) await click("Recommencer");
-    await click("Analyser");
+    await click("Recommencer", ".cm-titlebar");
     await seen("Vos tâches sont prêtes", 60_000);
     await click("Exécuter");
     await until("la confirmation", "return !!document.querySelector('dialog[open]')");
@@ -792,6 +805,12 @@ try {
   await open();
   await common();
   await (WIN ? windows() : linux());
+  await test("Entretien intelligent → Examiner → résultats mémorisés", async () => {
+    await nav("Entretien intelligent");
+    await click("Examiner", `${VIEW} .scg-${WIN ? "performance" : "myclutter"}`);
+    await until("les cartes du module", `return !!document.querySelector("${VIEW} .lb")`);
+    await shot("examen-memorise");
+  });
   await clam();
   await test("Redémarrage : les réglages sont conservés", async () => {
     await close();

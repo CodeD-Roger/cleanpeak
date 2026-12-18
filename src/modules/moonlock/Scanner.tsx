@@ -1,3 +1,4 @@
+import { expired } from "../../app/analyses";
 // Analyse antivirus, d'après l'écran « Malware Scanner » de Moonlock : octogone aux lunettes, choix du
 // type d'analyse, bouton rond, verdict. Moteurs réels : Microsoft Defender d'abord (Windows), ClamAV en
 // second avis. Une analyse interrompue ou incomplète n'affiche jamais « aucun logiciel malveillant ».
@@ -17,7 +18,7 @@ import { clamVerdict, defenderVerdict, scanChoices, type ProtectionData, type Sc
 type State =
   | { s: "idle" }
   | { s: "scanning"; choice: ScanChoice }
-  | { s: "result"; verdict: Verdict; names: string[]; clam: ClamScan | null }
+  | { s: "result"; at: number; verdict: Verdict; names: string[]; clam: ClamScan | null }
   | { s: "error"; message: string };
 
 const late = { "--mv-i": 1 } as CSSProperties;
@@ -69,7 +70,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
     try {
       if (choice === "defender") {
         const r = await api.defenderScan();
-        next = { s: "result", verdict: defenderVerdict(r), names: r.threats.map((x) => x.name), clam: null };
+        next = { s: "result", at: Date.now(), verdict: defenderVerdict(r), names: r.threats.map((x) => x.name), clam: null };
       } else {
         un = await api.onClamavProgress((p) => {
           if (!alive.current || p.operation !== "scan") return;
@@ -79,7 +80,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
         if (halted.current) next = { s: "idle" };
         else {
           const r = await api.clamavScan(choice, readPrefs().options);
-          next = { s: "result", verdict: clamVerdict(r), names: [], clam: r };
+          next = { s: "result", at: Date.now(), verdict: clamVerdict(r), names: [], clam: r };
         }
       }
     } catch (e) {
@@ -133,7 +134,8 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
               ))}
             </ul>
           )}
-          {clam && clam.detections.length > 0 && <Detections
+          {state.s === "result" && clam && clam.detections.length > 0 && <Detections
+              at={state.at}
               scan={clam}
               setMoving={(on) => {
                 setMoving(on);
@@ -190,7 +192,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
 
 /** Détections ClamAV : seules celles que le moteur accepte de déplacer sont cochables ; un second
  *  avis peut se tromper, rien n'est coché d'avance ni supprimé (quarantaine, restaurable). */
-function Detections({ scan, setMoving }: { scan: ClamScan; setMoving: (on: boolean) => void }) {
+function Detections({ scan, at, setMoving }: { at: number; scan: ClamScan; setMoving: (on: boolean) => void }) {
   const { t, locale } = useI18n();
   const { go } = useStore();
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -202,6 +204,7 @@ function Detections({ scan, setMoving }: { scan: ClamScan; setMoving: (on: boole
     setMoving(true);
     setError(null);
     try {
+      if (expired(at)) throw new Error(t("cm.sc.runDisabledExpired"));
       setOutcome(await api.clamavQuarantine([...picked]));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

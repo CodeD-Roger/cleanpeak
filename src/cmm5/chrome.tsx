@@ -14,6 +14,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Route } from "../app/store";
 
 export interface ChromeSpec {
+  analysedAt?: number;
   /** Barre latérale réduite en rail d'icônes. */
   rail?: boolean;
   /** Variante de fond : `intro` (accueil d'un module) ou `results` (analyse, résultats), `moon`

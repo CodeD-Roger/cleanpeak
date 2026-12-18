@@ -134,7 +134,7 @@ export interface SmartCareViewProps {
 
 export function SmartCareView(_props: SmartCareViewProps = {}) {
   const { t, locale } = useI18n();
-  const { startScan, cancelScan, go, route, info, demo, scan, clean, cleaning: storeCleaning, cleanSteps, stopClean, freshDeletionMode, planExpired } = useStore();
+  const { analyses, startScan, cancelScan, go, route, info, demo, scan, clean, cleaning: storeCleaning, cleanSteps, stopClean, freshDeletionMode, planExpired } = useStore();
 
   const feed = useMemo(() => {
     const f = new ScanFeed();
@@ -153,6 +153,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   /** Carte au premier plan pendant le relais (1..4), `null` hors relais. */
   const [tour, setTour] = useState<number | null>(null);
 
+  const reuse = useRef(false);
   useEffect(() => {
     const c = createCareController({
       feed,
@@ -164,7 +165,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         if (s === "scanning") startExtras();
         else if (s !== "results") stopExtras();
       },
-      driver: (onEvent) => startScan(onEvent),
+      driver: (onEvent) => reuse.current ? Promise.resolve("done") : startScan(onEvent),
     });
     controller.current = c;
     return () => {
@@ -173,11 +174,13 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     };
   }, [feed, startScan, startExtras, stopExtras]);
 
-  // Reprise d'une analyse déjà en cours (vue quittée puis rouverte).
-  const resumeRunning = scan.status === "running" && state === "intro";
+  // Le nettoyage peut être consommé ailleurs. Ne jamais associer une ancienne
+  // confirmation ou un bilan à la sélection d’une nouvelle session.
   useEffect(() => {
-    if (resumeRunning) void controller.current?.run();
-  }, [resumeRunning]);
+    if (state === "results" && run.status === "idle" && !scan.report) {
+      controller.current?.reset();
+    }
+  }, [state, run.status, scan.report]);
 
   // Mode de suppression : lu à l'arrivée des résultats (Réglages a pu changer entre-temps) ; c'est
   // CE mode, affiché sous le bouton, qui part avec Exécuter.
@@ -251,6 +254,8 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   const reset = () => {
     setRun({ status: "idle" });
     controller.current?.reset();
+    reuse.current = false;
+    void controller.current?.run();
   };
 
   useChrome(
@@ -260,7 +265,9 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           rail: true,
           bg: "results",
           title: t("cm.sc.title"),
-          back: state === "results" && !cleaning && !touring ? { label: t("cm.startOver"), onClick: reset, icon: "chevron" } : undefined,
+          analysedAt: state === "results" && !touring && !finished && !cleaning && scan.receivedAt
+            ? Math.min(scan.receivedAt, ...[analyses.applications, analyses.protection, analyses.performance, analyses.myclutter].map(x => x.at ?? Infinity)) : undefined,
+          back: state === "results" && !storeCleaning && !cleaning && !touring ? { label: t("cm.startOver"), onClick: reset, icon: "chevron" } : undefined,
           badge: scanning || cleaning || touring ? "progress" : "done",
           badgeProgress: touring ? arcOf(tour, 0) : cleaning ? cleanFraction(cleanSteps) : scanning && badgeP !== null ? arcOf(0, badgeP) : null,
         },
@@ -298,6 +305,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           label: t("cm.btn.scan"),
           onClick: () => {
             markKnown();
+            reuse.current = !!scan.report && !planExpired();
             void controller.current?.run();
           },
         }}

@@ -25,7 +25,7 @@ export function diskOf(disks: DiskInfo[], root: string): DiskInfo | null {
 
 export function SpaceLens({ summary, first }: { summary: StorageSummary; first: StorageLevel }) {
   const { t, locale } = useI18n();
-  const { info, demo } = useStore();
+  const { analyses, info, demo } = useStore();
   const [level, setLevel] = useState(first);
   const [picked, setPicked] = useState<number | null>(null);
   const [disk, setDisk] = useState<DiskInfo | null>(null);
@@ -34,14 +34,13 @@ export function SpaceLens({ summary, first }: { summary: StorageSummary; first: 
 
   useEffect(() => {
     let live = true;
-    api
-      .systemSnapshot()
-      .then((s) => live && setDisk(diskOf(s.disks, summary.root_display)))
+    analyses.snapshot.read(api.systemSnapshot)
+      .then((s) => live && setDisk(s && diskOf(s.disks, summary.root_display)))
       .catch((e: unknown) => live && setError(e));
     return () => {
       live = false;
     };
-  }, [summary.root_display]);
+  }, [analyses, summary.root_display]);
 
   const open = useCallback((id: number) => {
     setError(null);

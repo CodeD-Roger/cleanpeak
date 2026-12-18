@@ -95,7 +95,7 @@ export function Storage({ initial, initialTab = "folders", title, subtitle, onGo
         sub={subtitle ?? t("storage.subtitle")}
         icon={ROUTE_ICONS.storage}
         actions={
-          running ? (
+          initial ? null : running ? (
             <button className="btn" onClick={() => api.storageCancel().catch(setError)}>
               <Square aria-hidden="true" /> {t("home.cancel")}
             </button>

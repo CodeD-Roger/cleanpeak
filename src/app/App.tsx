@@ -138,12 +138,27 @@ export function Shell() {
     return () => window.removeEventListener(FILM_EVENT, again);
   }, []);
   const end = useCallback(() => setFilm(false), []);
-  if (film) return <OpeningFilm onEnd={end} />;
+
   return (
     <ChromeProvider>
-      <ShellInner />
+      <div style={{ display: film ? "none" : "contents" }}><ShellInner /></div>
+      {film && <OpeningFilm onEnd={end} />}
     </ChromeProvider>
   );
+}
+
+const remembered = new Set<Route>(["home", "cleanup", "security", "startup", "apps", "storage", "spacelens", "activity", "assistant"]);
+
+function ResultAge({ at }: { at: number }) {
+  const { locale } = useI18n();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => tick(n => n + 1), 15000);
+    return () => window.clearInterval(id);
+  }, []);
+  const minutes = Math.max(0, Math.floor((Date.now() - at) / 60000));
+  const age = new Intl.RelativeTimeFormat(locale, { style: "short" }).format(-minutes, "minute");
+  return <small data-analysed-at={at}>{locale === "fr" ? minutes ? `Analysé ${age}` : "Analysé à l’instant" : minutes ? `Scanned ${age}` : "Scanned just now"}</small>;
 }
 
 function ShellInner() {
@@ -168,21 +183,22 @@ function ShellInner() {
       off?.();
     };
   }, [go]);
-  // Vues montées, dans l'ordre d'insertion : la vue courante et celles qui sortent. Une vue qui
-  // sort reste le temps du fondu enchaîné, puis est démontée ; y revenir pendant ce temps la
-  // reprend telle quelle. `enter` : insérée par une navigation (pas d'entrée au démarrage).
-  const [views, setViews] = useState(() => [{ route, enter: false }]);
-  if (!views.some((v) => v.route === route)) setViews([...views, { route, enter: true }]);
-  // Démontage à la fin réelle du fondu (`transitionend`) ; filet si l'événement ne vient pas.
-  const drop = (r: Route) => setViews((vs) => vs.filter((v) => v.route !== r));
+  // Les feuilles, les contrôleurs et les cartes d’exécution conservent leur état local.
+  // Une fois le fondu terminé, ces vues sont inertes et hors mise en page. Les outils
+  // (notamment le moniteur qui sonde le système) restent démontés à la sortie.
+  const [views, setViews] = useState<{ route: Route; enter: boolean; hidden?: boolean }[]>([{ route, enter: false }]);
+  const active = views.find(v => v.route === route);
+  if (!active) setViews([...views, { route, enter: true }]);
+  else if (active.hidden) setViews(views.map(v => v === active ? { ...v, hidden: false } : v));
+  const drop = useCallback((r: Route) => setViews(vs => vs.flatMap(v =>
+    v.route !== r ? [v] : remembered.has(r) ? [{ ...v, hidden: true }] : [],
+  )), []);
   useLayoutEffect(() => {
-    if (views.length < 2) return;
-    const id = window.setTimeout(
-      () => setViews((vs) => vs.filter((v) => v.route === route)),
-      reduced ? 0 : VIEW_FALLBACK_MS,
-    );
+    const leaving = views.filter(v => !v.hidden && v.route !== route);
+    if (!leaving.length) return;
+    const id = window.setTimeout(() => leaving.forEach(v => drop(v.route)), reduced ? 0 : VIEW_FALLBACK_MS);
     return () => window.clearTimeout(id);
-  }, [views, route, reduced]);
+  }, [views, route, reduced, drop]);
 
   // Fond de fenêtre : dégradé du module courant, variante accueil ou résultats. Le précédent
   // reste le temps du fondu (jeton --cm-window-dur), puis est retiré.
@@ -257,7 +273,9 @@ function ShellInner() {
             {chrome.back.label}
           </button>
         )}
-        {chrome.title && <span className="cm-wtitle">{chrome.title}</span>}
+        {(chrome.title || chrome.analysedAt) && <span className="cm-wtitle">{chrome.title}
+          {chrome.analysedAt && <ResultAge at={chrome.analysedAt} />}
+        </span>}
         <nav className="cm-tools" aria-label={t("cm.settings")}>
           {TOOLS.map(({ route: r, key, Icon }) => (
             <button
@@ -276,7 +294,7 @@ function ShellInner() {
         </nav>
       </header>
       <main className={`cp-main${isHero(route) ? " cp-main-hero" : ""}`}>
-        {views.map(({ route: r, enter }) => {
+        {views.map(({ route: r, enter, hidden }) => {
           const hero = isHero(r);
           const leaving = r !== route;
           const accent = isModuleRoute(r) ? M3D_ACCENTS[r as ModuleId] : ACCENTS[r];
@@ -286,7 +304,7 @@ function ShellInner() {
               key={r}
               className={`cp-view${hero ? " cp-view-hero" : " main"}${enter ? " cp-view-in" : ""}${leaving ? " cp-view-out" : ""}`}
               inert={leaving}
-              style={style}
+              style={hidden ? { ...style, display: "none" } : style}
               onTransitionEnd={(e) => {
                 if (leaving && e.target === e.currentTarget && e.propertyName === "opacity") drop(r);
               }}
