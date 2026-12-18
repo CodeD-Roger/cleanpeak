@@ -777,3 +777,16 @@ panneau Windows), Applications, Mes fichiers inutiles (`apps_list`, `startup_lis
 `storage_*` existent côté Rust mais ne sont plus branchés depuis le passage aux vues CMM 5).
 Télescope, Nettoyage cloud, Mes outils : « Bientôt disponible ». Branchés réellement : Smart Care,
 Nettoyage, Récupération (quarantaine/restauration), Réglages, Surveillance, mise à jour.
+
+### Décisions CodeD-Roger (2026-12-18)
+- **Suppression : l'utilisateur choisit** dans Réglages entre (a) quarantaine + « Vider la quarantaine »
+  + purge auto après 7 jours (défaut proposé), (b) suppression définitive directe, (c) Corbeille Windows.
+- **Désinstallateur inspiré de GeekUninstaller** (Windows) : désinstallation + recherche des restes
+  (registre, fichiers, raccourcis, services, tâches planifiées), suppression forcée des entrées cassées,
+  applis du Store. **Pas de décompilation de GeekUninstaller** (logiciel propriétaire, aucun accord
+  avec son éditeur, contrairement à MacPaw) : on reproduit les fonctions visibles à partir de la doc
+  publique Windows (clés `Uninstall` HKLM/HKCU/WOW6432Node, `msiexec /x`, `QuietUninstallString`…).
+  macOS/Linux : plus tard.
+- Ordre : réaudit (Claude front + Codex back, lecture seule) → sélection fichier par fichier → modes de
+  suppression → rebranchement Protection/Performances/Applications/Mes fichiers inutiles → désinstallateur.
+  Audit Codex : `~/atelier/projet-nettoyeur/2026-12-18-audit/`.
