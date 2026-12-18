@@ -218,6 +218,12 @@ export const en: Dict = {
 
   "security.title": "Security",
   "security.subtitle": "The actual state of Windows protection. CleanMyMac is not an antivirus and changes no setting.",
+  "security.scan": "Quick Scan",
+  "security.scanning": "Microsoft Defender is scanning your PC. This takes a few minutes; leaving this screen stops it.",
+  "security.scanCancelled": "Scan stopped: there is no result.",
+  "security.scanActive": "{count} threat(s) need attention: open Windows Security to remove them.",
+  "security.scanHandled": "{count} threat(s) found and handled by Microsoft Defender.",
+  "security.scanClean": "Microsoft Defender found no threats.",
   "security.open": "Open Windows Security",
   "security.antivirus": "Antivirus",
   "security.defender": "Microsoft Defender",

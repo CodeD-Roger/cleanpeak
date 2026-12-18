@@ -129,6 +129,20 @@ pub struct FirewallProfile {
     pub enabled: Option<bool>,
 }
 
+/// Résultat d'une analyse rapide de Microsoft Defender.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DefenderScan {
+    pub cancelled: bool,
+    pub threats: Vec<DefenderThreat>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DefenderThreat {
+    pub name: String,
+    /// Toujours présente ; sinon Defender l'a traitée.
+    pub active: bool,
+}
+
 /// Panneaux système que l'interface peut ouvrir. Liste fermée : aucune URI libre.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

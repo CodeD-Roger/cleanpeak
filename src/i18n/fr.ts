@@ -216,6 +216,12 @@ export const fr = {
 
   "security.title": "Sécurité",
   "security.subtitle": "État réel de la protection de Windows. CleanMyMac ne remplace pas un antivirus et ne modifie aucun réglage.",
+  "security.scan": "Analyse rapide",
+  "security.scanning": "Microsoft Defender analyse votre PC. Cela prend quelques minutes ; quitter cet écran l'arrête.",
+  "security.scanCancelled": "Analyse arrêtée : elle n'a pas de résultat.",
+  "security.scanActive": "{count} menace(s) à traiter : ouvrez Sécurité Windows pour les supprimer.",
+  "security.scanHandled": "{count} menace(s) trouvée(s) et traitée(s) par Microsoft Defender.",
+  "security.scanClean": "Microsoft Defender n'a trouvé aucune menace.",
   "security.open": "Ouvrir Sécurité Windows",
   "security.antivirus": "Antivirus",
   "security.defender": "Microsoft Defender",

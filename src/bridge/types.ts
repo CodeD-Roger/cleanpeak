@@ -224,6 +224,11 @@ export interface InstalledApp {
   uninstall_blocked?: string | null;
 }
 
+export interface DefenderScan {
+  cancelled: boolean;
+  threats: { name: string; active: boolean }[];
+}
+
 export interface StartupEntry {
   id: string;
   name: string;

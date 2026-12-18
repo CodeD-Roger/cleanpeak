@@ -5,6 +5,7 @@
 //! d'implémentation → agent plateforme.
 
 pub mod apps;
+pub mod defender;
 pub mod panels;
 pub mod roots;
 pub mod security;

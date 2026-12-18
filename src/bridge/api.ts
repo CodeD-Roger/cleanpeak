@@ -3,6 +3,7 @@
 // fictives et refuse toute mutation : il ne peut rien modifier.
 
 import type {
+  DefenderScan,
   AppInfo,
   CleanupOutcome,
   DeletionMode,
@@ -107,6 +108,9 @@ export const api = {
   startupList: () => call<StartupEntry[]>("startup_list"),
   /** Attend la fin du désinstalleur. `true` : l'application n'est plus installée. */
   appUninstall: (id: string) => call<boolean>("app_uninstall", { id }),
+  /** Analyse rapide de Microsoft Defender : rend la main à la fin (quelques minutes). */
+  defenderScan: () => call<DefenderScan>("defender_scan"),
+  defenderCancel: () => call<void>("defender_cancel"),
   startupSetEnabled: (id: string, enabled: boolean) => call<StartupEntry>("startup_set_enabled", { id, enabled }),
   securityStatus: () => call<SecurityStatus>("security_status"),
   openPanel: (panel: SystemPanel) => call<void>("open_panel", { panel }),

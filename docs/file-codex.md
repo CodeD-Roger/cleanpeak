@@ -7,3 +7,4 @@ Un lot = une mission de revue ciblée (lecture seule). À cocher une fois la rev
 - [ ] Lot 3 — sécurité de la suppression (E12, E13, E16, E17, E20) : `crates/core/src/{safefs,journal,engine,quarantine}.rs`, `src-tauri/src/update.rs`
 - [ ] Lot 4 — démarrage activable et caches de navigateurs : `crates/platform/src/{startup,system}.rs`, `crates/core/src/{rules,scan,engine}.rs`, `src/modules/Startup.tsx`
 - [ ] Lot 5 — désinstallateur étape 1 : `crates/platform/src/uninstall.rs`, `src/modules/Apps.tsx`
+- [ ] Lot 6 — analyse Microsoft Defender : `crates/platform/src/defender.rs`, `src/modules/Security.tsx`

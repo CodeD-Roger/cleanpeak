@@ -35,6 +35,8 @@
     "allow-startup-list",
     "allow-startup-set-enabled",
     "allow-security-status",
+    "allow-defender-scan",
+    "allow-defender-cancel",
     "allow-open-panel",
     "allow-update-check",
     "allow-update-install"

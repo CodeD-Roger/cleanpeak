@@ -21,7 +21,7 @@ const Q_FIREWALL: &str =
     "Get-NetFirewallProfile | Select-Object Name,Enabled | ConvertTo-Json -Compress";
 
 /// `ConvertTo-Json` renvoie un objet seul, un tableau, ou rien du tout.
-fn as_list(v: Value) -> Vec<Value> {
+pub(crate) fn as_list(v: Value) -> Vec<Value> {
     match v {
         Value::Array(a) => a,
         Value::Null => Vec::new(),
@@ -29,7 +29,7 @@ fn as_list(v: Value) -> Vec<Value> {
     }
 }
 
-fn parse_json(out: &str) -> Result<Value, String> {
+pub(crate) fn parse_json(out: &str) -> Result<Value, String> {
     let t = out.trim().trim_start_matches('\u{feff}');
     if t.is_empty() {
         return Ok(Value::Null);
@@ -162,7 +162,7 @@ pub fn status() -> Result<SecurityStatus, PlatformError> {
 }
 
 #[cfg(windows)]
-mod win {
+pub(crate) mod win {
     use super::*;
     use std::io::Read;
     use std::process::{Command, Stdio};
@@ -180,7 +180,7 @@ mod win {
     }
 
     /// Exécute une requête constante ; renvoie la sortie standard, ou un message d'erreur.
-    fn run(query: &'static str) -> Result<String, String> {
+    pub(crate) fn run(query: &'static str) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         let mut child = Command::new(powershell())
             .args([

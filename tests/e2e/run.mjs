@@ -372,6 +372,15 @@ async function windows() {
     await shot("protection");
     return s.errors.length ? `non lu ici : ${s.errors.join(" ; ")}` : "tout est lu";
   });
+  await test("Protection : analyse Defender lancée puis arrêtée", async () => {
+    await js("window.__d = null; window.__TAURI_INTERNALS__.invoke('defender_scan').then(v => window.__d = v, e => window.__d = { err: e.message })");
+    await sleep(4000);
+    await invoke("defender_cancel");
+    const r = await until("la fin de l'analyse", "return window.__d", [], 60_000);
+    // Les machines de CI coupent souvent Defender : un refus expliqué est accepté, pas un « PC sain ».
+    assert(r.err || r.cancelled || Array.isArray(r.threats), JSON.stringify(r));
+    return r.err ? `refus de Defender ici : ${r.err}` : r.cancelled ? "arrêtée" : `terminée, ${r.threats.length} menace(s)`;
+  });
   await test("Mes outils : les cinq panneaux Windows s'ouvrent", async () => {
     for (const panel of ["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security"]) await invoke("open_panel", { panel });
     await refused("open_panel", { panel: "cmd.exe" });

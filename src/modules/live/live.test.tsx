@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { api } from "../../bridge/api";
-import type { AppInfo } from "../../bridge/types";
+import type { AppInfo, SecurityStatus } from "../../bridge/types";
 import { StoreProvider } from "../../app/store";
 import { I18nProvider } from "../../i18n";
 import { activityOf, diskHealth } from "./Activity";
 import { filterApps, filterFiles, packBubbles } from "./facts";
+import { Security } from "../Security";
 import { Startup } from "../Startup";
 import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from ".";
 
@@ -144,5 +145,37 @@ describe("interrupteur de démarrage", () => {
     fireEvent.click(sw());
     expect(await screen.findByText(/droits administrateur/)).toBeTruthy();
     expect(sw().getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("analyse antivirus par Defender", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+  const status = (): SecurityStatus => ({
+    antivirus: [],
+    firewall: [],
+    errors: [],
+    checked_at: 1,
+    defender: { antivirus_enabled: true, realtime_enabled: true, signature_age_days: 0, quick_scan_age_days: 0, signature_version: null },
+  });
+  it.each([
+    [{ cancelled: false, threats: [] }, /aucune menace/],
+    [{ cancelled: true, threats: [] }, /Analyse arrêtée/],
+    [{ cancelled: false, threats: [{ name: "EICAR", active: true }] }, /1 menace\(s\) à traiter/],
+    [{ cancelled: false, threats: [{ name: "EICAR", active: false }] }, /traitée\(s\) par/],
+  ])("résultat %j", async (result, text) => {
+    vi.spyOn(api, "securityStatus").mockResolvedValue(status());
+    const scan = vi.spyOn(api, "defenderScan").mockResolvedValue(result);
+    mount(<Security initial={status()} scanNow />);
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(scan).toHaveBeenCalledTimes(1);
+  });
+  it("un échec est affiché, jamais « aucune menace »", async () => {
+    vi.spyOn(api, "defenderScan").mockRejectedValue(new Error("Defender arrêté"));
+    mount(<Security initial={status()} scanNow />);
+    expect(await screen.findByText(/Defender arrêté/)).toBeTruthy();
+    expect(screen.queryByText(/aucune menace/)).toBeNull();
   });
 });

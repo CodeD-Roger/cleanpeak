@@ -28,6 +28,8 @@ const COMMANDS: &[&str] = &[
     "startup_list",
     "startup_set_enabled",
     "security_status",
+    "defender_scan",
+    "defender_cancel",
     "open_panel",
     "update_check",
     "update_install",

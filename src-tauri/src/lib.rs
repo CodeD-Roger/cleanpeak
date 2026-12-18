@@ -100,6 +100,8 @@ struct Inner {
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
+    defender_running: AtomicBool,
+    defender_cancel: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -687,6 +689,28 @@ async fn security_status() -> Res<SecurityStatus> {
     blocking(|| cleanpeak_platform::security::status().map_err(platform_err)).await
 }
 
+/// Analyse antivirus rapide par Microsoft Defender ; rend la main à la fin.
+#[tauri::command]
+async fn defender_scan(state: State<'_, AppState>) -> Res<cleanpeak_platform::DefenderScan> {
+    let s = state.0.clone();
+    if s.defender_running.swap(true, Ordering::SeqCst) {
+        return Err(err("busy", "une analyse antivirus est déjà en cours"));
+    }
+    s.defender_cancel.store(false, Ordering::SeqCst);
+    let inner = s.clone();
+    let r = blocking(move || {
+        cleanpeak_platform::defender::quick_scan(&inner.defender_cancel).map_err(platform_err)
+    })
+    .await;
+    s.defender_running.store(false, Ordering::SeqCst);
+    r
+}
+
+#[tauri::command]
+fn defender_cancel(state: State<AppState>) {
+    state.0.defender_cancel.store(true, Ordering::SeqCst);
+}
+
 #[tauri::command]
 fn open_panel(panel: SystemPanel) -> Res<()> {
     cleanpeak_platform::panels::open(panel).map_err(platform_err)
@@ -771,6 +795,8 @@ pub fn run() {
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
+        defender_running: AtomicBool::new(false),
+        defender_cancel: AtomicBool::new(false),
     }));
 
     spawn_auto_purge(state.0.clone());
@@ -809,6 +835,8 @@ pub fn run() {
             startup_list,
             startup_set_enabled,
             security_status,
+            defender_scan,
+            defender_cancel,
             open_panel,
             update::update_check,
             update::update_install,

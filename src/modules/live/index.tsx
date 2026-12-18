@@ -47,7 +47,7 @@ export function ProtectionLive() {
       available={info.capabilities.security}
       scanTitle={t("cm.live.pr.scanning")}
       load={() => api.securityStatus()}
-      detail={(s) => <Security initial={s} />}
+      detail={(s, key) => <Security initial={s} scanNow={key === "scan-now"} />}
       alert={(s) => securityLevel(s) !== "ok"}
       results={(s, review) => {
         const level = securityLevel(s);
@@ -61,7 +61,11 @@ export function ProtectionLive() {
             title: av.length ? t("cm.live.pr.avOn", { name: av[0].name }) : s.antivirus.length ? t("cm.live.pr.avOff") : t("cm.live.pr.avUnknown"),
             text: t(av.length ? "cm.live.pr.avOnText" : "cm.live.pr.avOffText"),
             icons: [bullet("protection", 1), bullet("protection", 0), bullet("protection", 2)],
-            actions: [look("av"), panel],
+            actions: [
+              look("av"),
+              // Antivirus tiers : Defender est en veille, on ouvre Sécurité Windows.
+              d?.antivirus_enabled === true ? { label: t("security.scan"), primary: true, disabled: demo, onClick: () => review("scan-now") } : panel,
+            ],
           },
           {
             id: "fw",

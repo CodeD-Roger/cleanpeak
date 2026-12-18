@@ -967,5 +967,9 @@ machine, et ne plus voir autant de « Bientôt disponible ».
 - **Bout en bout Windows** : run 50308257491 = AUCUN scénario exécuté (`DevToolsActivePort`, pilote qui ne peut
   pas lancer l'app). Remplacé par lancement avec port de débogage + attache ; job séparé `windows-app`, qui
   bloque la publication.
-- **Reste sur Windows** : restes d'applications, doublons, analyses Defender, corbeille/journaux dans
+- **Analyse Defender (18/12)** : `crates/platform/src/defender.rs` (`MpCmdRun -Scan -ScanType 1`, arrêt par
+  `-Cancel`, puis relecture des détections : code 2 sans menace active = erreur, jamais « PC sain »).
+- **Prochain lot décidé** : doublons + suppression de fichiers personnels, **uniquement vers la Corbeille
+  Windows** (`recycle_verified` + journal), jamais en suppression directe.
+- **Reste sur Windows** : restes d'applications, doublons, corbeille/journaux dans
   Nettoyage, suppression depuis Mes fichiers inutiles / Télescope, Entretien intelligent sur 5 modules.
