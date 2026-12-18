@@ -35,10 +35,19 @@
   grid-row: 1 / span 2;
   align-self: center;
   /* Bloc texte centré à 354 pt (bande 465..1031 px) : 13 pt au-dessus du centre de l'image. */
-  translate: 0 calc(-13 * var(--pt, 1px) - 1.3%);
+  translate: 0 calc((-13 + var(--cm-text-dy, 0)) * var(--pt, 1px) - 1.3%);
   max-width: calc(440 * var(--pt, 1px));
   padding-right: calc(24 * var(--pt, 1px));
 }
+/* Recalage vertical par module : écart mesuré entre le haut du titre officiel et le nôtre
+   (audit Codex 2026-12-18, 1256 × 754). */
+.cm-intro.cm-mod-smart-care { --cm-text-dy: -7; }
+.cm-intro.cm-mod-cleanup { --cm-text-dy: 31; }
+.cm-intro.cm-mod-protection { --cm-text-dy: -35; }
+.cm-intro.cm-mod-performance { --cm-text-dy: 17; }
+.cm-intro.cm-mod-applications { --cm-text-dy: 20; }
+.cm-intro.cm-mod-myclutter { --cm-text-dy: -53; }
+
 /* Titre : x = 763,5 pt, capitale 64 px → SF ≈ 46 pt ; Inter, chasse plus large, calé à la
    largeur mesurée (« Smart Care » = 463 px = 231,5 pt). */
 .cm-intro-title {
@@ -222,12 +231,19 @@
   height: calc(150 * var(--pt, 1px));
   translate: -50% -52%;
   border-radius: 50%;
-  background: var(--cm-aurora) center / cover;
-  filter: blur(calc(26 * var(--pt, 1px))) saturate(1.2);
-  opacity: 0.5;
+  /* Kit : sous le bouton d'un module, une lueur douce de SA couleur (Applications : bleu seul).
+     La texture « aurora » multicolore (orange + bleu) n'apparaît que sur Smart Care. */
+  background: radial-gradient(closest-side, var(--btn-top), transparent);
+  filter: blur(calc(26 * var(--pt, 1px)));
+  opacity: 0.55;
   pointer-events: none;
   -webkit-mask: radial-gradient(closest-side, #000 45%, transparent);
   mask: radial-gradient(closest-side, #000 45%, transparent);
+}
+.cm-mod-smart-care .cm-scan-halo {
+  background: var(--cm-aurora) center / cover;
+  filter: blur(calc(26 * var(--pt, 1px))) saturate(1.2);
+  opacity: 0.5;
 }
 .cm-scan-live .cm-scan-halo {
   animation: cm-aurora var(--cm-aurora-turn) linear infinite;

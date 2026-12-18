@@ -36,8 +36,8 @@ import type { CandidateView, DeletionMode } from "../../bridge/types";
 import { api } from "../../bridge/api";
 import { Dialog } from "../../components/ui";
 import {
-  categorySummaries,
   filesByGroup,
+  resultCards,
   groupState,
   selectionTotals,
   setMany,
@@ -246,7 +246,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
   const groupsFiles = useMemo(() => filesByGroup(report), [report]);
   const selection = useMemo(() => visibleSelection(scan.selection, groupsFiles), [scan.selection, groupsFiles]);
   const totals = useMemo(() => selectionTotals(selection, groupsFiles), [selection, groupsFiles]);
-  const cards = useMemo(() => categorySummaries(groupsFiles, selection), [groupsFiles, selection]);
+  const cards = useMemo(() => resultCards(groupsFiles, selection), [groupsFiles, selection]);
   const totalBytes = useMemo(() => {
     let n = 0;
     for (const g of groupsFiles.values()) n += g.bytes;
@@ -599,6 +599,8 @@ function ResultCard({
 }) {
   const id = `cc5-card-${summary.id}`;
   const partial = summary.selectedCount !== summary.files.length;
+  const group = CLEANUP_GROUPS.find((g) => g.id === summary.id);
+  const icon = group ? groupIcon(group) : CATEGORY_ICON[summary.id as CleanupCategoryId];
   return (
     <li className={`cc5-card cc5-card-${summary.id}${big ? " cc5-card-big" : ""}`} aria-labelledby={id}>
       <h2 id={id} className="cc5-card-title">
@@ -613,10 +615,10 @@ function ResultCard({
         </div>
       ) : big ? (
         <div className="cc5-card-art cc5-card-art-one" aria-hidden="true">
-          <img src={CATEGORY_ICON[summary.id]} alt="" draggable={false} />
+          <img src={icon} alt="" draggable={false} />
         </div>
       ) : (
-        <img className="cc5-card-icon" src={CATEGORY_ICON[summary.id]} alt="" aria-hidden="true" draggable={false} />
+        <img className="cc5-card-icon" src={icon} alt="" aria-hidden="true" draggable={false} />
       )}
       <div className="cc5-card-foot">
         <span className={`cc5-card-sel${partial ? " cc5-card-sel-partial" : ""}`}>

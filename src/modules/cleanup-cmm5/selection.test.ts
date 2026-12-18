@@ -81,3 +81,23 @@ describe("cartes de résultats par catégorie", () => {
     expect(categorySummaries(filesByGroup(null), new Set())).toEqual([]);
   });
 });
+
+describe("resultCards — composition des cartes de résultats", () => {
+  const f = (id: string, size: number) => ({ id, rule_id: "x", display_path: id, size, modified: null });
+  it("une seule catégorie remplie, trois groupes : une carte par groupe, ordre CMM 5", async () => {
+    const { resultCards } = await import("./selection");
+    const groups = new Map([
+      ["system_junk_crash_reports", { files: [f("c", 3)], bytes: 3 }],
+      ["system_junk_user_cache", { files: [f("a", 1)], bytes: 1 }],
+      ["system_junk_app_caches", { files: [f("b", 2)], bytes: 2 }],
+    ]);
+    const cards = resultCards(groups, new Set(["a"]));
+    expect(cards.map((c) => c.id)).toEqual(["system_junk_user_cache", "system_junk_app_caches", "system_junk_crash_reports"]);
+    expect(cards[0]).toMatchObject({ selectedCount: 1, selectedBytes: 1, firstGroup: "system_junk_user_cache" });
+  });
+  it("un seul groupe : une carte de catégorie", async () => {
+    const { resultCards } = await import("./selection");
+    const cards = resultCards(new Map([["system_junk_user_cache", { files: [f("a", 1)], bytes: 1 }]]), new Set());
+    expect(cards.map((c) => c.id)).toEqual(["system_junk"]);
+  });
+});

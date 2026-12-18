@@ -57,8 +57,11 @@
    illustration et texte. Modèle : dégradé vertical gauche (haut → bas) + trois halos
    (milieu gauche, coin haut droit, coin bas droit). */
 
+/* Halo derrière l'illustration (audit Codex 2026-12-18) : centre à 41 % × 49 % de la fenêtre,
+   couleur = médiane officielle relevée entre l'illustration et le texte (point 720 × 345 du kit). */
 .cm-bg {
   background:
+    radial-gradient(46% 62% at 41% 49%, var(--hl, transparent) 0%, var(--hl, transparent) 38%, transparent 100%),
     radial-gradient(80% 95% at 100% 100%, var(--br), transparent 72%),
     radial-gradient(75% 85% at 100% 0%, var(--tr), transparent 75%),
     radial-gradient(60% 70% at 0% 42%, var(--ml), transparent 78%),
@@ -76,6 +79,15 @@
 .cm-bg-cloud-intro { --tl: #3178b3; --tr: #0e2d66; --ml: #357ab7; --bl: #1a4884; --br: #0b2a58; }
 .cm-bg-tools-intro,
 .cm-bg-tools-results { --tl: #2c2160; --tr: #1b1640; --ml: #3a2a78; --bl: #241b4e; --br: #120d30; }
+
+.cm-bg-smart-care-intro { --hl: #611b86; }
+.cm-bg-cleanup-intro { --hl: #387538; }
+.cm-bg-protection-intro { --hl: #8f2d66; }
+.cm-bg-performance-intro { --hl: #9f5421; }
+.cm-bg-applications-intro { --hl: #2f5ca7; }
+.cm-bg-myclutter-intro { --hl: #3b8574; }
+.cm-bg-spacelens-intro { --hl: #4a1fa6; }
+.cm-bg-cloud-intro { --hl: #3a86c4; }
 
 /* Analyse / résultats (kit `cmm.<module>.scan.results.jpg`, vidéo main-topper). */
 .cm-bg-smart-care-results { --tl: #7a17a4; --tr: #0c0149; --ml: #4b0f7c; --bl: #45108a; --br: #1f0244; }

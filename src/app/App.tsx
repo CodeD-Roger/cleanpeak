@@ -190,7 +190,7 @@ function ShellInner() {
   const shellStyle = { "--cm-check": `url(${badgeDone})` } as CSSProperties;
 
   return (
-    <div className={`cp-shell${railed ? " cm-railed" : ""}`} style={shellStyle}>
+    <div className={`cp-shell cm-at-${ROUTE_MODULE[route]}${railed ? " cm-railed" : ""}`} style={shellStyle}>
       <div className="cm-bgs" aria-hidden="true">
         {bgs.map((k, i) => (
           <div key={k} className={`cm-bg cm-bg-${k}${i < bgs.length - 1 ? " cm-bg-out" : ""}`} />

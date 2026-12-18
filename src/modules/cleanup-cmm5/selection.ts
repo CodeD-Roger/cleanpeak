@@ -3,7 +3,7 @@
 // ne sont qu'une vue de cette liste (toutes / certaines / aucune). Fonctions pures, testées.
 
 import type { CandidateView, ScanReport } from "../../bridge/types";
-import { CLEANUP_CATEGORIES, groupForRule, groupsByCategory, type CleanupCategoryId } from "./groups";
+import { CLEANUP_CATEGORIES, CLEANUP_GROUPS, groupForRule, groupsByCategory, type CleanupCategoryId } from "./groups";
 
 export type TriState = "all" | "some" | "none";
 
@@ -78,7 +78,8 @@ export function selectionTotals(
 }
 
 export interface CategorySummary {
-  id: CleanupCategoryId;
+  /** Catégorie CMM 5 (`system_junk`…) ou, en cartes par groupe, identifiant de groupe. */
+  id: CleanupCategoryId | string;
   /** Tous les fichiers trouvés dans la catégorie (groupes réunis). */
   files: CandidateView[];
   bytes: number;
@@ -117,4 +118,37 @@ export function categorySummaries(groups: Map<string, GroupFiles>, selection: Re
     if (files.length > 0) out.push({ id: cat.id, files, bytes, selectedCount, selectedBytes, firstGroup });
   }
   return out;
+}
+
+/**
+ * Cartes de résultats par GROUPE qui a réellement des fichiers, dans l'ordre CMM 5. Sous Windows,
+ * les règles du moteur ne remplissent que la catégorie « fichiers système » ; ses groupes réels
+ * (fichiers temporaires, caches d'applications, rapports de plantage) donnent alors la composition
+ * en trois cartes du kit sans rien inventer (audit Codex 2026-12-18).
+ */
+export function groupSummaries(groups: Map<string, GroupFiles>, selection: ReadonlySet<string>): CategorySummary[] {
+  const out: CategorySummary[] = [];
+  for (const g of CLEANUP_GROUPS) {
+    const gf = groups.get(g.id);
+    if (!gf || gf.files.length === 0) continue;
+    let selectedCount = 0;
+    let selectedBytes = 0;
+    for (const f of gf.files)
+      if (selection.has(f.id)) {
+        selectedCount++;
+        selectedBytes += f.size;
+      }
+    out.push({ id: g.id, files: gf.files, bytes: gf.bytes, selectedCount, selectedBytes, firstGroup: g.id });
+  }
+  return out;
+}
+
+/** Une seule catégorie remplie mais plusieurs groupes : une carte par groupe ; sinon par catégorie. */
+export function resultCards(groups: Map<string, GroupFiles>, selection: ReadonlySet<string>): CategorySummary[] {
+  const cats = categorySummaries(groups, selection);
+  if (cats.length === 1) {
+    const byGroup = groupSummaries(groups, selection);
+    if (byGroup.length > 1) return byGroup;
+  }
+  return cats;
 }

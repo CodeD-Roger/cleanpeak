@@ -89,6 +89,21 @@
     opacity var(--cm-card-dur) var(--cm-card-ease);
 }
 
+/* Éclairage coloré propre à chaque module, derrière l'illustration (kit : la carte verte
+   s'illumine à droite, la rose autour de la main…), indépendant de l'état fonctionnel. */
+.scg-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(75% 95% at 88% 18%, var(--glow), transparent 70%);
+  pointer-events: none;
+}
+.scg-cleanup { --glow: #4fd06a66; }
+.scg-protection { --glow: #ea4aa166; }
+.scg-performance { --glow: #f08a3a5c; }
+.scg-applications { --glow: #3f86f066; }
+.scg-myclutter { --glow: #34c3b35c; }
+
 /* Disposition « grille » (résultats, bilan) : 3 + 2. */
 
 .scg-grid .scg-card {
@@ -168,6 +183,11 @@
     height var(--cm-card-dur) var(--cm-card-ease),
     opacity var(--cm-card-dur) var(--cm-card-ease),
     transform var(--cm-card-dur) var(--cm-card-ease);
+}
+/* HeroImage pose une taille fixe en style inline : la boîte .scg-art fait foi. */
+.scg-art .hero-img {
+  width: 100% !important;
+  height: 100% !important;
 }
 .scg-art picture,
 .scg-art img {
@@ -309,8 +329,8 @@
   color: #ffffffb3;
 }
 .scg-off .scg-art {
-  opacity: 0.55;
-  filter: saturate(0.6);
+  opacity: 0.8;
+  filter: saturate(0.85);
 }
 .scg-off .scg-value {
   color: #ffffffb3;
@@ -404,4 +424,30 @@
 }
 .scg-note-top {
   bottom: calc(60 * var(--pt, 1px));
+}
+
+/* « Afficher l'historique » du bilan : bouton vitré centré sous la grille. */
+.scg-glass {
+  position: absolute;
+  left: 50%;
+  bottom: calc(52 * var(--pt, 1px));
+  translate: -50% 0;
+  padding: calc(9 * var(--pt, 1px)) calc(18 * var(--pt, 1px));
+  border: 0;
+  border-radius: calc(9 * var(--pt, 1px));
+  background: #ffffff26;
+  box-shadow: inset 0 0 0 1px #ffffff40;
+  color: #fff;
+  font: inherit;
+  font-size: calc(14 * var(--pt, 1px));
+  font-weight: 600;
+  cursor: pointer;
+  animation: scg-grid-in var(--cm-results-dur) var(--cm-card-ease) both;
+}
+.scg-glass:hover {
+  background: #ffffff38;
+}
+.scg-glass:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }

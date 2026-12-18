@@ -910,3 +910,15 @@ distribution destructive), E14/E15 (Corbeille, Windows Sandbox) ; M13-M21 ; desi
 (pose, taille), halos de fond, cartes Smart Care plus profondes, 3 cartes Nettoyage, chorégraphie
 d'exécution ; moyens fonctionnels §2.3 (expiration non programmée, échec d'annulation masqué, case
 Smart Care vs sélection Nettoyage, promesses d'accueil sans moteur, Réglages en démo).
+
+**Passe design après audit (2026-12-18 ~14:45 UTC)** : halo derrière l'illustration (`--hl`, médianes
+du kit), illustrations des cartes Smart Care à la taille de leur boîte (HeroImage pose 200 px en
+inline → `.scg-art .hero-img` 100 %), éclairage coloré par carte, pastille active colorée par module
+(`cm-at-<module>` sur `.cp-shell`), recalage vertical des titres d'accueil (`--cm-text-dy`), lueur du
+bouton à la couleur du module (aurora multicolore réservée à Smart Care), bilan Smart Care =
+« Afficher l'historique » (Récupération) + « Recommencer » en barre de titre, Nettoyage en 3 cartes
+réelles par groupe Windows (`resultCards`). Non fait : pose des illustrations (dépend des images du
+bundle), chorégraphie d'exécution. **Décision CodeD-Roger : design d'abord, fusion + push sur `main`
+(= publication), sécurité backend (E12-E20) ensuite.**
+Piège : `cdp.py` échoue parfois au démarrage de Chromium (« tabs is not defined ») : relancer, ou
+changer `CDP_PORT`.

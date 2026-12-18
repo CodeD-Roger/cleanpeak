@@ -320,7 +320,11 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
       ) : cleaning ? (
         <ScanButton module="smart-care" label={t("cm.btn.run")} disabled progress={null} />
       ) : finished ? (
-        <ScanButton module="smart-care" label={t("cm.startOver")} onClick={reset} live={false} />
+        // Bilan (CMM 5) : pas de bouton rond ; « Afficher l'historique » ouvre la Récupération
+        // (journal réel des opérations), « Recommencer » est dans la barre de titre.
+        <button type="button" className="scg-glass" onClick={() => go("recovery")}>
+          {t("cm.sc.viewLog")}
+        </button>
       ) : (
         <ScanButton module="smart-care" label={t("cm.btn.run")} onClick={() => void onRun()} disabled={!!blocker} reason={reason} live={!blocker} />
       )}
@@ -344,12 +348,9 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           {notice}
         </p>
       )}
-      {run.status === "done" && (
-        <p className="scg-mode" role="status">
-          {run.outcome.warning && <span className="scg-warn">{run.outcome.warning} </span>}
-          <button type="button" className="cm-link" onClick={() => go("recovery")}>
-            {t("nav.recovery")}
-          </button>
+      {run.status === "done" && run.outcome.warning && (
+        <p className="scg-mode scg-warn" role="status">
+          {run.outcome.warning}
         </p>
       )}
       {run.status === "failed" && (

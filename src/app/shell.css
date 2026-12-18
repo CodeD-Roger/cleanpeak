@@ -152,6 +152,12 @@
   background: #d7a5ff3d;
   box-shadow: 0 calc(1 * var(--pt)) calc(10 * var(--pt)) #12002a1f;
 }
+/* Couleur de sélection par module (médianes du kit, intérieur de la pastille, loin de l'icône). */
+.cm-at-cleanup .cp-item.active::before { background: #5a8922e6; border-color: #c9f0a033; }
+.cm-at-protection .cp-item.active::before { background: #742544e6; border-color: #ffc2dc33; }
+.cm-at-performance .cp-item.active::before { background: #b96a27e6; border-color: #ffd9b033; }
+.cm-at-myclutter .cp-item.active::before { background: #499c93e6; border-color: #c4f4ee33; }
+.cm-at-applications .cp-item.active::before { background: #3a64b8e0; border-color: #c8dcff33; }
 .cp-item:hover:not(.active):not([aria-disabled="true"])::before {
   background: #ffffff12;
 }
