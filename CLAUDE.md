@@ -798,3 +798,16 @@ Nettoyage, Récupération (quarantaine/restauration), Réglages, Surveillance, m
 - Défauts d'interface vus en capture, à traiter : libellés de la barre latérale tronqués
   (« Entreti… », logo « CleanI… ») même à 1536 px ; textes « Votre Mac… » sur une app Windows ;
   deux bandeaux « Mode démo » superposés.
+- **Audit Codex reçu** (`~/atelier/projet-nettoyeur/2026-12-18-audit/audit-codex-backend.md`, 1 188 l.) :
+  1 critique (C1), 10 élevés (E1-E10), 11 moyens, 4 faibles. **Corrigés (commits locaux sur `main`,
+  NON poussés sur main — poussés sur la branche `audit-2026-12-18` pour la CI)** : C1, E1, E2, E3,
+  E5, E6, E7, E8, E10. Restent : E4 (durcissement des dossiers annexes de quarantaine, Windows),
+  E9 (état antivirus « 3 » à classer inconnu, commande débranchée), M1-M11, F1-F4.
+  Également corrigés : barre latérale 290 u (libellés tronqués), « Votre PC », halo CTA (vignette
+  grise si contexte WebGL perdu).
+- Contrats changés : `exclusion_remove` prend `path` (chemin affiché) au lieu d'un index ;
+  `SkipReason::Uncertain` (« uncertain ») ; `Quarantine::list()`/`recover()` renvoient `io::Result` ;
+  `Engine::freeze()/unfreeze()` utilisés par `update_install` ; ids candidats `c<préfixe>-<n>`.
+- src-tauri ne compile PAS en local (cc-rs / lib.exe) : vérification = CI sur la branche.
+- Ensuite : modes de suppression (a/b/c au choix dans Réglages), tests Windows en CI sur dossiers
+  jetables, rebranchement des 4 modules, désinstallateur.
