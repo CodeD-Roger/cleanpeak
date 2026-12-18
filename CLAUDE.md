@@ -754,3 +754,12 @@ transparent en vrai WebView2, confirmé sur les autres modules portés).
   « Fichiers volumineux ») dans WebView2, 125 % / 150 % DPI, mode sombre.
 
 **État branche `fidelite-cmm5`** (locale, non poussée).
+
+## CI après renommage CleanMyMac (2026-12-18)
+
+Le run 50189265032 a échoué : `ci.yml` cherchait `%LOCALAPPDATA%\CleanPeak\cleanpeak.exe` et
+`CleanPeak.app.tar.gz`, or le bundle suit `productName` (« CleanMyMac »). Corrigé : recherche
+par motif (dossier CleanMyMac ou CleanPeak, tout `.exe` hors désinstalleur ; `*.app.tar.gz`).
+Les fichiers publiés gardent le nom `CleanPeak_<v>_…` (URLs de `latest.json` inchangées).
+**À vérifier sur Windows** : la mise à jour depuis une install `%LOCALAPPDATA%\CleanPeak`
+installe-t-elle dans `%LOCALAPPDATA%\CleanMyMac` (deux apps côte à côte) ?

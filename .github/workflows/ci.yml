@@ -102,8 +102,11 @@ jobs:
           $p = Start-Process $setup.FullName -ArgumentList "/S" -PassThru -Wait
           "Code de sortie de l'installateur : $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "installation échouée" }
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\CleanPeak", "$env:LOCALAPPDATA\Programs\CleanPeak" -Filter cleanpeak.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw "cleanpeak.exe introuvable après installation" }
+          # Dossier d'installation = productName (« CleanMyMac » depuis le 2026-12-17) ;
+          # le nom de l'exe suit productName ou le crate selon Tauri : on prend tout .exe hors désinstalleur.
+          $dirs = "CleanMyMac", "CleanPeak" | ForEach-Object { "$env:LOCALAPPDATA\$_", "$env:LOCALAPPDATA\Programs\$_" }
+          $exe = Get-ChildItem $dirs -Filter *.exe -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
+          if (-not $exe) { Get-ChildItem $dirs -Recurse -ErrorAction SilentlyContinue | Format-Table FullName; throw "exécutable introuvable après installation" }
           "Installé : $($exe.FullName)"
           $app = Start-Process $exe.FullName -PassThru
           Start-Sleep -Seconds 12
@@ -161,10 +164,13 @@ jobs:
         run: |
           set -euo pipefail
           B=target/aarch64-apple-darwin/release/bundle/macos
-          [ -s "$B/CleanPeak.app.tar.gz.sig" ] || { echo "::error::archive macOS non signée"; exit 1; }
+          # Nom de l'archive = productName (« CleanMyMac » depuis le 2026-12-17)
+          TGZ=$(find "$B" -maxdepth 1 -name "*.app.tar.gz" | head -1)
+          [ -n "$TGZ" ] || { echo "::error::archive macOS introuvable"; ls -la "$B"; exit 1; }
+          [ -s "$TGZ.sig" ] || { echo "::error::archive macOS non signée"; exit 1; }
           mkdir -p dist-update-macos
-          cp "$B/CleanPeak.app.tar.gz" "dist-update-macos/CleanPeak_${APP_VERSION}_aarch64.app.tar.gz"
-          cp "$B/CleanPeak.app.tar.gz.sig" "dist-update-macos/CleanPeak_${APP_VERSION}_aarch64.app.tar.gz.sig"
+          cp "$TGZ" "dist-update-macos/CleanPeak_${APP_VERSION}_aarch64.app.tar.gz"
+          cp "$TGZ.sig" "dist-update-macos/CleanPeak_${APP_VERSION}_aarch64.app.tar.gz.sig"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cleanpeak-macos-update
