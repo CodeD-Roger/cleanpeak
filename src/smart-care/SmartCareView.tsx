@@ -8,9 +8,8 @@
 //     prêtes… », coche + valeur + « Examiner » par carte, bouton Exécuter.
 //   - Exécution : la carte Nettoyage repasse au premier plan, puis bilan.
 //
-// Sous Windows, seul le nettoyage a un moteur : les quatre autres cartes restent visibles (la mise
-// en page est celle de CMM 5) mais disent « Pas encore analysé sous Windows », sans coche ni
-// bouton (règles « aucune donnée simulée » et « bouton actif = fonction réelle »).
+// Smart Care n'analyse que le nettoyage : les quatre autres cartes le disent (« Analyse à part »),
+// sans coche ni chiffre, et « Ouvrir » mène à leur module réel.
 //
 // Mouvement (src/cmm5/tokens.css, mesures SYNTHESE.md) : redimensionnement des cartes 300 ms
 // (0.4, 0, 0.2, 1), deux rangées synchrones ; entrée de la grille 200 ms ease-out ; passage au
@@ -24,7 +23,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ScanFeed, curves, strictScanFraction, useFrame } from "../motion-engine";
 import { api } from "../bridge/api";
 import type { CleanupOutcome, DeletionMode } from "../bridge/types";
-import { useStore } from "../app/store";
+import { useStore, type Route } from "../app/store";
 import { useI18n, type T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { outcomeComplete, scanHealth, type ScanHealth } from "../app/scanHealth";
@@ -46,6 +45,13 @@ const ART: Record<CardId, HeroModule> = {
   protection: "protection",
   performance: "performance",
   applications: "applications",
+  myclutter: "storage",
+};
+
+const CARD_ROUTE: Record<Exclude<CardId, "cleanup">, Route> = {
+  protection: "security",
+  performance: "startup",
+  applications: "apps",
   myclutter: "storage",
 };
 
@@ -310,7 +316,13 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             value={id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : null}
             checked={id === "cleanup" ? included : undefined}
             onCheck={id === "cleanup" && state === "results" && run.status === "idle" && selectedIds.length > 0 ? setIncluded : undefined}
-            onReview={id === "cleanup" && state === "results" && run.status === "idle" && report ? () => go("cleanup") : undefined}
+            onReview={
+              id !== "cleanup"
+                ? () => go(CARD_ROUTE[id])
+                : state === "results" && run.status === "idle" && report
+                  ? () => go("cleanup")
+                  : undefined
+            }
           />
         ))}
       </div>
@@ -504,7 +516,7 @@ function Card({
       )}
       {settled && onReview && (
         <button type="button" className="scg-review" onClick={onReview}>
-          {t("cm.card.review")}
+          {t(real ? "cm.card.review" : "cm.card.open")}
         </button>
       )}
     </article>

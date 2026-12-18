@@ -66,12 +66,13 @@ fn as_age(v: Option<&Value>) -> Option<u32> {
 /// Décodage de `productState` (Centre de sécurité). Convention **non documentée par
 /// Microsoft**, établie par la communauté et cohérente avec les valeurs observées
 /// (ex. Defender actif à jour = 0x061100 = 397568, désactivé = 0x060100 = 393472) :
-/// - quartet `(state >> 12) & 0xF` : 1 = activé, 3 = activé (mis en veille/« snoozed » selon
-///   les sources), 0 ou 2 = désactivé ; autre valeur → indéterminé ;
+/// - quartet `(state >> 12) & 0xF` : 1 = activé, 0 ou 2 = désactivé ; autre valeur → indéterminé,
+///   dont 3 (« mis en veille » selon les sources) : ne jamais annoncer une protection active sans
+///   certitude (audit Codex E9) ;
 /// - quartet `(state >> 4) & 0xF` : 0 = signatures à jour, 1 = périmées ; autre → indéterminé.
 pub(crate) fn decode_product_state(state: u64) -> (Option<bool>, Option<bool>) {
     let enabled = match (state >> 12) & 0xF {
-        1 | 3 => Some(true),
+        1 => Some(true),
         0 | 2 => Some(false),
         _ => None,
     };
@@ -284,7 +285,7 @@ mod tests {
         assert_eq!(decode_product_state(393_472), (Some(false), Some(true))); // 0x060100
         assert_eq!(decode_product_state(397_584), (Some(true), Some(false))); // 0x061110
         assert_eq!(decode_product_state(266_240), (Some(true), Some(true))); // 0x041000
-        assert_eq!(decode_product_state(0x06_31_00), (Some(true), Some(true)));
+        assert_eq!(decode_product_state(0x06_31_00), (None, Some(true)));
         assert_eq!(decode_product_state(0x06_51_20), (None, None));
     }
 

@@ -1,5 +1,5 @@
 import { FolderOpen, FolderSearch, Home as HomeIcon, Square } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../bridge/api";
 import type { FileView, StorageLevel, StorageSummary } from "../bridge/types";
 import { ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
@@ -8,7 +8,15 @@ import { formatBytes, formatDay, formatNumber } from "../lib/format";
 import { useStore } from "../app/store";
 import { ROUTE_ICONS } from "./accents";
 
-export function Storage() {
+export interface StorageProps {
+  /** Lance l'analyse du dossier personnel à l'ouverture (clic « Analyser » de l'accueil). */
+  autoStart?: boolean;
+  initialTab?: "folders" | "files";
+  title?: string;
+  subtitle?: string;
+}
+
+export function Storage({ autoStart = false, initialTab = "folders", title, subtitle }: StorageProps = {}) {
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
   const [summary, setSummary] = useState<StorageSummary | null>(null);
@@ -18,18 +26,18 @@ export function Storage() {
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [filter, setFilter] = useState("");
-  const [tab, setTab] = useState<"folders" | "files">("folders");
+  const [tab, setTab] = useState<"folders" | "files">(initialTab);
 
   const openLevel = useCallback((id: number) => {
     api.storageLevel(id).then(setLevel).catch(setError);
   }, []);
 
-  useEffect(() => {
-    // Une analyse précédente reste en mémoire côté moteur.
-    api.storageTopFiles().then(setTop).catch(() => {});
-  }, []);
+  const alive = useRef(true);
+  const busy = useRef(false);
 
   const start = async (target: "home" | "pick") => {
+    if (busy.current) return;
+    busy.current = true;
     setRunning(true);
     setError(null);
     setProgress(null);
@@ -45,9 +53,30 @@ export function Storage() {
       setError(e);
     } finally {
       un();
+      busy.current = false;
       setRunning(false);
     }
   };
+
+  const started = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    if (autoStart && !started.current) {
+      started.current = true;
+      void start("home");
+    }
+    return () => {
+      alive.current = false;
+      // Vue quittée pendant l'analyse : on l'arrête, sinon la suivante serait refusée (« busy »).
+      // Différé : le double montage de StrictMode ne doit pas l'annuler.
+      setTimeout(() => {
+        if (!alive.current && busy.current) {
+          api.storageCancel().catch((e: unknown) => console.error("storage_cancel", e));
+        }
+      }, 0);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const reveal = (kind: "folder" | "file", id: number) => api.storageReveal(kind, id).catch(setError);
   const max = level?.children[0]?.size ?? 1;
@@ -59,12 +88,12 @@ export function Storage() {
   return (
     <div className="page">
       <PageHead
-        title={t("storage.title")}
-        sub={t("storage.subtitle")}
+        title={title ?? t("storage.title")}
+        sub={subtitle ?? t("storage.subtitle")}
         icon={ROUTE_ICONS.storage}
         actions={
           running ? (
-            <button className="btn" onClick={() => api.storageCancel()}>
+            <button className="btn" onClick={() => api.storageCancel().catch(setError)}>
               <Square aria-hidden="true" /> {t("home.cancel")}
             </button>
           ) : (

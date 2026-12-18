@@ -1,0 +1,63 @@
+/* Écrans réels des modules sur le fond dégradé CMM 5 : les composants classiques (.card, .list,
+   .btn…) relus avec des jetons « verre sombre », quel que soit le thème choisi dans Réglages. */
+.wm {
+  color-scheme: dark;
+  --bg: transparent;
+  --bg-elev: #ffffff14;
+  --bg-sunken: #00000026;
+  --surface: #ffffff17;
+  --surface-hover: #ffffff26;
+  --line: #ffffff1f;
+  --line-strong: #ffffff40;
+  --text: #fff;
+  --text-muted: #ffffffd1;
+  --text-faint: #ffffffb3;
+  --accent: #fff;
+  --accent-strong: #ffffffe0;
+  --accent-ink: #1b1530;
+  --accent-soft: #ffffff2e;
+  --warn: #ffd978;
+  --warn-soft: #ffd9782e;
+  --danger: #ffb4b4;
+  --danger-soft: #ff6b6b40;
+  --ok: #a8f5c0;
+  --ok-soft: #4ade8033;
+  --shadow: none;
+  --focus: 0 0 0 3px #ffffff80;
+
+  position: absolute;
+  inset: calc(55 * var(--pt, 1px)) 0 0;
+  overflow: auto;
+  color: var(--text);
+}
+.wm > .page {
+  padding-top: var(--space-5);
+  animation: none;
+}
+.wm-tool {
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.wm-tool:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.wm-tool:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.wm-tool:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Mention démo : en bas à droite, comme la vue Nettoyage (en haut, elle couvrait le titre). */
+.wm > .cm-demo {
+  position: fixed;
+  top: auto;
+  left: auto;
+  right: calc(24 * var(--pt, 1px));
+  bottom: calc(16 * var(--pt, 1px));
+  background: #000000a6;
+}

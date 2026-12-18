@@ -40,8 +40,9 @@ export const MODULES: Entry[] = [
   { key: "menu.cmm5.cloudStorage", slug: "cloud", route: "cloud" },
 ];
 export const FOOT: Entry[] = [
-  { key: "menu.cmm5.toolbox", slug: "tools" },
-  { key: "cm.menu.myActivity", icon: activityIcon },
+  { key: "menu.cmm5.toolbox", slug: "tools", route: "tools" },
+  // Journal réel des analyses, nettoyages et restaurations.
+  { key: "cm.menu.myActivity", icon: activityIcon, route: "recovery" },
 ];
 
 function Item({ e, t }: { e: Entry; t: T }) {

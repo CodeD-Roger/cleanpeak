@@ -923,3 +923,15 @@ bundle), chorégraphie d'exécution. **Décision CodeD-Roger : design d'abord, f
 Piège : `cdp.py` échoue parfois au démarrage de Chromium (« tabs is not defined ») : relancer, ou
 changer `CDP_PORT`.
 **Publiée : v0.2.31** (2026-12-18 12:56 UTC, run 50298605896 vert : Linux, Windows, macOS, publication) = habillage CMM 5 + corrections d'audit. À tester par CodeD-Roger via Réglages → Mises à jour.
+
+## Vérification fonctionnelle 3 OS + modules rebranchés (branche `audit-fonctionnel`, 2026-12-18 soir)
+
+Demande de CodeD-Roger : vérifier chaque fonction sous Windows / macOS / Linux, dire ce qui est intestable sans
+machine, et ne plus voir autant de « Bientôt disponible ».
+- Cause : le moteur Rust (`apps_list`, `startup_list`, `security_status`, `storage_*`) était prêt mais
+  débranché depuis l'habillage CMM 5. Rebranché par `src/modules/live/` (accueil CMM 5 → écran réel).
+- Textes d'accueil réécrits : ils ne promettent que ce qui existe (pas de « doublons », « malwares »…).
+- Test de bout en bout `tests/e2e/` : pilote la VRAIE application (tauri-driver) en CI Windows et Linux ;
+  macOS = tests Rust + lancement (pas de WebDriver pour WKWebView).
+- **Demande ajoutée par CodeD-Roger (18/12)** : les écrans de RÉSULTATS de chaque module doivent être les plus
+  fidèles possible à CleanMyMac (kit presse `…/2026-12-18-recherche-videos/presse/kit/`), pas seulement les accueils.

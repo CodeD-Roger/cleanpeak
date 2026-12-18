@@ -19,6 +19,7 @@ export type Route =
   | "storage"
   | "spacelens"
   | "cloud"
+  | "tools"
   | "monitor"
   | "apps"
   | "startup"

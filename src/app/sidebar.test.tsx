@@ -59,10 +59,8 @@ describe("sidebar — reproduction CleanMyMac 5.6.1", () => {
     expect(container.querySelectorAll(".cp-group-title, .cp-group, .cp-brand").length).toBe(0);
   });
 
-  it("Mes outils et Mon activité, sans moteur Windows, sont annoncés « Bientôt disponible » et inactifs", () => {
+  it("aucune entrée du menu n'est inactive", () => {
     const { container } = mount();
-    for (const b of container.querySelectorAll(".cp-foot button")) {
-      expect(b.getAttribute("aria-disabled")).toBe("true");
-    }
+    for (const b of container.querySelectorAll("button")) expect(b.getAttribute("aria-disabled")).toBeNull();
   });
 });

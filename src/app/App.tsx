@@ -13,10 +13,10 @@ import { isModuleRoute, type ModuleId } from "../modules-3d/modules";
 import { ACCENTS, M3D_ACCENTS } from "../modules/accents";
 import { CleanupView } from "../modules/cleanup-cmm5";
 import { Monitor } from "../modules/Monitor";
-// 2026-12-18 (fidélité kit presse) : Protection, Performances, Applications et Mes fichiers
-// inutiles affichent l'accueil CMM 5 commun (src/cmm5/SoonIntroView.tsx), bouton désactivé tant
-// qu'il n'y a pas de moteur Windows. Les vues précédentes (`*-cmm5/`, Storage.tsx, Apps.tsx,
-// Startup.tsx) restent sur disque, plus montées (règle projet : ne rien supprimer sans accord).
+// Protection, Performances, Applications, Mes fichiers inutiles et Télescope : accueil CMM 5, puis
+// écran branché sur le moteur (src/modules/live). Les vues `*-cmm5/` de la Vague 3, sans pilote,
+// restent sur disque, plus montées (règle projet : ne rien supprimer sans accord).
+import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from "../modules/live";
 import { Recovery } from "../modules/Recovery";
 import { Settings } from "../modules/Settings";
 import { Sidebar } from "./Sidebar";
@@ -24,7 +24,6 @@ import { UpdateProvider, useUpdate } from "./update";
 import { ChromeProvider, ViewRoute, useChromeOf } from "../cmm5/chrome";
 import { ROUTE_MODULE } from "../cmm5/modules";
 import { SoonIntroView } from "../cmm5/SoonIntroView";
-import { PerformanceIntroView } from "../cmm5/PerformanceIntroView";
 import badgeDone from "../cmm5/assets/misc/badge-done.png";
 import "../cmm5/tokens.css";
 import "../cmm5/cmm5.css";
@@ -175,13 +174,14 @@ function ShellInner() {
     maintenance: <ModuleHeroView id="maintenance" />,
     optimization: <ModuleHeroView id="optimization" />,
     cleanup: <CleanupView />,
-    storage: <SoonIntroView module="myclutter" />,
-    spacelens: <SoonIntroView module="spacelens" />,
+    storage: <ClutterLive />,
+    spacelens: <SpaceLensLive />,
     cloud: <SoonIntroView module="cloud" />,
+    tools: <ToolsView />,
     monitor: <Monitor />,
-    apps: <SoonIntroView module="applications" />,
-    startup: <PerformanceIntroView />,
-    security: <SoonIntroView module="protection" />,
+    apps: <ApplicationsLive />,
+    startup: <PerformanceLive />,
+    security: <ProtectionLive />,
     recovery: <Recovery />,
     settings: <Settings />,
   };

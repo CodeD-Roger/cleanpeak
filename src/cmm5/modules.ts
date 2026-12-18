@@ -27,6 +27,7 @@ export const ROUTE_MODULE: Record<Route, Cmm5Module> = {
   storage: "myclutter",
   spacelens: "spacelens",
   cloud: "cloud",
+  tools: "tools",
   attachments: "cleanup",
   trash: "cleanup",
   threats: "protection",
@@ -100,13 +101,13 @@ export const INTROS: Partial<Record<Cmm5Module, IntroSpec>> = {
     module: "performance",
     titleKey: "cm.pf.title",
     subtitleKey: "cm.pf.subtitle",
-    bullets: [b("maintenance-tasks", "cm.pf.b1"), b("login-items", "cm.pf.b2"), b("launch-agents", "cm.pf.b3")],
+    bullets: [b("login-items", "cm.pf.b1"), b("launch-agents", "cm.pf.b2")],
   },
   applications: {
     module: "applications",
     titleKey: "cm.ap.title",
     subtitleKey: "cm.ap.subtitle",
-    bullets: [b("uninstaller", "cm.ap.b1"), b("updater", "cm.ap.b2"), b("app-leftovers", "cm.ap.b3")],
+    bullets: [b("uninstaller", "cm.ap.b1"), b("app-leftovers", "cm.ap.b2")],
   },
   myclutter: {
     module: "myclutter",
@@ -114,9 +115,7 @@ export const INTROS: Partial<Record<Cmm5Module, IntroSpec>> = {
     subtitleKey: "cm.mc.subtitle",
     bullets: [
       b("large-old-files", "cm.mc.b1"),
-      b("duplicates", "cm.mc.b2"),
-      b("similar-files", "cm.mc.b3"),
-      b("downloads", "cm.mc.b4"),
+      b("explore-storage", "cm.mc.b2"),
     ],
   },
   spacelens: {

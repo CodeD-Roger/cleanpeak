@@ -1,0 +1,450 @@
+// Test de bout en bout : pilote la VRAIE application (tauri-driver, protocole WebDriver) avec des
+// fichiers jetables, et vérifie le résultat sur le disque, dans le registre et dans la Corbeille.
+// Windows (msedgedriver) et Linux (WebKitWebDriver). Pas de dépendance npm.
+//
+// DANGER : lance de vrais nettoyages du dossier temporaire. Refusé hors CI.
+//   APP_BIN=… NATIVE_DRIVER=… node tests/e2e/run.mjs
+
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+if (process.env.CI !== "true") {
+  console.error("Refus : ce test nettoie réellement le dossier temporaire. À lancer en CI seulement.");
+  process.exit(2);
+}
+const WIN = process.platform === "win32";
+const OUT = path.resolve("e2e-out");
+fs.mkdirSync(OUT, { recursive: true });
+const BASE = "http://127.0.0.1:4444";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const assert = (ok, msg) => {
+  if (!ok) throw new Error(msg);
+};
+
+// ---------------------------------------------------------------- WebDriver
+
+const driver = spawn(process.env.TAURI_DRIVER ?? "tauri-driver", ["--native-driver", process.env.NATIVE_DRIVER], {
+  stdio: ["ignore", fs.openSync(path.join(OUT, "driver.log"), "w"), "inherit"],
+});
+let session = null;
+
+async function wd(method, url, body) {
+  const r = await fetch(BASE + url, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(90_000),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`${j.value?.error} : ${j.value?.message}`.slice(0, 600));
+  return j.value;
+}
+
+async function open() {
+  for (let i = 0; ; i++) {
+    try {
+      const v = await wd("POST", "/session", {
+        capabilities: { alwaysMatch: { browserName: "wry", "tauri:options": { application: process.env.APP_BIN } } },
+      });
+      session = v.sessionId;
+      break;
+    } catch (e) {
+      if (i >= 10) throw e;
+      await sleep(1000);
+    }
+  }
+  await wd("POST", `/session/${session}/timeouts`, { script: 80_000 });
+  await until("la barre latérale", "return !!document.querySelector('.cp-side')", [], 20_000);
+  await js("window.__errs = []; addEventListener('error', e => __errs.push(String(e.message))); addEventListener('unhandledrejection', e => __errs.push(String(e.reason && e.reason.message || e.reason)));");
+}
+async function close() {
+  if (session) await wd("DELETE", `/session/${session}`).catch((e) => console.log("fermeture :", e.message));
+  session = null;
+  await sleep(1500);
+}
+
+const js = (script, args = []) => wd("POST", `/session/${session}/execute/sync`, { script, args });
+
+/** Commande IPC réelle ; rejette avec le code d'erreur du moteur. */
+async function invoke(cmd, args = {}) {
+  const r = await wd("POST", `/session/${session}/execute/async`, {
+    script: `const done = arguments[arguments.length - 1];
+      window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then(
+        v => done({ ok: true, v: v === undefined ? null : v }),
+        e => done({ ok: false, code: e && e.code, message: e && e.message || String(e) }));`,
+    args: [cmd, args],
+  });
+  if (r.ok) return r.v;
+  throw Object.assign(new Error(`${cmd} → ${r.code} : ${r.message}`), { code: r.code });
+}
+async function refused(cmd, args, code) {
+  try {
+    await invoke(cmd, args);
+  } catch (e) {
+    assert(!code || e.code === code, `code attendu ${code}, reçu : ${e.message}`);
+    return;
+  }
+  throw new Error(`${cmd} aurait dû être refusé`);
+}
+async function until(what, script, args = [], ms = 15_000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await js(script, args);
+    if (v) return v;
+    if (Date.now() > end) {
+      const txt = await js("return document.querySelector('.cp-main')?.innerText.slice(0, 500) ?? ''");
+      throw new Error(`délai dépassé : ${what}. À l'écran : ${txt.replace(/\s+/g, " ")}`);
+    }
+    await sleep(200);
+  }
+}
+// La vue sortante reste montée (inerte) pendant le fondu : on l'ignore.
+const VIEW = ".cp-view:not(.cp-view-out)";
+const seen = (text, ms) =>
+  until(`« ${text} »`, `return [...document.querySelectorAll("${VIEW}")].some(v => v.innerText.includes(arguments[0]))`, [text], ms);
+const click = (text, scope = `${VIEW}, .cm-titlebar, dialog`) =>
+  until(
+    `bouton « ${text} »`,
+    `const b = [...document.querySelectorAll(arguments[1])].flatMap(s => [...s.querySelectorAll("button")])
+       .find(b => !b.disabled && (b.textContent.trim() === arguments[0] || b.getAttribute("aria-label") === arguments[0]));
+     if (b) b.click(); return !!b;`,
+    [text, scope],
+  );
+const nav = async (text) => {
+  await click(text, ".cp-side");
+  await sleep(700);
+};
+/** Outil de la barre de titre (Quarantaine, Surveillance, Réglages). */
+const tool = async (label) => {
+  await click(label, ".cm-tools");
+  await sleep(700);
+};
+async function shot(name) {
+  const b64 = await wd("GET", `/session/${session}/screenshot`);
+  fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(b64, "base64"));
+}
+
+// ---------------------------------------------------------------- scénarios
+
+const results = [];
+async function test(name, f) {
+  const t0 = Date.now();
+  try {
+    const note = await f();
+    results.push({ name, ok: true, note: note ?? "", ms: Date.now() - t0 });
+    console.log(`OK     ${name}${note ? ` — ${note}` : ""}`);
+  } catch (e) {
+    results.push({ name, ok: false, note: e.message, ms: Date.now() - t0 });
+    console.log(`ÉCHEC  ${name} — ${e.message}`);
+    if (session) await shot(`echec-${results.length}`).catch((x) => console.log("capture impossible :", x.message));
+  }
+}
+
+const ps = (script) =>
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", timeout: 40_000 }).trim();
+
+const tag = `cp-e2e-${process.pid}`;
+const tmp = path.join(os.tmpdir(), tag);
+/** Fichier jetable vieux de 30 jours (la règle « fichiers temporaires » exige 7 jours). */
+function seed(name) {
+  fs.mkdirSync(tmp, { recursive: true });
+  const p = path.join(tmp, name);
+  fs.writeFileSync(p, `contenu de ${name}`.padEnd(5000, "."));
+  const old = new Date(Date.now() - 30 * 86_400_000);
+  fs.utimesSync(p, old, old);
+  return p;
+}
+/** Analyse, puis nettoie le SEUL fichier `name`. */
+async function cleanOne(name, mode) {
+  const r = await invoke("scan_start");
+  const c = r.candidates.filter((x) => x.display_path.endsWith(name));
+  assert(c.length === 1, `${name} : ${c.length} candidat(s) sur ${r.candidates.length}`);
+  const out = await invoke("cleanup_execute", { sessionId: r.session_id, ids: [c[0].id], mode });
+  assert(out.moved === 1, `non traité : ${JSON.stringify(out)}`);
+  return out;
+}
+
+const big = path.join(os.homedir(), `${tag}-gros.bin`);
+
+async function common() {
+  await test("Démarrage, langue et thème depuis Réglages", async () => {
+    const i = await invoke("app_info");
+    assert(!i.engine_error, i.engine_error);
+    await js("document.querySelectorAll('.cm-tools button')[2].click()");
+    await click("Français");
+    await seen("Réglages");
+    await click("English");
+    await seen("Settings");
+    await click("Français");
+    await click("Claire");
+    await until("thème clair", "return document.documentElement.dataset.theme === 'light'");
+    await click("Sombre");
+    await shot("reglages");
+    return `version ${i.version}, système ${i.capabilities.os}`;
+  });
+
+  await test("Règles et purge automatique : enregistrées, valeurs interdites refusées", async () => {
+    await invoke("rule_set_enabled", { ruleId: "user_crash_dumps", enabled: false });
+    await invoke("auto_purge_set", { days: 14 });
+    const s = await invoke("settings_get");
+    assert(s.disabled_rules.includes("user_crash_dumps") && s.auto_purge_days === 14, JSON.stringify(s));
+    await refused("auto_purge_set", { days: 0 }, "invalid");
+    await refused("rule_set_enabled", { ruleId: "inconnue", enabled: false }, "invalid");
+    await refused("exclusion_remove", { path: "/inconnu" }, "invalid");
+  });
+
+  await test("Surveillance : processeur, mémoire, disque système", async () => {
+    await tool("Surveillance");
+    await until("une mesure du processeur", `return /\\d+ %/.test(document.querySelector("${VIEW} .stat-value")?.innerText ?? "")`);
+    const s = await invoke("system_snapshot");
+    assert(s.memory_total > 0 && s.memory_used > 0, "mémoire absente");
+    assert(s.disks.some((d) => d.is_system && d.total > 0), `disque système absent : ${JSON.stringify(s.disks)}`);
+    await shot("surveillance");
+    return `${s.os_name}, ${s.disks.length} disque(s), batterie ${s.battery ? "oui" : "non"}`;
+  });
+
+  fs.closeSync(fs.openSync(big, "w"));
+  fs.truncateSync(big, 3 * 2 ** 30);
+  for (const [entry, id] of [
+    ["Mes fichiers inutiles", "fichiers"],
+    ["Télescope", "telescope"],
+  ]) {
+    await test(`${entry} : analyse réelle du dossier personnel`, async () => {
+      await nav(entry);
+      await click("Analyser");
+      await seen("dossiers illisibles", 80_000);
+      if (id === "fichiers") await seen(path.basename(big));
+      else {
+        const l = await invoke("storage_level", { id: 0 });
+        assert(l.children.length > 0, "aucun dossier");
+        const sum = l.children.reduce((a, c) => a + c.size, 0) + l.own_files_bytes;
+        assert(sum === l.crumbs[0].size, "la somme des dossiers ne fait pas le total");
+        await seen(l.children[0].name);
+      }
+      await shot(id);
+      await click("Recommencer");
+      await seen("Analyser");
+    });
+  }
+  await test("Stockage : arrêt pendant l'analyse, puis nouvelle analyse possible", async () => {
+    await js("window.__p = window.__TAURI_INTERNALS__.invoke('storage_scan', { target: 'home' }).then(v => window.__r = v, e => window.__r = { err: e })");
+    await invoke("storage_cancel");
+    const r = await until("la fin de l'analyse", "return window.__r", [], 60_000);
+    assert(!r.err, JSON.stringify(r));
+    assert((await invoke("storage_scan", { target: "home" })).total_bytes > 0, "seconde analyse vide");
+    return r.cancelled ? "arrêtée en cours" : "terminée avant l'arrêt";
+  });
+
+  await test("Toutes les entrées du menu s'ouvrent, sans erreur JavaScript", async () => {
+    const names = await js("return [...document.querySelectorAll('.cp-side .cp-label')].map(x => x.textContent.trim())");
+    assert(names.length === 10, names.join());
+    for (const n of names) {
+      await nav(n);
+      await until(`du contenu dans ${n}`, `return (document.querySelector("${VIEW}")?.innerText ?? "").length > 20`);
+      await shot(`menu-${names.indexOf(n)}`);
+    }
+    const errs = await js("return window.__errs");
+    assert(errs.length === 0, errs.join(" | "));
+  });
+}
+
+async function windows() {
+  const RUN = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+  const UNINST = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+  ps(`$ErrorActionPreference='Stop'
+    New-Item '${UNINST}\\${tag}' -Force | Out-Null
+    Set-ItemProperty '${UNINST}\\${tag}' DisplayName 'Appli ${tag}'
+    Set-ItemProperty '${UNINST}\\${tag}' EstimatedSize 2048 -Type DWord
+    if (-not (Test-Path '${RUN}')) { New-Item '${RUN}' -Force | Out-Null }
+    Set-ItemProperty '${RUN}' '${tag}-on' 'C:\\x.exe'
+    Set-ItemProperty '${RUN}' '${tag}-off' 'C:\\y.exe'
+    $a='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'
+    if (-not (Test-Path $a)) { New-Item $a -Force | Out-Null }
+    Set-ItemProperty $a '${tag}-off' ([byte[]](3,0,0,0,0,0,0,0,0,0,0,0)) -Type Binary`);
+
+  await test("Applications : une application inscrite au registre apparaît", async () => {
+    await nav("Applications");
+    await click("Analyser");
+    await seen(`Appli ${tag}`);
+    const a = (await invoke("apps_list")).find((x) => x.name === `Appli ${tag}`);
+    assert(a.estimated_size === 2048 * 1024 && a.source === "user", JSON.stringify(a));
+    await shot("applications");
+  });
+  await test("Performances : état activé / désactivé exact", async () => {
+    await nav("Performances");
+    await click("Analyser");
+    await seen(`${tag}-on`);
+    const l = await invoke("startup_list");
+    const st = (n) => l.find((x) => x.name === `${tag}-${n}`)?.enabled;
+    assert(st("on") === true && st("off") === false, `on=${st("on")} off=${st("off")}`);
+    await shot("performances");
+    return `${l.length} éléments`;
+  });
+  await test("Protection : antivirus, Defender et pare-feu lus", async () => {
+    await nav("Protection");
+    await click("Analyser");
+    await seen("Pare-feu", 40_000);
+    const s = await invoke("security_status");
+    assert(s.firewall.length === 3, JSON.stringify(s));
+    await shot("protection");
+    return s.errors.length ? `non lu ici : ${s.errors.join(" ; ")}` : "tout est lu";
+  });
+  await test("Mes outils : les cinq panneaux Windows s'ouvrent", async () => {
+    for (const panel of ["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security"]) await invoke("open_panel", { panel });
+    await refused("open_panel", { panel: "cmd.exe" });
+  });
+
+  await test("Nettoyage en quarantaine d'un seul fichier, puis restauration à l'identique", async () => {
+    const a = seed("quarantaine.tmp");
+    const keep = seed("garder.tmp");
+    const before = fs.readFileSync(a, "utf8");
+    const out = await cleanOne("quarantaine.tmp", "quarantine");
+    assert(!fs.existsSync(a) && fs.existsSync(keep), "mauvais fichier déplacé");
+    assert(out.bytes_freed === 0, "la quarantaine ne libère pas d'espace");
+    const r = await invoke("quarantine_restore", { operationId: out.operation_id, items: null });
+    assert(r.restored === 1 && fs.readFileSync(a, "utf8") === before, JSON.stringify(r));
+  });
+  await test("Restauration sans écraser un fichier recréé entre-temps", async () => {
+    const a = seed("collision.tmp");
+    const out = await cleanOne("collision.tmp", "quarantine");
+    fs.writeFileSync(a, "nouveau");
+    const r = await invoke("quarantine_restore", { operationId: out.operation_id, items: null });
+    assert(r.renamed_on_collision === 1 && fs.readFileSync(a, "utf8") === "nouveau", JSON.stringify(r));
+  });
+  await test("Suppression définitive : le fichier disparaît, l'espace est compté", async () => {
+    const a = seed("definitif.tmp");
+    const out = await cleanOne("definitif.tmp", "permanent");
+    assert(!fs.existsSync(a) && out.bytes_freed === 5000, JSON.stringify(out));
+  });
+  await test("Corbeille : visible dans Windows et restaurable par Windows", async () => {
+    const a = seed("corbeille.tmp");
+    const before = fs.readFileSync(a, "utf8");
+    await cleanOne("corbeille.tmp", "recycle_bin");
+    assert(!fs.existsSync(a), "toujours en place");
+    const r = ps(`$i = (New-Object -ComObject Shell.Application).Namespace(10).Items() | Where-Object { $_.Name -like 'corbeille*' }
+      if (@($i).Count -ne 1) { "vus: $(@($i).Count)"; exit }
+      $i.InvokeVerb('undelete'); Start-Sleep 3; 'fait'`);
+    assert(r === "fait", `Corbeille Windows : ${r}`);
+    assert(fs.existsSync(a) && fs.readFileSync(a, "utf8") === before, "non restauré par Windows");
+  });
+  await test("Purge de la quarantaine : seul l'élément confirmé part", async () => {
+    seed("purge.tmp");
+    const out = await cleanOne("purge.tmp", "quarantine");
+    const p = await invoke("quarantine_purge", { items: [{ operation_id: out.operation_id, n: 0 }] });
+    assert(p.purged === 1, JSON.stringify(p));
+    await refused("quarantine_purge", { items: [] }, "invalid");
+  });
+  await test("Plan périmé ou identifiant inventé : refusé", async () => {
+    await refused("cleanup_execute", { sessionId: "faux", ids: ["c0"], mode: "permanent" });
+  });
+
+  await test("Parcours à la souris : Entretien intelligent → Exécuter → Quarantaine → tout restaurer", async () => {
+    const a = seed("parcours.tmp");
+    await nav("Entretien intelligent");
+    await click("Analyser");
+    await seen("Vos tâches sont prêtes", 60_000);
+    await shot("smart-care-resultats");
+    await click("Exécuter");
+    await seen("Afficher l'historique", 60_000);
+    assert(!fs.existsSync(a), "fichier non nettoyé");
+    await shot("smart-care-bilan");
+    await click("Afficher l'historique");
+    await click("Tout restaurer");
+    await click("Confirmer", "dialog");
+    for (let i = 0; i < 40 && !fs.existsSync(a); i++) await sleep(250);
+    assert(fs.existsSync(a), "fichier non restauré");
+    await shot("quarantaine");
+  });
+  await test("Parcours à la souris : mode définitif → confirmation demandée avant suppression", async () => {
+    const a = seed("confirmation.tmp");
+    await tool("Réglages");
+    await until("le choix définitif", `const r = document.querySelectorAll("${VIEW} input[name=deletion-mode]")[2]; if (r) r.click(); return !!r;`);
+    await until("le mode enregistré", `return document.querySelectorAll("${VIEW} input[name=deletion-mode]")[2].checked`);
+    await nav("Entretien intelligent");
+    await until("l'accueil", "return true");
+    if (await js(`return [...document.querySelectorAll(".cm-titlebar button")].some(b => b.textContent.includes("Recommencer"))`)) await click("Recommencer");
+    await click("Analyser");
+    await seen("Vos tâches sont prêtes", 60_000);
+    await click("Exécuter");
+    await until("la confirmation", "return !!document.querySelector('dialog[open]')");
+    assert(fs.existsSync(a), "supprimé avant confirmation");
+    await shot("confirmation");
+    await click("Supprimer définitivement", "dialog");
+    await seen("Afficher l'historique", 60_000);
+    assert(!fs.existsSync(a), "non supprimé");
+    await invoke("deletion_mode_set", { mode: "quarantine" });
+  });
+  await test("Arrêt d'une analyse : aucun plan exécutable", async () => {
+    await js("window.__s = null; window.__TAURI_INTERNALS__.invoke('scan_start').then(v => window.__s = v, e => window.__s = { err: e })");
+    await invoke("scan_cancel");
+    const r = await until("la fin", "return window.__s", [], 60_000);
+    assert(!r.err, JSON.stringify(r));
+    if (r.cancelled) await refused("cleanup_execute", { sessionId: r.session_id, ids: ["c0"], mode: "quarantine" });
+    return r.cancelled ? "arrêtée en cours" : "terminée avant l'arrêt";
+  });
+  await test("Historique : chaque type d'opération est journalisé", async () => {
+    const kinds = new Set((await invoke("history_list")).entries.map((e) => e.kind));
+    for (const k of ["scan", "cleanup", "restore", "purge"]) assert(kinds.has(k), `${k} absent`);
+  });
+  await test("Recherche de mise à jour (dépôt public)", async () => {
+    const u = await invoke("update_check");
+    return u.available ? `proposée : ${u.available.version}` : `à jour (${u.current})`;
+  });
+}
+
+async function linux() {
+  await test("Linux : les fonctions Windows sont désactivées avec leur motif, pas simulées", async () => {
+    const c = (await invoke("app_info")).capabilities;
+    assert(!c.cleanup && !c.apps && !c.startup && !c.security && !c.panels, JSON.stringify(c));
+    for (const n of ["Protection", "Performances", "Applications"]) {
+      await nav(n);
+      await seen("Disponible sous Windows uniquement");
+    }
+    for (const cmd of ["apps_list", "startup_list", "security_status"]) await refused(cmd, {}, "unsupported");
+  });
+  await test("Linux : Entretien intelligent n'annonce rien de nettoyable", async () => {
+    await nav("Entretien intelligent");
+    await click("Analyser");
+    await seen("Vos tâches sont prêtes", 30_000);
+    await shot("smart-care");
+    const r = await invoke("scan_start");
+    assert(r.candidates.length === 0, `${r.candidates.length} candidats`);
+    const off = await js(`return [...document.querySelectorAll("${VIEW} .cm-scan-btn")].every(b => b.disabled)`);
+    assert(off, "Exécuter actif sans nettoyage disponible");
+  });
+}
+
+let fatal = null;
+try {
+  await open();
+  await common();
+  await (WIN ? windows() : linux());
+  await test("Redémarrage : les réglages sont conservés", async () => {
+    await close();
+    await open();
+    const s = await invoke("settings_get");
+    assert(s.auto_purge_days === 14 && s.disabled_rules.includes("user_crash_dumps"), JSON.stringify(s));
+    assert((await invoke("app_info")).locale === "fr", "langue perdue");
+  });
+} catch (e) {
+  fatal = e;
+  console.error("ARRÊT :", e);
+} finally {
+  await close();
+  driver.kill();
+  fs.rmSync(big, { force: true });
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+const bad = results.filter((r) => !r.ok).length;
+const md = [
+  `## Bout en bout ${WIN ? "Windows" : "Linux"} : ${results.length - bad}/${results.length}${fatal ? ` — interrompu : ${fatal.message}` : ""}`,
+  "",
+  "| | Scénario | Détail |",
+  "|---|---|---|",
+  ...results.map((r) => `| ${r.ok ? "✅" : "❌"} | ${r.name} | ${r.note.replace(/[|\n\r]+/g, " ")} |`),
+].join("\n");
+fs.writeFileSync(path.join(OUT, "rapport.md"), md);
+if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);
+process.exit(bad || fatal ? 1 : 0);
