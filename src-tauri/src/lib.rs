@@ -80,6 +80,18 @@ impl Inner {
         self.data_dir.as_ref().map(|d| d.join("settings.json"))
     }
 
+    /// Modifie les préférences de façon transactionnelle (audit Codex E5) : la modification est
+    /// appliquée à une COPIE, sauvegardée sous le verrou (écritures sérialisées, dans l'ordre),
+    /// et publiée en mémoire seulement si la sauvegarde a réussi. Un échec ne change rien.
+    fn update_prefs(&self, f: impl FnOnce(&mut Prefs) -> Res<()>) -> Res<()> {
+        let mut guard = self.prefs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut next = guard.clone();
+        f(&mut next)?;
+        self.save_prefs(&next)?;
+        *guard = next;
+        Ok(())
+    }
+
     fn save_prefs(&self, p: &Prefs) -> Res<()> {
         // Sans le verrou d'instance (moteur indisponible), on n'écrit rien.
         self.engine()?;
@@ -165,12 +177,11 @@ fn set_appearance(
 ) -> Res<()> {
     let locale = locale.filter(|l| l == "fr" || l == "en");
     let theme = theme.filter(|t| t == "light" || t == "dark");
-    let mut p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner());
-    p.locale = locale;
-    p.theme = theme;
-    let snapshot = p.clone();
-    drop(p);
-    state.0.save_prefs(&snapshot)
+    state.0.update_prefs(|p| {
+        p.locale = locale;
+        p.theme = theme;
+        Ok(())
+    })
 }
 
 // ---------------------------------------------------------------- monitoring
@@ -250,10 +261,12 @@ async fn cleanup_execute(
 async fn quarantine_list(state: State<'_, AppState>) -> Res<QuarantineList> {
     let s = state.0.clone();
     blocking(move || {
-        s.engine()?
-            .quarantine()
-            .list()
-            .map_err(|e| err("quarantine_unreadable", format!("quarantaine illisible : {e}")))
+        s.engine()?.quarantine().list().map_err(|e| {
+            err(
+                "quarantine_unreadable",
+                format!("quarantaine illisible : {e}"),
+            )
+        })
     })
     .await
 }
@@ -337,7 +350,7 @@ fn settings_get(state: State<AppState>) -> Res<SettingsView> {
             .engine
             .excluded_paths
             .iter()
-            .map(|x| x.to_string_lossy().trim_start_matches(r"\\?\").to_string())
+            .map(|x| exclusion_display(x.as_path()))
             .collect(),
         disabled_rules: p.engine.disabled_rules,
         rules,
@@ -356,28 +369,36 @@ async fn exclusion_add(app: AppHandle, state: State<'_, AppState>) -> Res<bool> 
             .map_err(|e| err("invalid", e.to_string()))?;
         let canon = cleanpeak_core::safefs::canonical_root(&path)
             .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
-        let mut p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
-        if !p.engine.excluded_paths.contains(&canon) {
-            p.engine.excluded_paths.push(canon);
-        }
-        let snapshot = p.clone();
-        drop(p);
-        s.save_prefs(&snapshot)?;
+        s.update_prefs(|p| {
+            if !p.engine.excluded_paths.contains(&canon) {
+                p.engine.excluded_paths.push(canon);
+            }
+            Ok(())
+        })?;
         Ok(true)
     })
     .await
 }
 
+/// Chemin d'exclusion tel qu'affiché (et renvoyé) par l'interface : sert aussi d'identifiant.
+fn exclusion_display(x: &std::path::Path) -> String {
+    x.to_string_lossy().trim_start_matches(r"\\?\").to_string()
+}
+
+/// Retire une exclusion désignée par son chemin exact (identifiant stable) : une liste obsolète
+/// côté interface ne peut pas retirer une autre exclusion (audit Codex E5).
 #[tauri::command]
-fn exclusion_remove(state: State<AppState>, index: usize) -> Res<()> {
-    let mut p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner());
-    if index >= p.engine.excluded_paths.len() {
-        return Err(err("invalid", "exclusion inconnue"));
-    }
-    p.engine.excluded_paths.remove(index);
-    let snapshot = p.clone();
-    drop(p);
-    state.0.save_prefs(&snapshot)
+fn exclusion_remove(state: State<AppState>, path: String) -> Res<()> {
+    state.0.update_prefs(|p| {
+        let before = p.engine.excluded_paths.len();
+        p.engine
+            .excluded_paths
+            .retain(|x| exclusion_display(x) != path);
+        if p.engine.excluded_paths.len() == before {
+            return Err(err("invalid", "exclusion inconnue"));
+        }
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -388,14 +409,13 @@ fn rule_set_enabled(state: State<AppState>, rule_id: String, enabled: bool) -> R
     {
         return Err(err("invalid", "règle inconnue"));
     }
-    let mut p = state.0.prefs.lock().unwrap_or_else(|e| e.into_inner());
-    p.engine.disabled_rules.retain(|r| r != &rule_id);
-    if !enabled {
-        p.engine.disabled_rules.push(rule_id);
-    }
-    let snapshot = p.clone();
-    drop(p);
-    state.0.save_prefs(&snapshot)
+    state.0.update_prefs(|p| {
+        p.engine.disabled_rules.retain(|r| r != &rule_id);
+        if !enabled {
+            p.engine.disabled_rules.push(rule_id);
+        }
+        Ok(())
+    })
 }
 
 // ---------------------------------------------------------------- stockage

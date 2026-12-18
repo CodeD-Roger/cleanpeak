@@ -84,7 +84,7 @@ export const api = {
   historyList: () => call<HistoryPage>("history_list"),
   settingsGet: () => call<SettingsView>("settings_get"),
   exclusionAdd: () => call<boolean>("exclusion_add"),
-  exclusionRemove: (index: number) => call<void>("exclusion_remove", { index }),
+  exclusionRemove: (path: string) => call<void>("exclusion_remove", { path }),
   ruleSetEnabled: (ruleId: string, enabled: boolean) =>
     call<void>("rule_set_enabled", { ruleId, enabled }),
   storageScan: (target: "home" | "pick") =>

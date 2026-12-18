@@ -78,10 +78,10 @@ export function Settings() {
       {s && s.excluded_paths.length === 0 && <p className="muted">{t("settings.noExclusions")}</p>}
       {s && s.excluded_paths.length > 0 && (
         <div className="list">
-          {s.excluded_paths.map((p, i) => (
+          {s.excluded_paths.map((p) => (
             <div className="list-row" key={p}>
               <span className="mono selectable">{p}</span>
-              <button className="btn small ghost" onClick={() => act(api.exclusionRemove(i))}>
+              <button className="btn small ghost" onClick={() => act(api.exclusionRemove(p))}>
                 <Trash2 aria-hidden="true" /> {t("settings.remove")}
               </button>
             </div>
