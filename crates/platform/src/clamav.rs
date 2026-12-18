@@ -249,7 +249,17 @@ fn database(data: &Path) -> io::Result<Option<(PathBuf, u64)>> {
     if let Some(exe) = executable(data, "clamscan")? {
         dirs.push(exe.with_file_name("database"));
     }
+    // Plusieurs bases possibles : la plus récente sert. Sans `main`, elle est incomplète (téléchargement
+    // interrompu) et laisserait passer l'essentiel des menaces connues.
+    let mut best: Option<(PathBuf, u64)> = None;
     for dir in dirs {
+        let mut main = false;
+        for file in ["main.cld", "main.cvd"] {
+            main |= dir.join(file).try_exists()?;
+        }
+        if !main {
+            continue;
+        }
         for file in ["daily.cld", "daily.cvd"] {
             let path = dir.join(file);
             if !path.try_exists()? {
@@ -272,10 +282,12 @@ fn database(data: &Path) -> io::Result<Option<(PathBuf, u64)>> {
                         .map_err(io::Error::other)?
                         .as_secs(),
                 );
-            return Ok(Some((dir, stamp)));
+            if best.as_ref().is_none_or(|(_, b)| stamp > *b) {
+                best = Some((dir.clone(), stamp));
+            }
         }
     }
-    Ok(None)
+    Ok(best)
 }
 
 pub fn status(data: &Path) -> io::Result<Status> {
@@ -411,7 +423,9 @@ pub fn update_db(
             ))
         };
     }
-    if code != Some(0) || problem.is_some() || !found.as_ref().is_some_and(|(p, _)| *p == db) {
+    // Sous Windows, freshclam range la base à côté du programme malgré `--datadir` (vu en CI) : seul
+    // compte qu'une base complète soit lisible par l'analyse.
+    if code != Some(0) || problem.is_some() || found.is_none() {
         let files: Vec<_> = fs::read_dir(&db)?
             .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
             .collect();
@@ -846,6 +860,7 @@ mod tests {
             let t = tempfile::tempdir().unwrap();
             let dir = t.path().join("clamav");
             fs::create_dir_all(dir.join("db")).unwrap();
+            fs::write(dir.join("db/main.cvd"), "x").unwrap();
             fs::write(
                 dir.join("db/daily.cvd"),
                 b"ClamAV-VDB:test:1:2:3:x:x:x:1700000000 ",
@@ -954,6 +969,16 @@ exit 1"#,
             );
             assert!(r.incomplete && r.duration_ms < 3000, "{r:?}");
             assert_eq!(r.detections.len(), 1);
+        }
+
+        #[test]
+        fn base_sans_fichier_principal_absente() {
+            let t = fixture("exit 0");
+            assert!(database(t.path()).unwrap().is_some());
+            fs::remove_file(base(t.path()).unwrap().join("db/main.cvd")).unwrap();
+            assert!(database(t.path())
+                .unwrap()
+                .is_none_or(|(d, _)| !d.starts_with(t.path())));
         }
 
         #[test]

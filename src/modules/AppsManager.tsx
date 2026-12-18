@@ -168,7 +168,7 @@ export function LeftoversManager({ removed, run, onClean }: { removed: Removed[]
     size: r.leftovers.reduce((a, l) => a + l.bytes, 0),
     icon: icon("app-leftovers"),
     children: [
-      ...r.leftovers.map((l) => ({ id: `${r.scan_id}|f|${l.id}`, name: l.display_path, size: l.bytes, note: t("common.files", { count: formatNumber(l.files, locale) }) })),
+      ...r.leftovers.map((l) => ({ id: `${r.scan_id}|f|${l.id}`, name: l.display_path, size: l.bytes, note: t(l.files === 1 ? "common.file" : "common.files", { count: formatNumber(l.files, locale) }) })),
       ...r.registry.map((k, i) => ({ id: `${r.scan_id}|r|${i}`, name: `HKCU\\Software\\${k}`, note: t("left.registry") })),
     ],
   }));

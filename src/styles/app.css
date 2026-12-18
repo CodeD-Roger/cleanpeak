@@ -1073,3 +1073,8 @@ select {
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text-muted);
 }
+
+/* Windows dessine de larges barres de défilement grises : fines dans toute l'app. */
+* {
+  scrollbar-width: thin;
+}

@@ -440,3 +440,17 @@
   text-align: left;
   white-space: normal;
 }
+
+/* Windows dessine de larges barres de défilement : fines et discrètes partout dans la feuille. */
+.mg :is(.mg-side, .mg-scroll) {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+}
+/* Un nom de groupe passe sur deux lignes plutôt que d'être coupé. */
+.mg-side li b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  line-height: 1.25;
+}
