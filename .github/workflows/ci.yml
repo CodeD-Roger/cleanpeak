@@ -1,21 +1,23 @@
 name: CI
 
-# Chaque push sur main dont les trois jobs passent publie une version 0.2.<run_number> sur le
+# Chaque lancement sur main dont les jobs passent publie une version 0.2.<run_number> sur le
 # dépôt PUBLIC CodeD-Roger/cleanpeak-releases (installateur + archives signées + latest.json),
 # lue par la mise à jour intégrée de l'application (src-tauri/src/update.rs).
 # Secrets : TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) (posés ; copie dans ~/.cleanpeak/ sur le VPS),
 # RELEASES_TOKEN (jeton à grain fin, Contents R/W sur cleanpeak-releases SEULEMENT).
 
+# Lancement MANUEL seulement (décision du 2026-12-18 : quota Actions épuisé) : un push ne
+# consomme aucune minute. Publier : gh workflow run ci.yml --ref main
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
   workflow_dispatch:
     inputs:
       app_run:
         description: "Essai rapide : numéro d'un run dont on réutilise l'installateur Windows (seul le bout en bout Windows tourne)"
         default: ""
+      macos:
+        description: "Construire aussi macOS (minutes comptées ×10)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -229,7 +231,7 @@ jobs:
 
   macos:
     name: Build macOS (arm64)
-    if: ${{ !inputs.app_run }}
+    if: ${{ inputs.macos && !inputs.app_run }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -352,7 +354,7 @@ jobs:
     # macOS facultatif : sans machine Mac disponible chez GitHub (file d'attente saturée),
     # la mise à jour Windows part seule ; le Mac suit au push suivant.
     if: >-
-      always() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      always() && github.event_name == 'workflow_dispatch' && !inputs.app_run && github.ref == 'refs/heads/main' &&
       needs.checks.result == 'success' && needs.windows.result == 'success'
       && needs.windows-app.result == 'success'
     needs: [checks, windows, windows-app, macos]

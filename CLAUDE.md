@@ -1022,3 +1022,12 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   À faire avant la recharge : macOS seulement à la demande dans `ci.yml` (plus de la moitié du coût).
 - Après publication, à faire tester par CodeD-Roger (~15 min) : fluidité, 125 / 150 %, vraie désinstallation,
   analyse Defender complète, fichier mis à la Corbeille puis restauré.
+
+## Recoloration des illustrations (demandée le 2026-12-18)
+
+CodeD-Roger veut à terme changer les couleurs de l'interface, en commençant par l'écran d'accueil
+d'Entretien intelligent. Fait par Codex `gpt-6.3-astra` (non commité, en attente de son avis) : dalle
+azur `#1E7BFF`, logo MacPaw effacé du pied (`src/assets/heroes/smart-care/*`), « by MacPaw » conservé.
+Atelier `~/atelier/projet-nettoyeur/2026-12-18-ecran-bleu/` : `ecran.py --couleur '#RRGGBB' --integrer`,
+variantes lagon `#00B8B8` et mandarine `#FF7138`, prompt. Fond, bouton « Analyser » et icône de la
+barre latérale restent roses/violets.

@@ -24,3 +24,5 @@ Mission : `~/atelier/projet-nettoyeur/2026-12-18-recherche-videos/mission-codex.
 `--search`, lecture seule). Résultat `sources-codex.md` : 3 MP4 officiels Smart Care exploitables,
 pistes Dribbble (Assistant, Smart Insights en Rive), kit presse MacPaw. Vérifié par Claude : fichiers
 téléchargés et décodés, kit presse extrait. Aucune constante d'animation officielle publiée.
+
+- 2026-12-18 : Codex gpt-6.3-astra (écriture, espace de travail) — illustration Entretien intelligent en azur, logo du pied effacé ; contrôlé par Claude (images, capture, tests).
