@@ -1077,10 +1077,11 @@ fn recycle_info_matches_the_windows_10_format() {
 fn recycle_bin_on_real_windows_writes_an_explorer_compatible_entry() {
     use cleanpeak_core::safefs::{probe, recycle_verified, Expected};
     let dir = tempfile::tempdir().unwrap();
-    let f = dir.path().join("corbeille-test.tmp");
+    // Chemin canonique, comme ceux de l'analyse : un nom court 8.3 (`RUNNER~1`) est refusé.
+    let root = std::fs::canonicalize(dir.path()).unwrap();
+    let f = root.join("corbeille-test.tmp");
     std::fs::write(&f, b"cleanpeak").unwrap();
     let facts = probe(&f).unwrap();
-    let root = std::fs::canonicalize(dir.path()).unwrap();
     let ft = cleanpeak_core::model::now_secs() * 10_000_000 + 116_444_736_000_000_000;
     match recycle_verified(&f, &Expected::from_facts(&facts), &root, ft) {
         Ok(r_path) => {
