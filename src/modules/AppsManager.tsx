@@ -20,7 +20,7 @@ import { filterApps, type AppFilter } from "./live/facts";
 export interface Removed {
   name: string;
   removal: AppRemoval;
-  at?: number;
+  at: number;
 }
 export const hasLeftovers = (r: AppRemoval) => r.scan_id !== null && r.leftovers.length + r.registry.length > 0;
 
@@ -159,7 +159,7 @@ export function AppsManager({
 /** Restes des applications désinstallées pendant cette analyse, une ligne dépliable par application. */
 export function LeftoversManager({ removed, run, onClean }: { removed: Removed[]; run: (job: Job) => void; onClean: (scanIds: string[]) => void }) {
   const { t, locale } = useI18n();
-  const { freshDeletionMode } = useStore();
+  const { freshDeletionMode, analyses } = useStore();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [mode, setMode] = useState<DeletionMode | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -192,7 +192,7 @@ export function LeftoversManager({ removed, run, onClean }: { removed: Removed[]
         for (const x of todo) {
           set(x.id, "run");
           try {
-            if (x.at != null && expired(x.at)) throw new Error(t("cm.sc.runDisabledExpired"));
+            if (expired(x.at)) throw new Error(t("cm.sc.runDisabledExpired"));
             const d = await api.leftoversClean(x.id, x.f, x.r, m);
             const good = (!d.outcome || outcomeComplete(d.outcome)) && d.registry_failed.length === 0;
             ok &&= good;
@@ -216,6 +216,7 @@ export function LeftoversManager({ removed, run, onClean }: { removed: Removed[]
           }
         }
         // Une recherche de restes ne sert qu'une fois côté moteur : elle quitte la liste.
+        analyses.refreshHistory(true);
         onClean(todo.map((x) => x.id));
         return { ok, title: t(ok ? "left.doneTitle" : "left.partialTitle"), text: notes };
       },

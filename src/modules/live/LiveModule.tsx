@@ -57,10 +57,11 @@ export interface LiveModuleProps<T> {
 
 export function LiveModule<T>({ entry, restartBlocked, module, hero, available, scanTitle, intro, load, stop, alert, results, resultsBg = "results", sceneBg, parent, scene, detail }: LiveModuleProps<T>) {
   const { t } = useI18n();
-  const { demo } = useStore();
+  const { demo, analyses } = useStore();
   const reduced = useReducedMotion();
   const phase = useAnalysis(entry);
   const progress = phase.s === "scanning" ? phase.progress : "";
+  const [configure, setConfigure] = useState(false);
   const [review, setReview] = useState<string | null>(null);
   /** Une opération longue tourne dans l'écran plein cadre (pastille de progression du rail). */
   const [inner, setInner] = useState(false);
@@ -74,6 +75,7 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
   const spec = INTROS[module];
   useEffect(() => {
     if (phase.s === "results") return;
+    setConfigure(false);
     setReview(null);
     setJob(null);
     setTreated(new Set());
@@ -94,8 +96,8 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
   const acting = s === "results" ? job : null;
   const full = s === "results" && review !== null && !acting ? (scene?.(phase.data, review, { back: closeReview, show: setReview, update, setBusy: setInner, lock: setLocked }) ?? null) : null;
   useChrome(
-    s === "intro" || s === "error"
-      ? { rail: false, bg: "intro" }
+    s === "intro" || s === "error" || configure
+      ? { rail: false, bg: "intro", back: configure ? { label: t("cm.back"), onClick: () => setConfigure(false) } : undefined }
       : {
           rail: true,
           bg: s === "results" ? ((review !== null && !acting && sceneBg?.(review)) || resultsBg) : "results",
@@ -112,11 +114,11 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
         },
   );
 
-  if (s === "intro" || s === "error") {
+  if (s === "intro" || s === "error" || configure) {
     const e = s === "error" ? phase.error : null;
     const message = e instanceof ApiError && e.code === "unsupported" ? t("common.unsupportedOs") : e instanceof Error ? e.message : String(e);
     return (
-      <Swap id={s} level={0}>
+      <Swap id={configure ? "configure" : s} level={0}>
       <ModuleIntro
         module={module}
         demo={demo ? t("app.demo") : null}
@@ -126,8 +128,8 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
         button={{
           label: t("cm.btn.scan"),
           onClick: () => void start(),
-          disabled: !available,
-          reason: available ? undefined : t("common.unsupportedOs"),
+          disabled: !available || restartBlocked,
+          reason: restartBlocked ? t("ss.busy") : available ? undefined : t("common.unsupportedOs"),
         }}
       />
       </Swap>
@@ -142,6 +144,11 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
         <p className="cm-demo" role="status">
           {t("app.demo")}
         </p>
+      )}
+      {s === "results" && !acting && !review && !restartBlocked && intro && (
+        <button type="button" className="lv-config" onClick={() => setConfigure(true)}>
+          {t(module === "protection" ? "pb.configure" : "cm.folder")}
+        </button>
       )}
       {partial !== undefined ? (
         <div className="lv-live" aria-busy="true">
@@ -162,6 +169,7 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
           job={acting.job}
           onEnd={(ok) => {
             setJob((j) => j && { ...j, ended: true });
+            if (module === "performance" && acting.key === "tasks") analyses.refreshHistory(true);
             if (ok) setTreated((d) => new Set(d).add(acting.key));
           }}
           onClose={(next) => {

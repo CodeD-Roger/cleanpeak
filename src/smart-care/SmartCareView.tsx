@@ -163,7 +163,6 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         setIncluded(true);
         setTour(s === "results" ? 1 : null);
         if (s === "scanning") startExtras();
-        else if (s !== "results") stopExtras();
       },
       driver: (onEvent) => reuse.current ? Promise.resolve("done") : startScan(onEvent),
     });
@@ -172,7 +171,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
       c.dispose();
       controller.current = null;
     };
-  }, [feed, startScan, startExtras, stopExtras]);
+  }, [feed, startScan, startExtras]);
 
   // Le nettoyage peut être consommé ailleurs. Ne jamais associer une ancienne
   // confirmation ou un bilan à la sélection d’une nouvelle session.
@@ -447,7 +446,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
       </div>
 
       {scanning ? (
-        <LiveButton feed={feed} label={t("cm.btn.stop")} onClick={cancelScan} />
+        <LiveButton feed={feed} label={t("cm.btn.stop")} onClick={() => { stopExtras(); cancelScan(); }} />
       ) : touring ? (
         // Stop pendant le relais : les résultats tout de suite, la lecture du disque s'arrête.
         <ScanButton

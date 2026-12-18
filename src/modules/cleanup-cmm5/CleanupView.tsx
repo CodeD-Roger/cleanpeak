@@ -472,6 +472,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
                 {notice}
               </span>
             )}
+            {planExpired() && <span className="cc5-warn">{tr("cc5.results.expired")}</span>}
             {health?.partial && (
               <span className="cc5-warn">
                 {t("cm.scan.partial", { count: formatNumber(Math.max(1, health.incomplete.length), locale) })}

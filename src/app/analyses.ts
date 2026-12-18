@@ -1,6 +1,6 @@
 import { api } from "../bridge/api";
 import { useSyncExternalStore } from "react";
-import type { DuplicateReport, FileView, HistoryPage, InstalledApp, QuarantineList, SecurityStatus, StartupEntry, StorageLevel, StorageSummary, SystemSnapshot } from "../bridge/types";
+import type { DefenderScan, DuplicateReport, FileView, HistoryPage, InstalledApp, QuarantineList, SecurityStatus, StartupEntry, StorageLevel, StorageSummary, SystemSnapshot } from "../bridge/types";
 import type { Removed } from "../modules/AppsManager";
 import type { PerformanceData } from "../modules/PerformanceManager";
 import type { ProtectionData } from "../modules/moonlock/facts";
@@ -101,7 +101,7 @@ export function useAnalysis<T>(entry: Analysis<T>) {
   return useSyncExternalStore(entry.subscribe, entry.snapshot);
 }
 
-export type Tree = { summary: StorageSummary; files: FileView[]; level: StorageLevel };
+export type Tree = { gone?: FileView[]; summary: StorageSummary; files: FileView[]; level: StorageLevel };
 export type ClutterDups = Tree & { dups: DuplicateReport | null };
 export type AppsData = { apps: InstalledApp[]; removed: Removed[] };
 
@@ -113,10 +113,31 @@ export class Analyses {
   myclutter = new Analysis<ClutterDups>();
   target: FolderTarget = "home";
   security = new Analysis<SecurityStatus>();
+  defender = new Analysis<DefenderScan>();
   startup = new Analysis<StartupEntry[]>();
   history = new Analysis<HistoryPage>();
   snapshot = new Analysis<SystemSnapshot>();
   quarantine = new Analysis<QuarantineList>();
+
+  constructor() {
+    // Ces deux lectures sont aussi actualisables depuis l’Assistant ou les détails.
+    this.security.subscribe(() => {
+      const security = this.security.data;
+      if (security) this.protection.update(d => ({ ...d, security }));
+    });
+    this.startup.subscribe(() => {
+      const entries = this.startup.data;
+      if (entries) this.performance.update(d => ({ ...d, entries }));
+    });
+  }
+
+  scanDefender() {
+    return this.defender.read(async () => {
+      const result = await api.defenderScan();
+      if (!result.cancelled) this.security.start(api.securityStatus, { restart: true });
+      return result;
+    }, { restart: true, stop: api.defenderCancel });
+  }
 
   refreshHistory(filesChanged = false) {
     if (this.history.snapshot().s !== "intro") {

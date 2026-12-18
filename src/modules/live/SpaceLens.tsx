@@ -1,3 +1,4 @@
+import { adjustedLevel } from "./storageChanges";
 // Télescope CMM 5 (kit `cmm.spaceLens.result.jpg`) : volume et contenu du dossier à gauche, fil
 // d'Ariane et bulles proportionnelles à droite. Lecture seule : pas de case à cocher ni de
 // « Review and Remove » (le moteur ne supprime rien ici), mais « Afficher dans l'explorateur ».
@@ -5,7 +6,8 @@
 import { ChevronLeft, File, Folder, HardDrive } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../bridge/api";
-import type { DiskInfo, NodeView, StorageLevel, StorageSummary } from "../../bridge/types";
+import type { DiskInfo, FileView, NodeView, StorageLevel, StorageSummary } from "../../bridge/types";
+import { useAnalysis } from "../../app/analyses";
 import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber, percent } from "../../lib/format";
@@ -23,24 +25,20 @@ export function diskOf(disks: DiskInfo[], root: string): DiskInfo | null {
   );
 }
 
-export function SpaceLens({ summary, first }: { summary: StorageSummary; first: StorageLevel }) {
+export function SpaceLens({ summary, first, gone }: { gone?: FileView[]; summary: StorageSummary; first: StorageLevel }) {
   const { t, locale } = useI18n();
   const { analyses, info, demo } = useStore();
-  const [level, setLevel] = useState(first);
+  const [raw, setLevel] = useState(first);
+  const level = useMemo(() => adjustedLevel(raw, gone ?? []), [raw, gone]);
   const [picked, setPicked] = useState<number | null>(null);
-  const [disk, setDisk] = useState<DiskInfo | null>(null);
+  const snapshot = useAnalysis(analyses.snapshot);
+  const disk = snapshot.s === "results" ? diskOf(snapshot.data.disks, summary.root_display) : null;
   const [error, setError] = useState<unknown>(null);
   const canReveal = info.capabilities.panels && !demo;
 
   useEffect(() => {
-    let live = true;
-    analyses.snapshot.read(api.systemSnapshot)
-      .then((s) => live && setDisk(s && diskOf(s.disks, summary.root_display)))
-      .catch((e: unknown) => live && setError(e));
-    return () => {
-      live = false;
-    };
-  }, [analyses, summary.root_display]);
+    analyses.snapshot.start(api.systemSnapshot);
+  }, [analyses]);
 
   const open = useCallback((id: number) => {
     setError(null);
@@ -152,7 +150,7 @@ export function SpaceLens({ summary, first }: { summary: StorageSummary; first: 
         </div>
         <footer className="sl-foot">
           <p role="status">
-            {error
+            {snapshot.s === "error" ? String(snapshot.error) : error
               ? error instanceof Error
                 ? error.message
                 : String(error)

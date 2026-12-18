@@ -13,17 +13,14 @@ const Dir = () => <i className="mg-glyph mg-dir cm-drop-dir" aria-hidden="true" 
 
 export function useFolder(): { target: FolderTarget; menu: ReactNode } {
   const { t } = useI18n();
-  const { demo } = useStore();
-  const [target, setTarget] = useState<FolderTarget>("home");
-  const [path, setPath] = useState<string | null>(null);
+  const { demo, folder: { target, path }, setFolder } = useStore();
   const [error, setError] = useState<string | null>(null);
   const pick = () => {
     setError(null);
     api.storagePick().then(
       (p) => {
         if (p === null) return;
-        setPath(p);
-        setTarget("picked");
+        setFolder({ path: p, target: "picked" });
       },
       (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
     );
@@ -33,7 +30,7 @@ export function useFolder(): { target: FolderTarget; menu: ReactNode } {
       <DropUp<FolderTarget>
         label={t("cm.folder")}
         value={target}
-        onChange={setTarget}
+        onChange={target => setFolder({ target, path })}
         items={[
           { id: "home", label: t("cm.folder.home"), icon: <Dir /> },
           ...(path ? [{ id: "picked" as const, label: path.split(/[\\/]/).filter(Boolean).pop() ?? path, title: path, icon: <Dir /> }] : []),

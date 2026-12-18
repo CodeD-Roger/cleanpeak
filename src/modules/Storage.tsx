@@ -1,3 +1,4 @@
+import { adjustedLevel } from "./live/storageChanges";
 import { FolderOpen, FolderSearch, Home as HomeIcon, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../bridge/api";
@@ -12,6 +13,7 @@ import { TrashBar, TrashCheck, useTrash } from "./live/trash";
 export interface StorageProps {
   /** Analyse déjà faite par l'écran de résultats. */
   initial?: { summary: StorageSummary; level: StorageLevel; files: FileView[] };
+  gone?: FileView[];
   initialTab?: "folders" | "files";
   title?: string;
   subtitle?: string;
@@ -19,11 +21,13 @@ export interface StorageProps {
   onGone?: (ids: number[]) => void;
 }
 
-export function Storage({ initial, initialTab = "folders", title, subtitle, onGone }: StorageProps = {}) {
+export function Storage({ initial, gone, initialTab = "folders", title, subtitle, onGone }: StorageProps = {}) {
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
-  const [summary, setSummary] = useState<StorageSummary | null>(initial?.summary ?? null);
-  const [level, setLevel] = useState<StorageLevel | null>(initial?.level ?? null);
+  const [rawSummary, setSummary] = useState<StorageSummary | null>(initial?.summary ?? null);
+  const [rawLevel, setLevel] = useState<StorageLevel | null>(initial?.level ?? null);
+  const summary = initial?.summary ?? rawSummary;
+  const level = rawLevel && adjustedLevel(rawLevel, gone ?? []);
   const [top, setTop] = useState<FileView[]>(initial?.files ?? []);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<[number, number] | null>(null);

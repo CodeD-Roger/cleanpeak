@@ -14,7 +14,8 @@ import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
 import { AppsManager, hasLeftovers, LeftoversManager } from "../AppsManager";
 import { useFolder } from "./folder";
-import { ClutterManager, withoutFiles } from "../ClutterManager";
+import { adjustedLevel, afterTrash } from "./storageChanges";
+import { ClutterManager } from "../ClutterManager";
 import { maintenanceJob, PerformanceManager, recommended, type PerformanceData } from "../PerformanceManager";
 import { Storage } from "../Storage";
 import { Board, type BoardCard } from "./Board";
@@ -32,6 +33,7 @@ const art = (name: string) => BULLET_ICONS(`${name}.png`);
 export function PerformanceLive() {
   const { t, locale } = useI18n();
   const { info, demo, analyses } = useStore();
+  const performance = useAnalysis(analyses.performance);
   const [error, open] = usePanel();
   const panels = info.capabilities.panels && !demo;
   return (
@@ -41,8 +43,8 @@ export function PerformanceLive() {
       available={info.capabilities.startup}
       scanTitle={t("cm.live.pf.scanning")}
       entry={analyses.performance}
-      load={performanceData(analyses, !!analyses.performance.data)}
-      detail={(d, key, update, ctl) => (
+      load={performanceData(analyses, performance.s === "results")}
+      detail={(d, key, _, ctl) => (
         <PerformanceManager
           data={d}
           active={key}
@@ -51,7 +53,6 @@ export function PerformanceLive() {
           onChange={(e) => {
             const change = (entries: PerformanceData["entries"]) => entries.map((y) => y.id === e.id ? e : y);
             analyses.startup.update(change);
-            update((x) => ({ ...x, entries: change(x.entries) }));
           }}
         />
       )}
@@ -187,7 +188,16 @@ export function ClutterLive() {
   const { t, locale } = useI18n();
   const { analyses } = useStore();
   const { target, menu } = useFolder();
-  const { load, stop } = clutter(analyses, target, t, locale, !!analyses.myclutter.data);
+  const current = useAnalysis(analyses.myclutter);
+  const { load, stop } = clutter(analyses, target, t, locale, current.s === "results");
+  const gone = (source: "largest" | "duplicates", ids: number[]) => {
+    if (!ids.length || current.s !== "results" || current.data !== analyses.myclutter.data) return;
+    const next = afterTrash(current.data, source, ids);
+    analyses.myclutter.update(() => next);
+    analyses.spacelens.update(d => d.summary.scan_id === next.summary.scan_id
+      ? { ...d, summary: next.summary, files: next.files, gone: next.gone } : d);
+    analyses.refreshHistory(true);
+  };
   return (
     <LiveModule<ClutterDups>
       module="myclutter"
@@ -198,10 +208,11 @@ export function ClutterLive() {
       entry={analyses.myclutter}
       load={load}
       stop={stop}
-      detail={(d, key, update, ctl) => key === "folder" ? (
+      detail={(d, key, _, ctl) => key === "folder" ? (
         <div className="wm cm-sheet" data-sheet>
           <Storage
-            onGone={(ids) => update((x) => ({ ...x, files: x.files.filter((f) => !ids.includes(f.id)) }))}
+            onGone={(ids) => gone("largest", ids)}
+            gone={d.gone}
             initial={{ summary: d.summary, level: d.level, files: d.files }}
             initialTab="folders"
             title={t("cm.mc.title")}
@@ -215,17 +226,11 @@ export function ClutterLive() {
           active={key}
           onActive={ctl.show}
           run={ctl.run}
-          onGone={(source, ids) =>
-            update((x) =>
-              source === "largest"
-                ? { ...x, files: x.files.filter((f) => !ids.includes(f.id)) }
-                : { ...x, dups: x.dups && withoutFiles(x.dups, ids) },
-            )
-          }
+          onGone={gone}
         />
       )}
       results={(d, review) => {
-        const top = d.level.children[0];
+        const top = adjustedLevel(d.level, d.gone ?? []).children[0];
         const card = (f: FileFilter, icons: string[], text?: string): BoardCard | null => {
           const l = filterFiles(d.files, f);
           if (l.length === 0) return null;
@@ -257,7 +262,7 @@ export function ClutterLive() {
         const s = d.summary;
         return (
           <Board
-            title={t("cm.live.mc.title", { count: formatNumber(s.files, locale), size: formatBytes(s.total_bytes, locale) })}
+            title={t(analyses.target === "picked" ? "cm.live.mc.picked" : "cm.live.mc.title", { folder: s.root_display.split(/[\\/]/).pop() || s.root_display, count: formatNumber(s.files, locale), size: formatBytes(s.total_bytes, locale) })}
             action={{ label: t("cm.live.mc.review"), onClick: () => review("all") }}
             cards={cards.filter((c) => c !== null)}
             note={s.cancelled ? t("storage.cancelled") : d.dups?.cancelled ? t("dup.cancelled") : s.truncated || d.dups?.truncated ? t("storage.truncated") : d.dups?.total_groups === 0 ? t("dup.none") : null}
@@ -284,7 +289,7 @@ export function SpaceLensLive() {
       intro={menu}
       load={tree(analyses, target, t, locale)}
       stop={api.storageCancel}
-      results={(d) => <SpaceLens summary={d.summary} first={d.level} />}
+      results={(d) => <SpaceLens gone={d.gone} summary={d.summary} first={d.level} />}
     />
   );
 }

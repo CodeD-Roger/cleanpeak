@@ -1,3 +1,4 @@
+import { adjustedLevel, afterTrash } from "./storageChanges";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState, type ReactElement } from "react";
@@ -290,6 +291,22 @@ describe("doublons et Corbeille", () => {
     expect(await screen.findByText("disque parti")).toBeTruthy();
     expect(screen.getByText("L'opération n'a pas abouti")).toBeTruthy();
   });
+  it("retire les fichiers confirmés des deux listes et du bon dossier, même si les index diffèrent", () => {
+    const node = { id: 0, name: "C:", size: 40, files: 4, has_children: true };
+    const level = { crumbs: [node], children: [{ ...node, id: 1, name: "Images" }], own_files_count: 0, own_files_bytes: 0 };
+    const result = afterTrash({
+      files: [f(0, "b"), f(1, "a")], dups: report(), level,
+      summary: { files: 4, total_bytes: 40 } as import("../../bridge/types").StorageSummary,
+    }, "duplicates", [0]);
+    expect(result.files.map(x => x.name)).toEqual(["b"]);
+    expect(result.dups?.total_groups).toBe(1);
+    expect(result.summary).toMatchObject({ files: 3, total_bytes: 30 });
+    const adjusted = adjustedLevel(level, result.gone!);
+    expect(adjusted.children[0].size).toBe(30);
+    expect(adjusted.crumbs[0].files).toBe(3);
+    expect(level.crumbs[0].files).toBe(4);
+  });
+
   it("withoutFiles : un groupe à un seul exemplaire disparaît, la place gagnée suit", () => {
     const r = withoutFiles(report(), [1, 4]);
     expect(r.groups.map((g) => g.files.length)).toEqual([2]);
@@ -303,7 +320,7 @@ describe("restes d'une application désinstallée", () => {
     vi.restoreAllMocks();
   });
   const removal = { removed: true as const, scan_id: "l1", leftovers: [{ id: 0, display_path: "C:\\A", bytes: 10, files: 1 }, { id: 1, display_path: "C:\\B", bytes: 5, files: 2 }], registry: ["Truc", "Acme\\Truc"], leftovers_error: null };
-  const list: Removed[] = [{ name: "Truc", removal }];
+  const list: Removed[] = [{ name: "Truc", removal, at: Date.now() }];
   const show = () => mount(<Host>{(run) => <LeftoversManager removed={list} run={run} onClean={() => {}} />}</Host>);
   it("rien n'est coché ; le mode des Réglages est relu et confirmé ; seuls les dossiers choisis partent", async () => {
     vi.spyOn(api, "settingsGet").mockResolvedValue({ deletion_mode: "permanent" } as Awaited<ReturnType<typeof api.settingsGet>>);
@@ -321,6 +338,19 @@ describe("restes d'une application désinstallée", () => {
     expect(await screen.findByText(/2 fichier\(s\) supprimés/)).toBeTruthy();
     expect(call).toHaveBeenCalledWith("l1", [1], [], "permanent");
   });
+  it("refuse les restes expirés même après validation de la confirmation", async () => {
+    const call = vi.spyOn(api, "leftoversClean");
+    vi.spyOn(Date, "now").mockReturnValue(list[0].at + 1800000);
+    show();
+    unfold();
+    fireEvent.click(screen.getAllByRole("checkbox")[2]);
+    fireEvent.click(screen.getByText("Retirer les restes"));
+    await waitFor(() => expect(screen.getAllByText("Retirer les restes")).toHaveLength(2));
+    fireEvent.click(screen.getAllByText("Retirer les restes")[1]);
+    expect(await screen.findByText(/Résultats expirés/)).toBeTruthy();
+    expect(call).not.toHaveBeenCalled();
+  });
+
   it("registre seul : copie annoncée avant, échec affiché après", async () => {
     vi.spyOn(api, "settingsGet").mockResolvedValue({ deletion_mode: "permanent" } as Awaited<ReturnType<typeof api.settingsGet>>);
     const call = vi.spyOn(api, "leftoversClean").mockResolvedValue({ outcome: null, registry_removed: 1, registry_failed: ["Truc laissée en place"] });

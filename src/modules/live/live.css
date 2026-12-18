@@ -900,3 +900,19 @@ button.sl-bubble:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.lv-config {
+  position: absolute;
+  top: calc(12 * var(--u));
+  left: calc(196 * var(--u));
+  padding: calc(7 * var(--u));
+  border: none;
+  background: transparent;
+  color: #ffffffd9;
+  font: inherit;
+  font-size: calc(13 * var(--u));
+  cursor: pointer;
+}
+.lv-config:hover {
+  text-decoration: underline;
+}

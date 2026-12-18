@@ -1,5 +1,5 @@
 import { Analyses, expired } from "./analyses";
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "../bridge/api";
 import type { AppInfo, CleanStep, CleanupOutcome, DeletionMode, ScanProgress, ScanReport } from "../bridge/types";
 
@@ -50,8 +50,13 @@ export function defaultSelection(report: ScanReport): Set<string> {
   return new Set(report.candidates.filter((c) => low.has(c.rule_id)).map((c) => c.id));
 }
 
+type Folder = { target: "home" | "picked"; path: string | null };
+
 interface Store {
   analyses: Analyses;
+  folder: Folder;
+  setFolder: (folder: Folder) => void;
+  invalidatePlan: () => void;
   info: AppInfo;
   demo: boolean;
   route: Route;
@@ -79,6 +84,7 @@ interface Store {
 const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: boolean; children: ReactNode }) {
+  const [folder, setFolder] = useState<Folder>({ target: "home", path: null });
   const [analyses] = useState(() => new Analyses());
   const [route, setRoute] = useState<Route>("home");
   const [scan, setScan] = useState<ScanState>({
@@ -100,7 +106,17 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
   const generation = useRef(0);
   const cancelRequested = useRef(false);
 
+  const cleaningRef = useRef(false);
+  const activePlan = useRef<ScanReport | null>(null);
+  const rulesVersion = useRef(0);
+  const invalidatePlan = useCallback(() => {
+    rulesVersion.current++;
+    activePlan.current = null;
+    setScan(s => ({ ...s }));
+  }, []);
+
   const startScan = useCallback((onProgress?: (p: ScanProgress) => void): Promise<ScanOutcome> => {
+    if (cleaningRef.current) return Promise.resolve("busy");
     if (onProgress) {
       listeners.current.add(onProgress);
       if (inflight.current) for (const p of byRule.current.values()) onProgress(p);
@@ -108,6 +124,8 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     if (!inflight.current) {
       inflight.current = (async (): Promise<ScanOutcome> => {
         const gen = ++generation.current;
+        const version = rulesVersion.current;
+        activePlan.current = null;
         byRule.current = new Map();
         cancelRequested.current = false;
         setScan((s) => ({ ...s, status: "running", report: null, receivedAt: null, selection: new Set(), progress: null, error: null }));
@@ -127,6 +145,7 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
             return "cancelled";
           }
           const report = await api.scanStart();
+          if (!report.cancelled && version === rulesVersion.current) activePlan.current = report;
           analyses.refreshHistory();
           setScan({
             status: report.cancelled ? "cancelled" : "done",
@@ -161,20 +180,29 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
 
   const setSelection = useCallback((selection: Set<string>) => setScan((s) => ({ ...s, selection })), []);
 
+  // Réveiller aussi les vues laissées ouvertes à l’échéance. Le contrôle
+  // au moment d’exécuter reste nécessaire, notamment après une veille.
+  useEffect(() => {
+    const { report, receivedAt } = scan;
+    if (!report || receivedAt == null) return;
+    const id = window.setTimeout(() => {
+      if (activePlan.current === report) invalidatePlan();
+    }, Math.max(0, receivedAt + report.expires_in_secs * 1000 - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [scan.report, scan.receivedAt, invalidatePlan]);
+
   const planExpired = useCallback(() => {
     const r = scan.report;
-    if (!r || scan.receivedAt == null) return true;
+    if (!r || activePlan.current !== r || scan.receivedAt == null) return true;
     return expired(scan.receivedAt, r.expires_in_secs);
   }, [scan.report, scan.receivedAt]);
 
   const [cleaning, setCleaning] = useState(false);
   const [cleanSteps, setCleanSteps] = useState<CleanStep[]>([]);
-  const cleaningRef = useRef(false);
   const stopRequested = useRef(false);
-  const reportGeneration = generation.current;
   const clean = useCallback(async (mode: DeletionMode, ids?: string[]) => {
     const r = scan.report;
-    if (!r || planExpired() || generation.current !== reportGeneration) throw new Error("Analyse expirée, recommencez l’analyse.");
+    if (!r || planExpired()) throw new Error("Analyse expirée, recommencez l’analyse.");
     if (cleaningRef.current) throw new Error("cleanup already running");
     cleaningRef.current = true;
     stopRequested.current = false;
@@ -185,9 +213,9 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     try {
       unlisten = await api.onCleanProgress(setCleanSteps);
       if (stopRequested.current) throw new ApiError({ code: "cancelled", message: "Nettoyage arrêté avant le premier fichier" });
-      if (planExpired() || generation.current !== reportGeneration) throw new Error("Analyse expirée, recommencez l’analyse.");
+      if (planExpired()) throw new Error("Analyse expirée, recommencez l’analyse.");
       submitted = true;
-      generation.current++;
+      activePlan.current = null;
       return await api.cleanupExecute(r.session_id, ids ?? [...scan.selection], mode);
     } finally {
       unlisten?.();
@@ -201,7 +229,7 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
           : s);
       }
     }
-  }, [scan.report, scan.selection, planExpired, reportGeneration, analyses]);
+  }, [scan.report, scan.selection, planExpired, analyses]);
 
   const stopClean = useCallback(() => {
     stopRequested.current = true;
@@ -211,8 +239,8 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
   const freshDeletionMode = useCallback(() => api.settingsGet().then((s) => s.deletion_mode), []);
 
   const value = useMemo<Store>(
-    () => ({ analyses, info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired }),
-    [analyses, info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired],
+    () => ({ analyses, folder, setFolder, invalidatePlan, info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired }),
+    [analyses, folder, invalidatePlan, info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

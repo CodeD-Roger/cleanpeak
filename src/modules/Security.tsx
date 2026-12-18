@@ -1,7 +1,8 @@
 import { ExternalLink, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../bridge/api";
-import type { DefenderScan, SecurityStatus } from "../bridge/types";
+import { useAnalysis } from "../app/analyses";
+import type { SecurityStatus } from "../bridge/types";
 import { ErrorNote, Note, PageHead, Skeleton } from "../components/ui";
 import { useI18n, type T } from "../i18n";
 import { formatDate } from "../lib/format";
@@ -16,51 +17,28 @@ function OnOff({ v, t }: { v: boolean | null; t: T }) {
  *  l'analyse antivirus à l'ouverture. */
 export function Security({ initial, scanNow = false }: { initial?: SecurityStatus; scanNow?: boolean } = {}) {
   const { t, locale } = useI18n();
-  const { info, demo } = useStore();
-  const [s, setS] = useState<SecurityStatus | null>(initial ?? null);
-  const [error, setError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(false);
-  const load = useCallback(() => {
+  const { info, demo, analyses } = useStore();
+  const security = useAnalysis(analyses.security);
+  const defender = useAnalysis(analyses.defender);
+  const [problem, setError] = useState<unknown>(null);
+  const s = analyses.security.data ?? initial;
+  const scan = analyses.defender.data;
+  const loading = security.s === "scanning";
+  const scanning = defender.s === "scanning";
+  const error = problem ?? (defender.s === "error" ? defender.error : security.s === "error" ? security.error : null);
+  const load = () => {
     setError(null);
-    setLoading(true);
-    api.securityStatus().then(setS).catch(setError).finally(() => setLoading(false));
-  }, []);
-  useEffect(() => {
-    if (!initial) load();
-  }, [initial, load]);
-
-  const [scanning, setScanning] = useState(false);
-  const [scan, setScan] = useState<DefenderScan | null>(null);
-  const busy = useRef(false);
-  const alive = useRef(true);
+    analyses.security.start(api.securityStatus, { restart: true });
+  };
   const scanDefender = useCallback(() => {
-    if (busy.current) return;
-    busy.current = true;
     setError(null);
-    setScan(null);
-    setScanning(true);
-    api
-      .defenderScan()
-      .then((r) => {
-        setScan(r);
-        if (!r.cancelled) load();
-      })
-      .catch(setError)
-      .finally(() => {
-        busy.current = false;
-        setScanning(false);
-      });
-  }, [load]);
+    analyses.scanDefender().catch(setError);
+  }, [analyses]);
   useEffect(() => {
-    alive.current = true;
+    if (!initial) analyses.security.start(api.securityStatus);
+  }, [initial, analyses]);
+  useEffect(() => {
     if (scanNow) scanDefender();
-    return () => {
-      alive.current = false;
-      // Vue quittée : l'analyse s'arrête. Différé, pour le double montage de StrictMode.
-      setTimeout(() => {
-        if (!alive.current && busy.current) api.defenderCancel().catch((e: unknown) => console.error("arrêt", e));
-      }, 0);
-    };
   }, [scanNow, scanDefender]);
   const active = scan?.threats.filter((x) => x.active).length ?? 0;
 
@@ -121,7 +99,7 @@ export function Security({ initial, scanNow = false }: { initial?: SecurityStatu
               <div className="row" style={{ justifyContent: "space-between" }}>
                 <div className="stat-label">{t("security.defender")}</div>
                 {scanning ? (
-                  <button className="btn" onClick={() => api.defenderCancel().catch(setError)}>
+                  <button className="btn" onClick={analyses.defender.stop}>
                     {t("cm.btn.stop")}
                   </button>
                 ) : (

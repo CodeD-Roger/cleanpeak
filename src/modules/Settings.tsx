@@ -25,7 +25,7 @@ type Tab = (typeof TABS)[number]["id"];
 
 export function Settings() {
   const { t } = useI18n();
-  const { info, demo } = useStore();
+  const { info, demo, invalidatePlan } = useStore();
   const ap = useAppearance();
   const [s, setS] = useState<SettingsView | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -49,6 +49,10 @@ export function Settings() {
     api.settingsGet().then(setS).catch(setError);
   }, []);
   useEffect(load, [load]);
+  const changeRules = (p: Promise<unknown>) => p.then(() => {
+    invalidatePlan();
+    load();
+  }).catch(setError);
   const act = (p: Promise<unknown>) => p.then(load).catch(setError);
 
   return (
@@ -167,7 +171,7 @@ export function Settings() {
                       <div className="list-title">{t(`rule.${r.id}.label`)}</div>
                       <div className="list-meta mono">{r.root_display} · ≥ {r.min_age_days} j</div>
                     </div>
-                    <input type="checkbox" className="check" checked={on} onChange={(e) => act(api.ruleSetEnabled(r.id, e.target.checked))} />
+                    <input type="checkbox" className="check" checked={on} onChange={(e) => changeRules(api.ruleSetEnabled(r.id, e.target.checked))} />
                   </label>
                 );
               })}
@@ -202,7 +206,7 @@ export function Settings() {
           <h2 className="section-title">{t("settings.exclusions")}</h2>
           <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
             <p className="faint" style={{ margin: 0 }}>{t("settings.exclusionsHint")}</p>
-            <button className="btn" onClick={() => act(api.exclusionAdd())}>
+            <button className="btn" onClick={() => changeRules(api.exclusionAdd())}>
               <FolderPlus aria-hidden="true" /> {t("settings.addExclusion")}
             </button>
           </div>
@@ -212,7 +216,7 @@ export function Settings() {
               {s.excluded_paths.map((p) => (
                 <div className="list-row" key={p}>
                   <span className="mono selectable">{p}</span>
-                  <button className="btn small ghost" onClick={() => act(api.exclusionRemove(p))}>
+                  <button className="btn small ghost" onClick={() => changeRules(api.exclusionRemove(p))}>
                     <Trash2 aria-hidden="true" /> {t("settings.remove")}
                   </button>
                 </div>

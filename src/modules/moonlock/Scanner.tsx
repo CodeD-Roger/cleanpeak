@@ -25,7 +25,7 @@ const late = { "--mv-i": 1 } as CSSProperties;
 
 export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; home: () => void; setBusy: (on: boolean) => void; lock: (on: boolean) => void }) {
   const { t, locale } = useI18n();
-  const { demo } = useStore();
+  const { demo, analyses } = useStore();
   const choices = scanChoices(data);
   const [choice, setChoice] = useState<ScanChoice | null>(() => {
     const last = readPrefs().choice;
@@ -51,11 +51,8 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
     alive.current = true;
     return () => {
       alive.current = false;
-      setTimeout(() => {
-        if (!alive.current && running.current) stop(running.current).catch((e: unknown) => console.error("arrêt antivirus", e));
-      }, 0);
     };
-  }, [stop]);
+  }, []);
 
   const start = async () => {
     if (!choice || running.current) return;
@@ -69,7 +66,8 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
     let next: State;
     try {
       if (choice === "defender") {
-        const r = await api.defenderScan();
+        const r = await analyses.scanDefender();
+        if (!r) throw new Error(t("cm.sc.cancelledTitle"));
         next = { s: "result", at: Date.now(), verdict: defenderVerdict(r), names: r.threats.map((x) => x.name), clam: null };
       } else {
         un = await api.onClamavProgress((p) => {
@@ -194,7 +192,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
  *  avis peut se tromper, rien n'est coché d'avance ni supprimé (quarantaine, restaurable). */
 function Detections({ scan, at, setMoving }: { at: number; scan: ClamScan; setMoving: (on: boolean) => void }) {
   const { t, locale } = useI18n();
-  const { go } = useStore();
+  const { go, analyses } = useStore();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [working, setWorking] = useState(false);
   const [outcome, setOutcome] = useState<CleanupOutcome | null>(null);
@@ -206,6 +204,7 @@ function Detections({ scan, at, setMoving }: { at: number; scan: ClamScan; setMo
     try {
       if (expired(at)) throw new Error(t("cm.sc.runDisabledExpired"));
       setOutcome(await api.clamavQuarantine([...picked]));
+      analyses.refreshHistory(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

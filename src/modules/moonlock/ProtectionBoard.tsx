@@ -128,7 +128,7 @@ export function ProtectionBoard({ data, review, update, run }: { data: Protectio
             icons: [icon("privacy-check")],
             actions: [
               { label: t("pb.review"), onClick: () => go("cleanup") },
-              { label: t("pb.delete"), onClick: () => void cleanBrowsers(), primary: true, disabled: off },
+              { label: t("pb.delete"), onClick: () => void cleanBrowsers(), primary: true, disabled: off || planExpired() },
             ],
           },
         ]
@@ -151,7 +151,7 @@ export function ProtectionBoard({ data, review, update, run }: { data: Protectio
         title={t(`pb.title.${level}`)}
         action={{ label: t("pb.open"), onClick: () => review("dash") }}
         cards={cards}
-        note={error ? <ErrorNote error={error} /> : data.privacyErrors?.length ? t("pb.partial", { message: data.privacyErrors[0] }) : undefined}
+        note={error ? <ErrorNote error={error} /> : files.length && planExpired() ? t("cm.sc.runDisabledExpired") : data.privacyErrors?.length ? t("pb.partial", { message: data.privacyErrors[0] }) : undefined}
       />
       {dialog}
       {confirm === "recent" && (

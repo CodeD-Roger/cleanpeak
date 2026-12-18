@@ -1,3 +1,4 @@
+import { useAnalysis } from "../../app/analyses";
 import { protectionData } from "../live/loaders";
 // Module Protection : accueil CleanMyMac 5, puis tableau de bord et analyse au dessin de Moonlock
 // (accord MacPaw : reprise visuelle ; aucun code ni fichier de Moonlock), sur les lectures de Windows,
@@ -24,7 +25,7 @@ export function ProtectionLive() {
   const [config, setConfig] = useState(false);
   /** L'analyse du nettoyage en cours a été lancée d'ici : Stop ne coupe jamais celle d'un autre écran. */
   const mine = useRef(false);
-  const restart = !!analyses.protection.data;
+  const restart = useAnalysis(analyses.protection).s === "results";
   const windows = info.capabilities.security;
   return (
     <>

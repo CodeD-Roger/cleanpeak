@@ -1047,6 +1047,7 @@ export const fr = {
   "cm.live.ap.x86": "{count} applications 32 bits",
   "cm.live.ap.nopublisher": "{count} applications sans éditeur déclaré",
   "cm.live.mc.scanning": "Analyse de votre dossier personnel…",
+  "cm.live.mc.picked": "{count} fichiers occupent {size}\ndans « {folder} ».",
   "cm.live.mc.title": "{count} fichiers occupent {size}\ndans votre dossier personnel.",
   "cm.live.mc.review": "Examiner les plus gros",
   "cm.live.mc.all": "{size} dans vos {count} plus gros fichiers",

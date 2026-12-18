@@ -1049,6 +1049,7 @@ export const en: Dict = {
   "cm.live.ap.x86": "{count} 32-bit Apps",
   "cm.live.ap.nopublisher": "{count} Apps With No Publisher",
   "cm.live.mc.scanning": "Scanning your home folder…",
+  "cm.live.mc.picked": "{count} files take up {size}\nin “{folder}”.",
   "cm.live.mc.title": "{count} files take up {size}\nin your home folder.",
   "cm.live.mc.review": "Review the Largest",
   "cm.live.mc.all": "{size} in Your {count} Largest Files",
