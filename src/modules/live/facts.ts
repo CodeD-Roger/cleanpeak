@@ -1,6 +1,6 @@
 // Faits affichés par les cartes, déduits des données du moteur. Fonctions pures, testées.
 
-import type { FileView, InstalledApp, StartupEntry } from "../../bridge/types";
+import type { SecurityStatus, FileView, InstalledApp, StartupEntry } from "../../bridge/types";
 
 export type AppFilter = "all" | "heavy" | "recent" | "x86" | "nopublisher";
 const DAY = 86_400_000;
@@ -96,4 +96,12 @@ export function packBubbles(sizes: number[]): Bubble[] {
   const dx = (100 - (x1 - x0) * k) / 2;
   const dy = (100 - (y1 - y0) * k) / 2;
   return out.map((b) => ({ x: (b.x - x0) * k + dx, y: (b.y - y0) * k + dy, r: b.r * k }));
+}
+
+/** Antivirus en marche : ceux du Centre de sécurité, sinon Defender s'il protège en temps réel (le
+ *  Centre de sécurité n'existe pas partout, par exemple sur Windows Server). */
+export function activeAntivirus(s: SecurityStatus): string[] {
+  const on = s.antivirus.filter((a) => a.enabled === true).map((a) => a.name);
+  const d = s.defender;
+  return on.length === 0 && d?.antivirus_enabled === true && d.realtime_enabled === true ? ["Microsoft Defender"] : on;
 }

@@ -6,8 +6,9 @@ import type { AppInfo, CleanupOutcome, DuplicateReport, SecurityStatus } from ".
 import { StoreProvider } from "../../app/store";
 import { I18nProvider } from "../../i18n";
 import { activityOf, diskHealth } from "./Activity";
-import { filterApps, filterFiles, packBubbles } from "./facts";
+import { activeAntivirus, filterApps, filterFiles, packBubbles } from "./facts";
 import { Duplicates, withoutFiles } from "../Duplicates";
+import { securityLevel } from "../Home";
 import { Leftovers } from "../Leftovers";
 import { Security } from "../Security";
 import { Startup } from "../Startup";
@@ -249,5 +250,26 @@ describe("restes d'une application désinstallée", () => {
     fireEvent.click(screen.getAllByText("Retirer les restes").at(-1)!);
     expect(await screen.findByText(/2 fichier\(s\) supprimés/)).toBeTruthy();
     expect(call).toHaveBeenCalledWith("l1", [1], "permanent");
+  });
+});
+
+describe("antivirus en marche", () => {
+  const s = (av: [string, boolean | null][], on: boolean | null, rt: boolean | null): SecurityStatus => ({
+    antivirus: av.map(([name, enabled]) => ({ name, enabled, up_to_date: null })),
+    firewall: [{ name: "Public", enabled: true }],
+    errors: [],
+    checked_at: 0,
+    defender: { antivirus_enabled: on, realtime_enabled: rt, signature_age_days: null, quick_scan_age_days: null, signature_version: null },
+  });
+  it.each([
+    [s([["Avast", true]], false, false), ["Avast"], "ok"],
+    [s([], true, true), ["Microsoft Defender"], "ok"],
+    [s([], true, false), [], "unknown"],
+    [s([], null, null), [], "unknown"],
+    [s([["Avast", false]], false, false), [], "check"],
+    [s([["Avast", false]], true, true), ["Microsoft Defender"], "ok"],
+  ])("cas %#", (st, names, level) => {
+    expect(activeAntivirus(st)).toEqual(names);
+    expect(securityLevel(st)).toBe(level);
   });
 });

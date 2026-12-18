@@ -26,7 +26,7 @@ import { Security } from "../Security";
 import { Startup } from "../Startup";
 import { Storage } from "../Storage";
 import { Board, type BoardCard } from "./Board";
-import { filterApps, filterFiles, filterStartup, sum, type AppFilter, type FileFilter, type StartFilter } from "./facts";
+import { activeAntivirus, filterApps, filterFiles, filterStartup, sum, type AppFilter, type FileFilter, type StartFilter } from "./facts";
 import { LiveModule } from "./LiveModule";
 import { SpaceLens } from "./SpaceLens";
 
@@ -54,13 +54,13 @@ export function ProtectionLive() {
       results={(s, review) => {
         const level = securityLevel(s);
         const on = s.firewall.filter((f) => f.enabled === true).length;
-        const av = s.antivirus.filter((a) => a.enabled === true);
+        const av = activeAntivirus(s);
         const d = s.defender;
         const look = (id: string) => ({ label: t("cm.card.review"), onClick: () => review(id) });
         const cards: BoardCard[] = [
           {
             id: "av",
-            title: av.length ? t("cm.live.pr.avOn", { name: av[0].name }) : s.antivirus.length ? t("cm.live.pr.avOff") : t("cm.live.pr.avUnknown"),
+            title: av.length ? t("cm.live.pr.avOn", { name: av[0] }) : s.antivirus.length ? t("cm.live.pr.avOff") : t("cm.live.pr.avUnknown"),
             text: t(av.length ? "cm.live.pr.avOnText" : "cm.live.pr.avOffText"),
             icons: [bullet("protection", 1), bullet("protection", 0), bullet("protection", 2)],
             actions: [

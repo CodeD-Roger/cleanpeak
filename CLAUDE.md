@@ -977,10 +977,13 @@ machine, et ne plus voir autant de « Bientôt disponible ».
   Écrans : `src/modules/Duplicates.tsx`, `src/modules/live/trash.tsx` (aussi dans « Plus gros fichiers »).
   Télescope reste en lecture seule (il liste des dossiers, pas des fichiers).
 - **Restes d'applications (18/12)** : `crates/core/src/leftovers.rs` (dossiers au nom EXACT de l'application,
-  ou éditeur\\nom, ou dossier d'installation déclaré ; rien si une autre application porte le nom ou occupe le
+  ou éditeur\nom, ou dossier d'installation déclaré ; rien si une autre application porte le nom ou occupe le
   dossier), `Engine::clean_leftovers` (mode des Réglages ; identifiants `leftover_*` écrits dans la
   quarantaine : ne jamais les renommer), `src/modules/Leftovers.tsx`. Pas encore : registre, raccourcis,
   services, tâches planifiées, Store.
+- **Bout en bout Windows : 26/27 (run rapide 50315208525)**, vraie application installée et pilotée ; seul
+  échec = doublons, absents de l'installateur réutilisé. Clé du pilotage : stratégie HKLM
+  `WebView2\AdditionalBrowserArguments` + msedgedriver de la même version que WebView2 (`ci.yml`).
 - **CI, essai rapide** : `gh workflow run ci.yml --ref <branche> -f app_run=<id d'un run>` rejoue le bout en
   bout Windows sur un installateur déjà construit (~5 min au lieu de ~25).
 - **Reste sur Windows** : registre et raccourcis des restes, Store, corbeille/journaux dans

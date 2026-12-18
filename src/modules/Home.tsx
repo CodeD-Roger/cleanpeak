@@ -6,13 +6,14 @@ import { Bar, ErrorNote, Note } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatDate, formatNumber, percent } from "../lib/format";
 import { useStore } from "../app/store";
+import { activeAntivirus } from "./live/facts";
 
 /** Résumé sécurité honnête : « actif » seulement si tout ce qui est lisible est actif. */
 export function securityLevel(s: SecurityStatus | null): "ok" | "check" | "unknown" {
   if (!s) return "unknown";
-  const av = s.antivirus.length > 0 && s.antivirus.some((a) => a.enabled === true);
+  const av = activeAntivirus(s).length > 0;
   const fw = s.firewall.length > 0 && s.firewall.every((f) => f.enabled === true);
-  const anyOff = s.antivirus.length > 0 && s.antivirus.every((a) => a.enabled === false);
+  const anyOff = !av && s.antivirus.length > 0 && s.antivirus.every((a) => a.enabled === false);
   const fwOff = s.firewall.some((f) => f.enabled === false);
   if (anyOff || fwOff) return "check";
   if (av && fw) return "ok";

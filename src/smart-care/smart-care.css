@@ -451,3 +451,22 @@
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
+
+.scg-mode .cm-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.scg-mode .cm-link:hover {
+  color: #fff;
+}
+.scg-mode .cm-link:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
