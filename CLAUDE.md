@@ -687,3 +687,70 @@ capturé en forçant la classe de section, documenté dans `capture.py`.
 **Saut de fidélité attendu** : ~30 % → ~45-50 % côté design visuel. Reste pour
 franchir le palier suivant : shader Metal du gros bouton CTA (`CMM5UbiquitousButton`,
 flou radial), pilotes d'analyse réels, 3 modules « Bientôt disponible » + Storage.
+
+## Vague 6 fidélité CMM 5 — Storage / My Clutter (branche `fidelite-cmm5`, 2026-12-17)
+
+Mission : porter le dernier des 5 modules routés tournant encore sur l'ancien
+`src/modules/Storage.tsx` (explorateur par dossier) vers un écran CMM 5
+« My Clutter » (`OrganizeModule`, §6 du spec `ui-specs-cmm5-complet.md`), nom FR
+« Mes fichiers inutiles ». Même architecture que les 4 modules CMM 5 déjà portés
+(controller + <Module>View + tests + CSS), même règle « bouton actif = fonction
+réelle ».
+
+**Commits** (branche `fidelite-cmm5`, non poussés, au-dessus des Vagues 4-5) :
+- `src/assets/heroes/storage/intro.{webp,avif}` + `scanning.{webp,avif}` (HEIF
+  CMM 5 `MyClutter_Intro.heif` + `_ScanProgress.heif`, 400×400, WebP ≈ 14 Kio,
+  AVIF ≈ 24 Kio, script `~/atelier/projet-nettoyeur/2026-12-17-storage-cmm5/outils/convert-storage.py`).
+- `src/components/HeroImage.tsx` : type `HeroModule` étendu avec `"storage"`,
+  entrée `storage: { intro, scanning }` dans `HEROES`.
+- `src/modules/storage-cmm5/` : `controller.ts` + `controller.test.ts` (6 tests)
+  + `StorageView.tsx` + `storage.css` + `index.ts`.
+- `src/app/App.tsx` : import `StorageView` à la place de `Storage`, route
+  `storage: <StorageView />`. Ancien `src/modules/Storage.tsx` laissé sur disque,
+  plus importé (règle projet).
+
+**Décisions non évidentes** :
+- i18n : **fallback inline** style Performance (helper `text(key, fallback)`) —
+  aucune clé `sl.*` ajoutée au dictionnaire. Divergence assumée avec Applications
+  (qui a ajouté 32 clés `ac.*`) pour éviter de polluer `fr.ts`/`en.ts` en alpha ;
+  les clés sont prêtes à être extraites plus tard sans toucher la vue.
+- 4 catégories (`large`, `duplicates`, `similar`, `downloads`) selon §6.4 ;
+  `rule_count=4` dans les tests (vs 3 pour Applications et Performance).
+- CTA intro = « Aperçu » (pas « Analyser »), ton cohérent avec les modules 3D
+  qui ne font pas d'opération destructive.
+- CTA résultats = « Examiner tous les fichiers » (`scan_results_open_data_manager_button`
+  §6.6) **désactivé** en alpha (pas de Data Manager côté bridge).
+- Zéro-state : punchline personnelle « Comment faites-vous pour entretenir si
+  bien votre Mac ? » reprise mot pour mot (§6.6).
+- Hero : même composant `<HeroImage module="storage" />` que les 4 autres portés,
+  pas de hue-rotate ni color-mix (la palette CMM 5 est déjà dans le HEIF).
+- Accent conservé cyan `#6CE4FC` (Vague 2, `src/modules/accents.ts`), injecté en
+  variable CSS `--sl-accent` à la racine `.sl`.
+- Bouton CTA : texte sombre (`#0b1220`) sur fond cyan clair pour garder un
+  contraste WCAG AA (le cyan est beaucoup plus clair que le bleu Applications).
+
+**Vérifications** : `npm run typecheck` ✓, `npm test` **124/124** ✓ (dont
+6 nouveaux tests contrôleur Storage), `npx vite build` ✓.
+
+**Captures** (`/home/neo/atelier/projet-nettoyeur/2026-12-17-storage-cmm5/captures/`,
+8 PNG) : `storage-intro-{dark,light}-{1536x1024,1280x800,1024x720}.png`
++ `storage-scanning-{dark,light}-1536x1024.png` (scanning forcé par classe
+CSS car pas de pilote). Vite lancé sur `--port 5195 --strictPort --bypass-lock`,
+tué par PID en fin de session. Artefact de capture SwiftShader : un cadre
+grisé du canvas CtaGlow peut apparaître au-dessus du CTA désactivé (rendu
+transparent en vrai WebView2, confirmé sur les autres modules portés).
+
+**Reliquats** :
+- Pilote `ScanDriver` réel non câblé (backend Rust `api.scanClutter` pas encore
+  prêt) — l'intro reste en preview, le CTA Aperçu bascule immédiatement en
+  `unavailable` sans ouvrir l'analyse.
+- `src/modules/Storage.tsx` conservé sur disque (règle projet) ; son action
+  `api.storageScan` / `api.storageTopFiles` pourra être recâblée plus tard
+  sous ce module si la vue par dossier est jugée utile en complément.
+- Aucune tuile `DuplicatesTile` / `SimilarsTile` / `DownloadsTile` / galerie
+  média (§6.3, §6.7) implémentée — attendent `api.scanClutter`.
+- À valider sur Windows par CodeD-Roger : accent cyan sur CTA (contraste
+  texte sombre, lisibilité), labels FR longs (« Images similaires »,
+  « Fichiers volumineux ») dans WebView2, 125 % / 150 % DPI, mode sombre.
+
+**État branche `fidelite-cmm5`** (locale, non poussée).
