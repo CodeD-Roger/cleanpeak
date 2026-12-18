@@ -811,3 +811,11 @@ Nettoyage, Récupération (quarantaine/restauration), Réglages, Surveillance, m
 - src-tauri ne compile PAS en local (cc-rs / lib.exe) : vérification = CI sur la branche.
 - Ensuite : modes de suppression (a/b/c au choix dans Réglages), tests Windows en CI sur dossiers
   jetables, rebranchement des 4 modules, désinstallateur.
+- **Modes de suppression livrés (commits locaux, branche `audit-2026-12-18` pour la CI)** :
+  `DeletionMode` (quarantine | permanent | recycle_bin) transmis avec `cleanup_execute` ;
+  Corbeille = `$I` v2 + renommage par handle dans `<lecteur>\$Recycle.Bin\<SID>` (pas de Shell :
+  il peut supprimer définitivement en silence) ; purge `quarantine_purge` + auto (prefs
+  `auto_purge_days`, défaut 7, thread 1 min après démarrage puis 6 h) ; `deletion_set`.
+  CI Windows : Corbeille initialisée par PowerShell puis test réel (`CLEANPEAK_REQUIRE_RECYCLE`).
+- Demande CodeD-Roger (2026-12-18) : faire relire TOUT par Codex 6.3 + « aller plus loin », et
+  analyser sa réponse → lancé (`revue-codex-2.md`).
