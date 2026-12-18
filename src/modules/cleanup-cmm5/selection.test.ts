@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CandidateView, ScanReport } from "../../bridge/types";
-import { filesByGroup, groupState, selectionTotals, setMany, toggleOne, visibleSelection } from "./selection";
+import { categorySummaries, filesByGroup, groupState, selectionTotals, setMany, toggleOne, visibleSelection } from "./selection";
 
 const c = (id: string, rule_id: string, size: number): CandidateView => ({
   id,
@@ -60,5 +60,24 @@ describe("sélection fine du Nettoyage", () => {
 
   it("totaux = somme exacte des fichiers cochés et affichés", () => {
     expect(selectionTotals(new Set(["b", "d", "x"]), groups)).toEqual({ count: 2, bytes: 350 });
+  });
+});
+
+describe("cartes de résultats par catégorie", () => {
+  it("une carte par catégorie réellement trouvée, avec la part sélectionnée", () => {
+    const g = filesByGroup(
+      report([c("a", "user_temp", 10), c("b", "d3d_shader_cache", 300), c("d", "user_crash_dumps", 50), c("x", "règle_inconnue", 9)]),
+    );
+    const cards = categorySummaries(g, new Set(["b", "x"]));
+    expect(cards.map((k) => k.id)).toEqual(["system_junk"]);
+    expect(cards[0].bytes).toBe(360);
+    expect(cards[0].files).toHaveLength(3);
+    expect(cards[0].selectedCount).toBe(1);
+    expect(cards[0].selectedBytes).toBe(300);
+    expect(cards[0].firstGroup).toBe("system_junk_user_cache");
+  });
+  it("aucune carte sans fichier", () => {
+    expect(categorySummaries(filesByGroup(report([])), new Set())).toEqual([]);
+    expect(categorySummaries(filesByGroup(null), new Set())).toEqual([]);
   });
 });

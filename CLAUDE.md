@@ -889,3 +889,9 @@ arrêt / erreur / moteur absent = `ModuleIntro` ; analyse + résultats + exécut
 `smart-care.css` réécrit, `run.test.ts` (`runBlocker`), 3 clés `cm.sc.confirm.*`. Piège : ne pas
 nommer la classe de disposition `scg-grid` (collision avec la grille intérieure → marges en double).
 Captures `captures/sc5-*`. `hero.ts` reste (utilisé par les autres vues `*-cmm5`).
+**Nettoyage FAIT (agent Opus, 13:35 UTC)** : analyse / résultats (cartes par catégorie réelle) / examen
+(groupes à gauche, fichiers cochables à droite) / nettoyage / fin sur fond sombre, rail, bouton rond.
+Changement de logique : « Recommencer » mémorise le `session_id` pour que `adopt()` ne reprenne pas
+aussitôt la même analyse. Pas de « Nettoyer » par carte (garde-fou de confirmation = toute la sélection).
+Nettoyage / fin / confirmation définitive non vus à l'écran (désactivés en démo) → à vérifier sur Windows.
+Étape suivante : audit Codex (`~/atelier/projet-nettoyeur/2026-12-18-audit-final/`, sortie `audit-codex.md`).

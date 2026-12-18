@@ -3,7 +3,7 @@
 // ne sont qu'une vue de cette liste (toutes / certaines / aucune). Fonctions pures, testées.
 
 import type { CandidateView, ScanReport } from "../../bridge/types";
-import { groupForRule } from "./groups";
+import { CLEANUP_CATEGORIES, groupForRule, groupsByCategory, type CleanupCategoryId } from "./groups";
 
 export type TriState = "all" | "some" | "none";
 
@@ -75,4 +75,46 @@ export function selectionTotals(
         bytes += f.size;
       }
   return { count, bytes };
+}
+
+export interface CategorySummary {
+  id: CleanupCategoryId;
+  /** Tous les fichiers trouvés dans la catégorie (groupes réunis). */
+  files: CandidateView[];
+  bytes: number;
+  /** Part sélectionnée (ce qui partira réellement au nettoyage). */
+  selectedCount: number;
+  selectedBytes: number;
+  /** Premier groupe de la catégorie qui a des fichiers (ouvert par « Examiner »). */
+  firstGroup: string;
+}
+
+/**
+ * Cartes de résultats : une par catégorie qui a RÉELLEMENT des fichiers dans l'analyse, dans
+ * l'ordre CMM 5. Une catégorie vide n'a pas de carte (aucun chiffre inventé).
+ */
+export function categorySummaries(groups: Map<string, GroupFiles>, selection: ReadonlySet<string>): CategorySummary[] {
+  const out: CategorySummary[] = [];
+  for (const cat of CLEANUP_CATEGORIES) {
+    const files: CandidateView[] = [];
+    let bytes = 0;
+    let selectedCount = 0;
+    let selectedBytes = 0;
+    let firstGroup = "";
+    for (const g of groupsByCategory(cat.id)) {
+      const gf = groups.get(g.id);
+      if (!gf || gf.files.length === 0) continue;
+      if (!firstGroup) firstGroup = g.id;
+      for (const f of gf.files) {
+        files.push(f);
+        bytes += f.size;
+        if (selection.has(f.id)) {
+          selectedCount++;
+          selectedBytes += f.size;
+        }
+      }
+    }
+    if (files.length > 0) out.push({ id: cat.id, files, bytes, selectedCount, selectedBytes, firstGroup });
+  }
+  return out;
 }
