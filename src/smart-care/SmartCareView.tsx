@@ -21,6 +21,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ScanFeed, curves, strictScanFraction, useFrame, useReducedMotion } from "../motion-engine";
+import type { ScanReport } from "../bridge/types";
 import { useStore } from "../app/store";
 import { useI18n, type T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
@@ -49,13 +50,16 @@ interface CareTile {
   route: "cleanup" | "apps" | "security" | "optimization" | "storage";
 }
 
-/** Catégories agrégées par Smart Care — mapping sous-module → route réelle du shell. */
-function buildTiles(feed: ScanFeed, t: T, locale: "fr" | "en"): CareTile[] {
+/**
+ * Catégories agrégées par Smart Care — mapping sous-module → route réelle du shell. Chiffres tirés
+ * du RAPPORT FINAL (complet), pas des événements de progression (limités à un toutes les 100 ms :
+ * le dernier d'une règle peut manquer — audit Codex E2, 2026-12-18).
+ */
+function buildTiles(report: ScanReport | null, t: T, locale: "fr" | "en"): CareTile[] {
   const tiles: CareTile[] = [];
-  const results = feed.results;
-  let cleanBytes = 0;
-  for (const r of Object.values(results)) cleanBytes += r.bytes;
-  const totalCandidates = Object.values(results).reduce((n, r) => n + r.candidates, 0);
+  if (!report) return tiles;
+  const totalCandidates = report.candidates.length;
+  const cleanBytes = report.candidates.reduce((n, c) => n + c.size, 0);
   if (totalCandidates > 0) {
     tiles.push({
       id: "cleanup",
@@ -234,7 +238,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     ? feed.last?.current ?? feed.last?.rule_id ?? ""
     : "";
 
-  const tiles = state === "results" ? buildTiles(feed, t, locale) : [];
+  const tiles = state === "results" ? buildTiles(scan.report, t, locale) : [];
 
   return (
     <section className={`sc sc-${state}`} aria-labelledby="sc-heading">
