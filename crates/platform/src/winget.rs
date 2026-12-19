@@ -170,7 +170,7 @@ pub fn upgrade(id: &str) -> Result<Upgrade, PlatformError> {
 }
 
 /// Installe un paquet désigné par le code de CleanPeak, jamais par l'interface.
-pub(crate) fn install(id: &'static str) -> Result<Upgrade, PlatformError> {
+pub fn install(id: &'static str) -> Result<Upgrade, PlatformError> {
     #[cfg(windows)]
     {
         win::run("install", id)

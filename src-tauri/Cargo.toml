@@ -21,6 +21,7 @@ serde.workspace = true
 serde_json.workspace = true
 cleanpeak-core.workspace = true
 cleanpeak-platform.workspace = true
+cleanpeak-ai.workspace = true
 
 # Menu près de l'horloge : sous Linux il demanderait une bibliothèque système de plus (appindicator).
 [target.'cfg(not(target_os = "linux"))'.dependencies]

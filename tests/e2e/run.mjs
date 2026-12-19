@@ -271,15 +271,20 @@ async function common() {
 
   await test("Assistant : IA locale jointe sur ce PC, modèle distant refusé, réponse au fil de l'eau, arrêt", async () => {
     const before = await invoke("ai_status");
-    assert(!before.engines.some((e) => e.id === "ollama"), "un Ollama tourne déjà ici");
+    assert(!before.sources.some((e) => e.id === "ollama" && e.state === "ready"), "un Ollama tourne déjà ici");
     // Faux Ollama : seul le modèle est factice ; la liaison est celle de l'application installée.
     const asked = [];
+    let auth;
     const server = http.createServer((q, r) => {
       let body = "";
       q.on("data", (d) => (body += d));
       q.on("end", async () => {
         const line = (o) => r.write(`${JSON.stringify(o)}\n`);
         if (q.url === "/api/tags") return r.end(JSON.stringify({ models: [{ name: "essai:1b", size: 5 }, { name: "loin:cloud", size: 0 }, { name: "ailleurs:1", remote_host: "https://ollama.com" }] }));
+        if (q.url === "/v1/models") {
+          auth = q.headers.authorization;
+          return r.end(JSON.stringify({ data: [{ id: "m" }] }));
+        }
         if (q.url !== "/api/chat") return r.writeHead(404).end("{}");
         asked.push(JSON.parse(body));
         line({ message: { content: "Tout va " } });
@@ -292,14 +297,21 @@ async function common() {
     await new Promise((ok, no) => server.once("error", no).listen(11434, "127.0.0.1", ok));
     try {
       const st = await invoke("ai_status");
-      const models = st.engines.find((e) => e.id === "ollama")?.models;
+      const models = st.sources.find((e) => e.id === "ollama")?.models;
       assert(models?.length === 1 && models[0].id === "essai:1b", JSON.stringify(st));
-      const ask = (run, content, model = "essai:1b") => ({ request: { run, engine: "ollama", model, messages: [{ role: "user", content }] } });
+      const ask = (run, content, model = "essai:1b") => ({ request: { run, provider: "ollama", model, messages: [{ role: "user", content }] } });
       const r = await invoke("ai_chat", ask(1, "Bonjour"));
       assert(r.text === "Tout va bien. [[cleanup]]" && !r.stopped && !r.cut, JSON.stringify(r));
       assert(asked[0].think === false && asked[0].messages[0].content === "Bonjour", JSON.stringify(asked[0]));
-      await refused("ai_chat", ask(2, "Bonjour", "ailleurs:1"), "platform");
-      await refused("ai_pull", { model: "inconnu" }, "platform");
+      await refused("ai_chat", ask(2, "Bonjour", "ailleurs:1"), "ai_missing");
+      await refused("ai_connect", { provider: "custom", key: "k", url: "http://exemple.fr" }, "ai_address");
+      const own = await invoke("ai_connect", { provider: "custom", key: "cle-e2e", url: "http://127.0.0.1:11434" });
+      assert(own.saved && own.url === "http://127.0.0.1:11434/v1" && auth === "Bearer cle-e2e" && !JSON.stringify(own).includes("cle-e2e"), JSON.stringify(own));
+      if (WIN) assert(ps("cmdkey /list").includes("CleanPeak/ia/custom"), "clé absente du coffre de Windows");
+      await invoke("ai_forget", { provider: "custom" });
+      if (WIN) assert(!ps("cmdkey /list").includes("CleanPeak/ia/custom"), "clé encore dans le coffre");
+      await refused("ai_chat", { request: { run: 4, provider: "custom", model: "m", messages: [{ role: "user", content: "a" }] } }, "ai_key");
+      await refused("ai_pull", { model: "inconnu" }, "ai_missing");
       await js("window.__ai = null; window.__TAURI_INTERNALS__.invoke('ai_chat', arguments[0]).then(v => window.__ai = v, e => window.__ai = { err: e.message })", [ask(3, "sans fin")]);
       await sleep(1200);
       await invoke("ai_cancel");
@@ -604,10 +616,10 @@ async function windows() {
     const model = "qwen3.5:2b";
     await long("ai_pull", { model }, 600_000);
     const st = await invoke("ai_status");
-    assert(st.engines.find((e) => e.id === "ollama")?.models.some((m) => m.id === model), JSON.stringify(st));
+    assert(st.sources.find((e) => e.id === "ollama")?.models.some((m) => m.id === model), JSON.stringify(st));
     const system = "Tu es l'Assistant de CleanPeak, une application d'entretien de PC. Réponds en français, en 60 mots au plus, uniquement d'après les FAITS.\n\nFAITS :\n- Disque système : 12 Go libres sur 256 Go.\n- Nettoyage : 3120 fichiers inutiles trouvés, 8,4 Go.";
     const t0 = Date.now();
-    const r = await long("ai_chat", { request: { run: 9, engine: "ollama", model, messages: [{ role: "system", content: system }, { role: "user", content: "Mon PC est presque plein, que faire ?" }] } }, 300_000);
+    const r = await long("ai_chat", { request: { run: 9, provider: "ollama", model, messages: [{ role: "system", content: system }, { role: "user", content: "Mon PC est presque plein, que faire ?" }] } }, 300_000);
     assert(r.text.length > 20 && !r.text.includes("<think>"), JSON.stringify(r));
     return `${Math.round((Date.now() - t0) / 1000)} s : ${r.text.replace(/\s+/g, " ").slice(0, 600)}`;
   });

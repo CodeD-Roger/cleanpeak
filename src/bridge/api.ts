@@ -2,7 +2,7 @@
 // Hors Tauri (navigateur, tests), un mode démo explicitement étiqueté sert des données
 // fictives et refuse toute mutation : il ne peut rien modifier.
 
-import type { AiReply, AiRequest, AiStatus,
+import type { AiProvider, AiReply, AiRequest, AiSource, AiStatus,
   VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
   Hardware,
@@ -113,6 +113,8 @@ export const api = {
   quarantinePurge: (items: { operation_id: string; n: number }[]) =>
     call<PurgeOutcome>("quarantine_purge", { items }),
   aiStatus: () => call<AiStatus>("ai_status"),
+  aiConnect: (provider: AiProvider, key: string, url: string | null) => call<AiSource>("ai_connect", { provider, key, url }),
+  aiForget: (provider: AiProvider) => call<void>("ai_forget", { provider }),
   aiChat: (request: AiRequest) => call<AiReply>("ai_chat", { request }),
   aiCancel: () => call<void>("ai_cancel"),
   aiInstall: () => call<void>("ai_install"),

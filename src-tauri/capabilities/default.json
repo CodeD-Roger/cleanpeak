@@ -84,6 +84,8 @@
     "allow-update-install",
     "allow-tray-set",
     "allow-ai-status",
+    "allow-ai-connect",
+    "allow-ai-forget",
     "allow-ai-chat",
     "allow-ai-cancel",
     "allow-ai-install",

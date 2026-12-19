@@ -15,7 +15,7 @@ use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
 use cleanpeak_platform::system::Sampler;
-use cleanpeak_platform::{clamav, local_ai, maintenance, privacy};
+use cleanpeak_platform::{clamav, maintenance, privacy};
 use cleanpeak_platform::{
     Capabilities, InstalledApp, PlatformError, RecycleBin, SecurityStatus, StartupEntry,
     SystemPanel, SystemSnapshot,
@@ -137,6 +137,7 @@ struct Inner {
     /// Une demande à la fois à l'IA locale ; « Arrêter » change le numéro, et seules les demandes
     /// déjà reçues s'arrêtent.
     ai: Mutex<()>,
+    ai_access: cleanpeak_ai::Ai,
     ai_stop: AtomicU64,
     maintenance: Mutex<std::sync::Weak<AtomicBool>>,
     defender_running: AtomicBool,
@@ -1587,12 +1588,16 @@ async fn clamav_scan(
 
 // ---------------------------------------------------------------- IA locale de l'Assistant
 
+fn ai_err(e: cleanpeak_ai::AiError) -> IpcError {
+    err(e.code, e.message)
+}
+
 #[derive(Deserialize)]
 struct AiRequest {
     run: u32,
-    engine: local_ai::Engine,
+    provider: cleanpeak_ai::Provider,
     model: String,
-    messages: Vec<local_ai::Message>,
+    messages: Vec<cleanpeak_ai::Message>,
 }
 
 #[derive(Serialize, Clone)]
@@ -1610,20 +1615,44 @@ struct AiPull {
 /// `f` reçoit de quoi savoir si l'utilisateur a demandé l'arrêt depuis l'arrivée de la demande.
 async fn ai_job<T: Send + 'static>(
     state: State<'_, AppState>,
-    f: impl FnOnce(&dyn Fn() -> bool) -> Res<T> + Send + 'static,
+    f: impl FnOnce(&Inner, &dyn Fn() -> bool) -> Res<T> + Send + 'static,
 ) -> Res<T> {
     let s = state.0.clone();
     let from = s.ai_stop.load(Ordering::SeqCst);
     blocking(move || {
         let _one = s.ai.lock().unwrap_or_else(|e| e.into_inner());
-        f(&|| s.ai_stop.load(Ordering::SeqCst) != from)
+        f(&s, &|| s.ai_stop.load(Ordering::SeqCst) != from)
     })
     .await
 }
 
 #[tauri::command]
-async fn ai_status() -> Res<local_ai::Status> {
-    blocking(|| Ok(local_ai::status())).await
+async fn ai_status(state: State<'_, AppState>) -> Res<cleanpeak_ai::Status> {
+    let s = state.0.clone();
+    blocking(move || Ok(s.ai_access.status())).await
+}
+
+/// La clé est essayée, puis rangée dans le coffre de Windows ; elle ne revient jamais à l'interface.
+#[tauri::command]
+async fn ai_connect(
+    state: State<'_, AppState>,
+    provider: cleanpeak_ai::Provider,
+    key: String,
+    url: Option<String>,
+) -> Res<cleanpeak_ai::Source> {
+    let s = state.0.clone();
+    blocking(move || {
+        s.ai_access
+            .connect(provider, &key, url.as_deref())
+            .map_err(ai_err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn ai_forget(state: State<'_, AppState>, provider: cleanpeak_ai::Provider) -> Res<()> {
+    let s = state.0.clone();
+    blocking(move || s.ai_access.forget(provider).map_err(ai_err)).await
 }
 
 #[tauri::command]
@@ -1631,17 +1660,19 @@ async fn ai_chat(
     app: AppHandle,
     state: State<'_, AppState>,
     request: AiRequest,
-) -> Res<local_ai::Reply> {
-    ai_job(state, move |stop| {
+) -> Res<cleanpeak_ai::Reply> {
+    ai_job(state, move |s, stop| {
         let q = request;
         let mut lost = None;
-        let r = local_ai::chat(q.engine, &q.model, &q.messages, stop, &mut |text| {
-            // La réponse entière est rendue à la fin : un morceau perdu ne fait que retarder l'affichage.
-            if let Err(e) = app.emit_to("main", "ai-token", AiToken { run: q.run, text }) {
-                lost = Some(e.to_string());
-            }
-        })
-        .map_err(platform_err);
+        let r = s
+            .ai_access
+            .chat(q.provider, &q.model, &q.messages, stop, &mut |text| {
+                // La réponse entière est rendue à la fin : un morceau perdu ne fait que retarder l'affichage.
+                if let Err(e) = app.emit_to("main", "ai-token", AiToken { run: q.run, text }) {
+                    lost = Some(e.to_string());
+                }
+            })
+            .map_err(ai_err);
         if let Some(e) = lost {
             eprintln!("ai-token : {e}");
         }
@@ -1657,23 +1688,29 @@ fn ai_cancel(state: State<AppState>) {
 
 #[tauri::command]
 async fn ai_install(state: State<'_, AppState>) -> Res<()> {
-    ai_job(state, |_| local_ai::install().map_err(platform_err)).await
+    ai_job(state, |_, _| {
+        cleanpeak_ai::ollama::install().map_err(ai_err)
+    })
+    .await
 }
 
 #[tauri::command]
 async fn ai_start(state: State<'_, AppState>) -> Res<()> {
-    ai_job(state, |stop| local_ai::start(stop).map_err(platform_err)).await
+    ai_job(state, |_, stop| {
+        cleanpeak_ai::ollama::start(stop).map_err(ai_err)
+    })
+    .await
 }
 
 #[tauri::command]
 async fn ai_pull(app: AppHandle, state: State<'_, AppState>, model: String) -> Res<()> {
-    ai_job(state, move |stop| {
-        let done = local_ai::pull(&model, stop, &mut |done, total| {
+    ai_job(state, move |_, stop| {
+        let done = cleanpeak_ai::ollama::pull(&model, stop, &mut |done, total| {
             if let Err(e) = app.emit_to("main", "ai-pull", AiPull { done, total }) {
                 eprintln!("ai-pull : {e}");
             }
         })
-        .map_err(platform_err)?;
+        .map_err(ai_err)?;
         if done {
             Ok(())
         } else {
@@ -2000,6 +2037,7 @@ pub fn run() {
         tray_change: Mutex::new(()),
         clam: ClamState::default(),
         ai: Mutex::new(()),
+        ai_access: cleanpeak_ai::Ai::default(),
         ai_stop: AtomicU64::new(0),
         maintenance: Mutex::default(),
         defender_running: AtomicBool::new(false),
@@ -2092,6 +2130,8 @@ pub fn run() {
             clamav_scan,
             clamav_cancel,
             ai_status,
+            ai_connect,
+            ai_forget,
             ai_chat,
             ai_cancel,
             ai_install,

@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bridge/api";
-import type { AiReply, AiStatus, StartupEntry } from "../../bridge/types";
+import type { AiReply, AiSource, AiStatus, StartupEntry } from "../../bridge/types";
 import { Analyses } from "../../app/analyses";
 import { Chat, splitLinks, type Brief } from "./chat";
 import { briefOf, factsOf } from "./facts";
 
-const ready: AiStatus = { engines: [{ id: "ollama", models: [{ id: "a", size: 1 }, { id: "b", size: 2 }] }], ollama_installed: true, can_setup: true, suggested: null };
+const source = (id: AiSource["id"], models: string[]): AiSource => ({ id, kind: id === "ollama" ? "local" : "cloud", state: models.length ? "ready" : "absent", models: models.map((m) => ({ id: m, label: null, size: null })), saved: false, url: null, error: null });
+const ready: AiStatus = { sources: [source("ollama", ["a", "b"]), source("anthropic", ["c"])], keeps_keys: true, ollama_installed: true, can_setup: true, suggested: null };
 const brief: Brief = { system: "règles", builtin: { text: "intégrée", links: ["cleanup"] } };
 let token: (p: { run: number; text: string }) => void;
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  localStorage.clear();
   vi.spyOn(api, "onAiToken").mockImplementation(async (cb) => ((token = cb), () => {}));
   vi.spyOn(api, "aiCancel").mockResolvedValue(undefined);
 });
@@ -28,7 +30,7 @@ describe("Assistant — conversation", () => {
     expect(splitLinks("a [1] b")).toEqual({ text: "a [1] b", links: [] });
   });
   it("sans IA : réponse intégrée étiquetée, et aucune question libre", async () => {
-    const c = await withAi({ ...ready, engines: [] });
+    const c = await withAi({ ...ready, sources: [] });
     await c.ask("libre", { system: "", builtin: null });
     expect(c.snapshot().messages).toEqual([]);
     await c.ask("expliquer", brief);
@@ -48,6 +50,18 @@ describe("Assistant — conversation", () => {
     await asked;
     expect(c.snapshot().messages[1]).toMatchObject({ text: "Parce que.", links: ["apps"], state: "done" });
     expect(c.snapshot().busy).toBe(false);
+  });
+  it("un modèle choisi qui disparaît n'est pas remplacé en silence, une clé ajoutée devient le choix", async () => {
+    const c = await withAi();
+    expect(c.snapshot().choice).toEqual({ provider: "ollama", model: "a" });
+    c.choose({ provider: "ollama", model: "b" });
+    vi.mocked(api.aiStatus).mockResolvedValue({ ...ready, sources: [source("ollama", []), source("anthropic", ["c"])] });
+    await c.check();
+    expect(c.snapshot().choice).toBeNull();
+    vi.spyOn(api, "aiConnect").mockResolvedValue(source("anthropic", ["c"]));
+    await c.connect("anthropic", "k", null);
+    expect(c.snapshot().choice).toEqual({ provider: "anthropic", model: "c" });
+    expect(localStorage.getItem("cleanpeak.ai.choice")).not.toContain('"k"');
   });
   it("une panne se voit, une réponse vide aussi", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
