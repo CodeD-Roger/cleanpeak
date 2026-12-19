@@ -1,11 +1,13 @@
 # CleanPeak (nom de travail)
 
 Nettoyage, diagnostic et entretien d'ordinateur. Gratuit, open source (Apache-2.0),
-sans compte, sans télémétrie. Seule connexion réseau : la vérification des mises à jour
-(lecture d'un fichier public `latest.json` sur GitHub, aucune donnée envoyée). Windows 11 d'abord ; macOS et Linux ensuite.
+sans compte, sans télémétrie. L'application se connecte à
+Internet pour vérifier ses mises à jour et, à la demande, pour mettre à jour des applications (winget),
+télécharger ClamAV ou une IA locale, et parler au fournisseur d'IA choisi dans l'Assistant.
 
-> **Alpha.** Rien n'est jamais supprimé : le nettoyage déplace les fichiers dans une quarantaine
-> restaurable. Le binaire n'est pas signé : Windows SmartScreen peut afficher un avertissement.
+> **Alpha.** Par défaut, le nettoyage déplace les fichiers dans une quarantaine, d'où ils peuvent être
+> restaurés ; l'espace n'est libéré qu'une fois la quarantaine vidée. La Corbeille et la suppression
+> définitive se choisissent dans les Réglages.
 
 ## Ce que fait la v0.1.0-alpha.1
 
