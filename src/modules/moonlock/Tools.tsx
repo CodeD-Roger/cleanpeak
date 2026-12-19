@@ -27,7 +27,7 @@ export function MoonlockTools() {
   }, [analyses, info.capabilities.security]);
   useEffect(() => () => setBusy(false), [setBusy]);
   const back = () => show(tool === "systemList" ? "system" : tool === "coachList" ? "coach" : tool === "dash" ? null : "dash");
-  useChrome({ rail: tool === "scanner" && busy, bg: tool?.startsWith("system") ? "olive" : tool?.startsWith("coach") ? "indigo" : tool === "scanner" ? "plum" : "moon", title: "Protection", badge: busy ? "progress" : "ready", sheet: tool === "systemList" || tool === "coachList" || tool === "all", back: busy || locked ? undefined : { label: t("cm.back"), onClick: back, icon: "chevron" } });
+  useChrome({ rail: false, bg: tool?.startsWith("system") ? "olive" : tool?.startsWith("coach") ? "indigo" : tool === "scanner" ? "plum" : "moon", title: "Protection", badge: busy ? "progress" : "ready", sheet: tool === "systemList" || tool === "coachList" || tool === "all", back: busy || locked ? undefined : { label: t("cm.back"), onClick: back, icon: "chevron" } });
   return <div className="lv ml-tools">
     {demo && <p className="cm-demo" role="status">{t("app.demo")}</p>}
     {error && <p className="ml-tools-error" role="alert">{error}</p>}

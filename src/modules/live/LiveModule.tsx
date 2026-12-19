@@ -11,7 +11,7 @@ import { ModuleIntro } from "../../peak/ModuleIntro";
 import { ScanButton } from "../../peak/ScanButton";
 import { INTROS, type PeakModule } from "../../peak/modules";
 import { JobCard, type Job } from "../../peak/job";
-import { ScanHero, Swap, minScan } from "../../peak/Swap";
+import { ScanStage, Swap, minScan } from "../../peak/Swap";
 import type { HeroModule } from "../../components/HeroImage";
 import { ApiError } from "../../bridge/api";
 import { useI18n } from "../../i18n";
@@ -110,7 +110,7 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
     s === "intro" || s === "error" || configure
       ? { rail: false, bg: "intro", back: configure ? { label: t("cm.back"), onClick: () => setConfigure(false) } : undefined }
       : {
-          rail: true,
+          rail: s !== "scanning" || partial !== undefined, // menu replié pendant l'analyse = image décalée
           bg: s === "results" ? ((review !== null && !acting && sceneBg?.(review)) || resultsBg) : "results",
           sheet: s === "results" && review !== null && !full && !acting,
           analysedAt: !acting && !review ? entry.at : undefined,
@@ -169,10 +169,8 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
           <ScanButton module={module} label={t("cm.btn.stop")} onClick={onStop} progress={null} />
         </div>
       ) : s === "scanning" ? (
-        <section className="lv-stage" aria-busy="true">
-          <h1 className="lb-title mv">{scanTitle}</h1>
-          <p className="lv-progress mv">{progress}</p>
-          <ScanHero module={hero} className="lv-hero mv-hero" />
+        <section className="cm-intro" aria-busy="true">
+          <ScanStage module={hero} title={scanTitle} text={progress} />
           <ScanButton module={module} label={t("cm.btn.stop")} onClick={onStop} progress={null} />
         </section>
       ) : acting ? (

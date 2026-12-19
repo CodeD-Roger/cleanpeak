@@ -1,3 +1,4 @@
+import { ArrowUpRight, Check, ChevronDown, Globe, MapPin, Search, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../../bridge/api";
 import type { VpnLocation, VpnProvider, VpnProviderId, VpnStatus } from "../../bridge/types";
@@ -12,11 +13,14 @@ export function elapsed(since: number | null, now: number) {
   const seconds = since == null ? 0 : Math.max(0, Math.floor(now / 1000) - since);
   return `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
-function Sheet({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+/** Pastille d'un fournisseur : son initiale, pas son logo (marque déposée). */
+const Mark = ({ name }: { name: string }) => <span className="vpn-mark" aria-hidden="true">{name.slice(0, 1)}</span>;
+
+function Sheet({ title, text, closeLabel, children, close }: { title: string; text: string; closeLabel: string; children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); return () => ref.current?.close(); }, []);
   return <dialog ref={ref} className="vpn-sheet" onCancel={close} aria-label={title}>
-    <header><h2>{title}</h2><button type="button" aria-label="Fermer / Close" onClick={close}>×</button></header>{children}
+    <header><div><h2>{title}</h2><p>{text}</p></div><button type="button" aria-label={closeLabel} title={closeLabel} onClick={close}><X aria-hidden /></button></header>{children}
   </dialog>;
 }
 function Balloon() {
@@ -31,7 +35,7 @@ function Balloon() {
       <filter id="vpn-blur"><feGaussianBlur stdDeviation="9"/></filter>
     </defs>
     <ellipse className="vpn-aura" cx="200" cy="165" rx="172" ry="150" fill="url(#vpn-glow)" filter="url(#vpn-blur)"/>
-    <g className="vpn-float">
+    <g>
       <path d="M200 37C266 34 321 88 318 155C315 227 277 274 210 281C144 290 89 251 81 184C68 109 118 42 200 37Z" fill="url(#vpn-glass)" stroke="url(#vpn-rim)" strokeWidth="7"/>
       <path className="vpn-blue-glass" d="M200 37C266 34 321 88 318 155C315 227 277 274 210 281C144 290 89 251 81 184C68 109 118 42 200 37Z" fill="url(#vpn-active)" stroke="url(#vpn-edge)" strokeWidth="1.5"/>
       <path d="M103 109C114 69 151 47 191 45" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" opacity=".55"/>
@@ -154,44 +158,68 @@ export function Vpn() {
   const connected = status.state === "connected";
   const transition = pending !== null || status.state === "connecting" || status.state === "disconnecting";
   const canAct = !demo && provider?.level === "control" && (connected || status.state === "disconnected") && (!provider.profiles || !!location) && !busy && !transition;
-  return <section className={`vpn-stage${connected ? " vpn-on" : ""}`} aria-label="VPN">
-    <button className="vpn-provider" type="button" disabled={busy || transition} onClick={() => setSheet("providers")}>
-      {provider?.name ?? txt("Choisir un fournisseur", "Choose a provider")} <span aria-hidden="true">⌄</span>
-    </button>
+  const alerts = [...new Set([provider?.error, locationError, pollError, error].filter((x): x is string => !!x))];
+  const place = selected?.label ?? (provider?.profiles ? txt("Choisir un profil VPN", "Choose a VPN profile") : defaultLabel);
+  const closeLabel = txt("Fermer", "Close");
+  const sentence = transition
+    ? pending === "disconnected" || status.state === "disconnecting" ? txt("Arrêt du VPN…", "Stopping VPN…") : txt("Attache ta ceinture virtuelle, on décolle.", "Fasten your virtual seatbelt.")
+    : connected ? txt(`Connexion constatée depuis ${elapsed(status.observed_since, now)}`, `Connection observed for ${elapsed(status.observed_since, now)}`)
+    : !provider ? providers ? txt("Aucun VPN installé détecté. Installe et configure ton fournisseur, puis rouvre cet écran.", "No installed VPN detected. Install and configure your provider, then reopen this screen.") : txt("Recherche des applications installées…", "Looking for installed apps…")
+    : provider.level === "open" ? txt("Cette application se pilote depuis sa propre fenêtre. CleanPeak peut seulement l’ouvrir.", "This app is controlled from its own window. CleanPeak can only open it.")
+    : provider.profiles && !location ? txt("Choisis un profil VPN pour lire son état et te connecter.", "Choose a VPN profile to read its status and connect.")
+    : status.state === "unknown" ? txt("État inconnu", "Unknown status")
+    : txt("Démarre le VPN pour remplacer ton adresse IP par une autre dans le monde.", "Start your VPN to use another IP address around the world.");
+  const installed = providers?.filter(p => p.level !== "absent") ?? [];
+  const missing = providers?.filter(p => p.level === "absent") ?? [];
+  const row = (p: VpnProvider) => <button type="button" key={p.id} disabled={p.level === "absent"} aria-current={p.id === id || undefined} onClick={() => choose(p)}>
+    <Mark name={p.name}/><span><b>{p.name}</b>{p.level !== "absent" && <small>{p.level === "control" ? txt("Se pilote depuis CleanPeak", "Controlled from CleanPeak") : txt("S’ouvre dans sa fenêtre", "Opens in its own window")}</small>}</span>
+    {p.id === id && <Check className="vpn-check" aria-hidden />}
+  </button>;
+  const needle = query.trim().toLocaleLowerCase();
+  const rows = locations?.filter(l => (!l.id.includes(".") || expanded.has(l.id.split(".")[0]!)) && l.label.toLocaleLowerCase().includes(needle)) ?? [];
+  return <section className={`vpn-stage${connected ? " vpn-on" : ""}${transition ? " vpn-moving" : ""}`} aria-label="VPN">
+    <div className="vpn-sky" aria-hidden="true"/>
     <Balloon />
+    {alerts.length > 0 && <div className="vpn-alert" role="alert"><TriangleAlert aria-hidden /><div>{alerts.map(a => <p key={a}>{a}</p>)}</div></div>}
     <div className="vpn-copy">
       <h1>{connected ? txt("VPN activé", "VPN active") : "VPN"}</h1>
-      <p className="vpn-status" role="status">{transition ? pending === "disconnected" || status.state === "disconnecting" ? txt("Arrêt du VPN…", "Stopping VPN…") : txt("Attache ta ceinture virtuelle, on décolle.", "Fasten your virtual seatbelt.") : connected ? txt(`Connexion constatée depuis ${elapsed(status.observed_since, now)}`, `Connection observed for ${elapsed(status.observed_since, now)}`) : provider?.level === "open" || provider?.level === "control" && status.state === "unknown" ? txt("État inconnu", "Unknown status") : txt("Démarre le VPN pour remplacer ton adresse IP par une autre dans le monde.", "Start your VPN to use another IP address around the world.")}</p>
-      {transition && <progress aria-label={txt("Connexion au VPN", "VPN connection")}/>}
-      {selected && <p className="vpn-requested">{txt("Emplacement demandé", "Requested location")} · {selected.label}</p>}
-      {provider?.level === "control" && <button className="vpn-location" type="button" disabled={!locations?.length || busy || transition || connected} onClick={() => { setDraft(location); setQuery(""); setSheet("locations"); }}>
-        <span aria-hidden="true">◎</span> {selected?.label ?? (provider.profiles ? txt("Choisir un profil VPN", "Choose a VPN profile") : defaultLabel)} <span aria-hidden="true">⌄</span>
-      </button>}
-      {provider?.error && <p className="vpn-error" role="alert">{provider.error}</p>}
-      {provider?.level === "control" && provider.can_open && <button className="vpn-open" type="button" disabled={demo || busy} onClick={() => void action(true)}>{txt(`Ouvrir ${provider.name}`, `Open ${provider.name}`)}</button>}
-      {locationError && <p className="vpn-error" role="alert">{locationError}</p>}
-      {pollError && <p className="vpn-error" role="alert">{pollError}</p>}
-      {error && <p className="vpn-error" role="alert">{error}</p>}
-      {!provider && <p className="vpn-note">{providers ? txt("Aucun VPN installé détecté. Installe et configure ton fournisseur, puis rouvre cet écran.", "No installed VPN detected. Install and configure your provider, then reopen this screen.") : txt("Recherche des applications installées…", "Looking for installed apps…")}</p>}
-      {provider?.level === "open" && <p className="vpn-note">{txt("Le pilotage complet n’est pas disponible pour cette application sur ce système.", "Full control is unavailable for this app on this system.")}</p>}
+      <p className="vpn-status" role="status">{sentence}</p>
     </div>
-    {provider?.level === "open" ? <ScanButton module="protection" className="vpn-start" label={txt(`Ouvrir ${provider.name}`, `Open ${provider.name}`)} disabled={demo || !provider.can_open || busy} reason={!provider.can_open ? txt("Exécutable officiel introuvable", "Official executable not found") : undefined} onClick={() => void action(true)}/> :
-      <ScanButton module="protection" className="vpn-start" label={connected ? txt("Arrêter", "Stop") : txt("Démarrer", "Start")} disabled={!canAct} onClick={() => void action()} live={!connected} reason={!provider ? txt("Non installé", "Not installed") : undefined} />}
-    {sheet === "providers" && <Sheet title={txt("Ton fournisseur VPN", "Your VPN provider")} close={() => setSheet(null)}>
-      <p>{txt("Le compte se configure dans l’application du fournisseur.", "Set up your account in the provider’s app.")}</p>
-      <div className="vpn-options" tabIndex={0}>{providers?.map(p => <button type="button" key={p.id} disabled={p.level === "absent"} onClick={() => choose(p)}><span>{p.name}</span><small>{p.level === "control" ? txt("Pilotable", "Controllable") : p.level === "open" ? txt("Détecté seulement", "Detected only") : txt("Non installé", "Not installed")}</small></button>)}</div>
-    </Sheet>}
-    {sheet === "locations" && <Sheet title={txt("Sélecteur d’emplacement", "Location selector")} close={() => setSheet(null)}>
-      <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={txt("Rechercher", "Search")} aria-label={txt("Rechercher un emplacement", "Search locations")}/>
-      <div className="vpn-options" role="radiogroup" aria-label={txt("Emplacement", "Location")}>
-        {!provider?.profiles && <label><input type="radio" name="vpn-location" checked={draft === undefined} onChange={() => setDraft(undefined)}/>{defaultLabel}</label>}
-        {locations?.filter(l => (!l.id.includes(".") || expanded.has(l.id.split(".")[0])) && l.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(l => <div className={`vpn-location-row${l.id.includes(".") ? " vpn-city" : ""}`} key={l.id}>
-          <label><input type="radio" name="vpn-location" checked={draft === l.id} onChange={() => setDraft(l.id)}/>{l.label}</label>
-          {l.children && <button type="button" aria-label={txt(`Villes de ${l.label}`, `Cities in ${l.label}`)} aria-expanded={expanded.has(l.id)} disabled={cityBusy !== null} onClick={() => void browseCities(l)}>{cityBusy === l.id ? "…" : expanded.has(l.id) ? "−" : txt("Villes", "Cities")}</button>}
-        </div>)}
+    <div className="vpn-bar">
+      <button className="vpn-provider" type="button" disabled={busy || transition || !providers} onClick={() => setSheet("providers")}>
+        {provider ? <Mark name={provider.name}/> : <span className="vpn-mark" aria-hidden="true"><Globe /></span>}
+        <span><small>{txt("Fournisseur", "Provider")}</small><b>{provider?.name ?? txt("Choisir un fournisseur", "Choose a provider")}</b></span>
+        <ChevronDown className="vpn-v" aria-hidden />
+      </button>
+      {provider?.level === "control" && <button className="vpn-location" type="button" disabled={!locations?.length || busy || transition || connected} onClick={() => { setDraft(location); setQuery(""); setSheet("locations"); }}>
+        <span className="vpn-mark vpn-mark-place" aria-hidden="true">{selected ? <MapPin /> : <Globe />}</span>
+        <span><small>{provider.profiles ? txt("Profil", "Profile") : txt("Destination", "Destination")}</small><b>{place}</b></span>
+        <ChevronDown className="vpn-v" aria-hidden />
+      </button>}
+      {provider?.level === "control" && provider.can_open && <button className="vpn-open" type="button" aria-label={txt(`Ouvrir ${provider.name}`, `Open ${provider.name}`)} title={txt(`Ouvrir ${provider.name}`, `Open ${provider.name}`)} disabled={demo || busy} onClick={() => void action(true)}>
+        {txt("Ouvrir", "Open")}<ArrowUpRight aria-hidden />
+      </button>}
+    </div>
+    {provider?.level === "open" ? <ScanButton module="protection" className="vpn-start" label={txt("Ouvrir", "Open")} disabled={demo || !provider.can_open || busy} reason={!provider.can_open ? txt("Exécutable officiel introuvable", "Official executable not found") : undefined} onClick={() => void action(true)}/> :
+      <ScanButton module="protection" className="vpn-start" label={connected ? txt("Arrêter", "Stop") : txt("Démarrer", "Start")} disabled={!canAct} onClick={() => void action()} live={false} progress={transition ? null : undefined} />}
+    {sheet === "providers" && <Sheet title={txt("Ton fournisseur VPN", "Your VPN provider")} text={txt("Ton compte se règle dans l’application du fournisseur.", "Your account is set up in the provider’s app.")} closeLabel={closeLabel} close={() => setSheet(null)}>
+      <div className="vpn-options" tabIndex={0}>
+        {installed.length > 0 && <><h3>{txt("Sur ce PC", "On this PC")}</h3><div className="vpn-installed">{installed.map(row)}</div></>}
+        {missing.length > 0 && <><h3>{txt("Reconnus, mais pas installés", "Supported, not installed")}</h3><div className="vpn-missing">{missing.map(row)}</div></>}
       </div>
-      {cityError && <p role="alert">{cityError}</p>}
-      <footer><button type="button" disabled={provider?.profiles && !draft} onClick={() => { setLocation(draft); setSheet(null); }}>{txt("Enregistrer", "Save")}</button></footer>
+    </Sheet>}
+    {sheet === "locations" && <Sheet title={provider?.profiles ? txt("Ton profil VPN", "Your VPN profile") : txt("Où veux-tu atterrir ?", "Where do you want to land?")} text={txt(`Liste fournie par ${provider?.name ?? "ton VPN"}.`, `List provided by ${provider?.name ?? "your VPN"}.`)} closeLabel={closeLabel} close={() => setSheet(null)}>
+      <label className="vpn-search"><Search aria-hidden /><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={txt("Rechercher", "Search")} aria-label={txt("Rechercher un emplacement", "Search locations")}/></label>
+      <div className="vpn-options vpn-places" role="radiogroup" aria-label={txt("Emplacement", "Location")}>
+        {!provider?.profiles && !needle && <div className="vpn-place vpn-place-default"><label><input type="radio" name="vpn-location" checked={draft === undefined} onChange={() => setDraft(undefined)}/><Globe aria-hidden />{defaultLabel}</label></div>}
+        {rows.map(l => <div className={`vpn-place${l.id.includes(".") ? " vpn-city" : ""}`} key={l.id}>
+          <label><input type="radio" name="vpn-location" checked={draft === l.id} onChange={() => setDraft(l.id)}/>{l.label}</label>
+          {l.children && <button type="button" aria-label={txt(`Villes de ${l.label}`, `Cities in ${l.label}`)} aria-expanded={expanded.has(l.id)} disabled={cityBusy !== null} onClick={() => void browseCities(l)}>{cityBusy === l.id ? txt("Lecture…", "Loading…") : txt("Villes", "Cities")}<ChevronDown aria-hidden /></button>}
+        </div>)}
+        {needle && rows.length === 0 && <p className="vpn-none">{txt("Aucun emplacement à ce nom.", "No location by that name.")}</p>}
+      </div>
+      {cityError && <p className="vpn-city-error" role="alert">{cityError}</p>}
+      <footer><button type="button" onClick={() => setSheet(null)}>{txt("Annuler", "Cancel")}</button><button type="button" className="vpn-save" disabled={provider?.profiles && !draft} onClick={() => { setLocation(draft); setSheet(null); }}>{txt("Enregistrer", "Save")}</button></footer>
     </Sheet>}
   </section>;
 }

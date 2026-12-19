@@ -183,25 +183,6 @@
 }
 
 /* ---- Analyse -------------------------------------------------------------------------- */
-.lv-stage {
-  position: absolute;
-  inset: calc(84 * var(--u)) 0 0;
-  text-align: center;
-}
-.lv-progress {
-  margin: calc(8 * var(--u)) 0 0;
-  min-height: calc(21 * var(--u));
-  font-size: calc(15.5 * var(--u));
-  color: #ffffffc4;
-  font-variant-numeric: tabular-nums;
-}
-.lv-stage .lv-hero {
-  inset: calc(46% - 30 * var(--u)) auto auto 50%;
-  translate: -50% -50%;
-  width: calc(320 * var(--u));
-  height: calc(320 * var(--u));
-}
-
 /* ---- Télescope ------------------------------------------------------------------------ */
 .sl {
   position: absolute;

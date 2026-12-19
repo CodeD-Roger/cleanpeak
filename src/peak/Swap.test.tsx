@@ -1,6 +1,6 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScanHero, Swap, swapMode } from "./Swap";
+import { ScanStage, Swap, swapMode } from "./Swap";
 
 describe("Swap — changement d'écran dans un module", () => {
   afterEach(() => {
@@ -9,15 +9,15 @@ describe("Swap — changement d'écran dans un module", () => {
     delete (Element.prototype as { animate?: unknown }).animate;
   });
 
-  it("garde le disque d’accueil fixe pendant l’analyse de Nettoyage", () => {
+  it.each(["cleanup", "performance"] as const)("garde l’image d’accueil fixe pendant l’analyse (%s)", (module) => {
     vi.useFakeTimers();
-    const r = render(<ScanHero module="cleanup" />);
-    const disc = r.container.querySelector('[data-module="cleanup"]');
+    const r = render(<ScanStage module={module} title="Analyse" text="…" />);
+    const disc = r.container.querySelector(`[data-module="${module}"]`);
     expect(disc?.getAttribute("data-state")).toBe("intro");
     act(() => void vi.advanceTimersByTime(6000));
-    expect(r.container.querySelector('[data-module="cleanup"]')).toBe(disc);
+    expect(r.container.querySelector(`[data-module="${module}"]`)).toBe(disc);
     expect(disc?.getAttribute("data-state")).toBe("intro");
-    expect(r.container.querySelector("canvas, .sw-rock")).toBeNull();
+    expect(r.container.querySelector("canvas, [style*=animation]")).toBeNull();
   });
 
   it("choisit le trajet d'après les niveaux", () => {

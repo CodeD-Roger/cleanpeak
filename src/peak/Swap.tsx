@@ -3,8 +3,7 @@
 // docs/motion-design/timings-video-v5.md) :
 //   - « slide » : l'ancien contenu part vers le haut en se floutant, court vide, le nouveau monte
 //     du bas, flou → net ; le bouton rond, lui, ne bouge pas (il change de couleur ou de libellé) ;
-//   - « morph » (accueil → analyse) : pareil pour les textes, mais l'illustration ne quitte pas
-//     l'écran : elle glisse jusqu'à sa place d'analyse ;
+//   - « morph » (accueil → analyse) : pareil pour les textes ; l'illustration, elle, ne bouge pas ;
 //   - « zoom » / « unzoom » : la feuille d'examen naît de la carte cliquée, et y retourne ;
 //   - « card » : Nettoyer depuis l'examen, la feuille se resserre en carte d'exécution (`data-exec`).
 //
@@ -32,7 +31,6 @@ export function swapMode(from: SwapLevel, to: SwapLevel): SwapMode {
 /** Durée de vie maximale de l'écran sortant (sortie la plus longue : 60 + 230 ms, marge comprise). */
 const OUT_MS = 340;
 const SHEET_MS = 200;
-const MORPH_MS = 460;
 
 // Dernier élément cliqué (souris ou clavier) : la feuille d'examen naît de sa carte.
 let pressed: Element | null = null;
@@ -108,17 +106,6 @@ export function Swap({ id, level, children }: { id: string; level: SwapLevel; ch
           }),
         );
       }
-    } else if (out.mode === "morph") {
-      const a = old?.querySelector("[data-morph]");
-      const b = inc?.querySelector("[data-morph]");
-      if (a && b) {
-        ticker.track(
-          b.animate([{ transform: onto(a.getBoundingClientRect(), b.getBoundingClientRect()) }, { transform: "none" }], {
-            duration: MORPH_MS,
-            easing: "cubic-bezier(0.4, 0, 0.2, 1)",
-          }),
-        );
-      }
     }
   }, [out]);
 
@@ -162,28 +149,20 @@ export function Swap({ id, level, children }: { id: string; level: SwapLevel; ch
   );
 }
 
-/** Nettoyage garde la pose d’accueil pendant tout le trajet et l’analyse. */
-export function ScanHero({ module, className = "" }: { module: HeroModule; className?: string }) {
+/** Analyse : l'illustration reste à la place exacte de l'accueil, immobile ; seul le texte change
+ *  (décision de CodeD-Roger, 2026-12-19 : plus aucune image qui bouge). */
+export function ScanStage({ module, title, text, titleId }: { module: HeroModule; title: ReactNode; text: ReactNode; titleId?: string }) {
   return (
-    <div className={`sw-hero ${className}`} data-morph aria-hidden="true">
-      {module === "cleanup" ? (
-        <HeroImage module={module} state="intro" size={290} />
-      ) : (
-        <RockingHero module={module} />
-      )}
-    </div>
-  );
-}
-
-function RockingHero({ module }: { module: HeroModule }) {
-  const [state, setState] = useState<"intro" | "scanning">("intro");
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setState("scanning"));
-    return () => cancelAnimationFrame(id);
-  }, []);
-  return (
-    <div className="sw-rock">
-      <HeroImage module={module} state={state} size={290} />
-    </div>
+    <>
+      <div className="cm-intro-hero" data-morph aria-hidden="true">
+        <HeroImage module={module} state="intro" size={405} className="cm-intro-img" />
+      </div>
+      <div className="cm-intro-text mv">
+        <h1 id={titleId} className="cm-intro-title">
+          {title}
+        </h1>
+        <p className="cm-intro-sub cm-scan-text">{text}</p>
+      </div>
+    </>
   );
 }

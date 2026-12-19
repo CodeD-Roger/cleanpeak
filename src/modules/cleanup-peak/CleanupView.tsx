@@ -54,7 +54,7 @@ import {
 import { createCleanupController, type CleanupController, type CleanupPhase } from "./controller";
 import { cleanPlan, groupIcon, planRows, type CleanPlan } from "./execRows";
 import { useCloseApps } from "../../peak/CloseApps";
-import { ScanHero, Swap } from "../../peak/Swap";
+import { ScanStage, Swap } from "../../peak/Swap";
 import { HeroImage } from "../../components/HeroImage";
 import { labelFor } from "./labels";
 import { RecycleBinPanel, binVisible, useRecycleBin } from "./RecycleBin";
@@ -262,7 +262,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         ? { label: tr("cm.startOver"), onClick: startOver, icon: "chevron" }
         : undefined;
   useChrome({
-    rail: phase !== "intro",
+    rail: phase !== "intro" && phase !== "scanning", // menu replié pendant l'analyse = image décalée
     bg: phase === "intro" ? "intro" : "results",
     sheet: phase === "results" && !!review,
     title: phase !== "intro" ? tr("cc5.chrome.title") : undefined,
@@ -554,6 +554,10 @@ export function CleanupView(_props: CleanupViewProps = {}) {
             )
           }
         />
+      ) : phase === "scanning" ? (
+        <section className="cm-intro" aria-busy="true">
+          <ScanStage module="cleanup" titleId="cc5-heading" title={heading} text={<bdi title={current}>{current || text}</bdi>} />
+        </section>
       ) : (
         <div className="cc5-stage">
           <h1 id="cc5-heading" className="cc5-stitle mv">
@@ -561,17 +565,8 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           </h1>
           <p className="cc5-stext mv">{text}</p>
           <div className="cc5-hero">
-            {phase === "scanning" ? (
-              <ScanHero module="cleanup" className="cc5-hero-img" />
-            ) : (
-              <HeroImage module="cleanup" state="results" size={300} className="cc5-hero-img mv" />
-            )}
+            <HeroImage module="cleanup" state="results" size={300} className="cc5-hero-img mv" />
           </div>
-          {phase === "scanning" && (
-            <p className="cc5-current mv" title={current}>
-              <bdi>{current}</bdi>
-            </p>
-          )}
           {showBin && <RecycleBinPanel card={false} state={bin} blocked={binBlocked} tr={tr} locale={locale} />}
         </div>
       )}

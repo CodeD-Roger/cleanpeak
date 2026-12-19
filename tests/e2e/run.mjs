@@ -478,7 +478,8 @@ async function common() {
 
   await test("Toutes les entrées du menu s'ouvrent, sans erreur JavaScript", async () => {
     const names = await js("return [...document.querySelectorAll('.cp-side .cp-item:not(.cp-subitem) .cp-label')].map(x => x.textContent.trim())");
-    assert(names.length === 11, names.join());
+    const battery = (await invoke("battery_status")).cells.length > 0; // entrée présente seulement avec une batterie
+    assert(names.length === (battery ? 11 : 10), names.join());
     for (const n of names) {
       await nav(n);
       await until(`du contenu dans ${n}`, `return (document.querySelector("${VIEW}")?.innerText ?? "").length > 20`);
@@ -868,8 +869,8 @@ async function windows() {
     assert(b.cells.every((c) => c.percent === null || (c.percent >= 0 && c.percent <= 100)), JSON.stringify(b.cells));
     const shown = await js(`return !!document.querySelector('.cp-foot [title="Batterie"]')`);
     assert(shown === b.cells.length > 0, "entrée Batterie");
-    await refused("battery_limit", { percent: 70, fullOnce: false }, "platform");
-    if (b.limit !== "available") await refused("battery_limit", { percent: 80, fullOnce: false }, "platform");
+    await refused("battery_limit", { percent: 70, fullOnce: false });
+    if (b.limit !== "available") await refused("battery_limit", { percent: 80, fullOnce: false });
     assert((await invoke("battery_status")).chosen === null, "un choix refusé a été enregistré");
   });
 

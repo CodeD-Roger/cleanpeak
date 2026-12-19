@@ -58,9 +58,7 @@ export function Scanner({ data, home, setBusy, lock }: { data: ProtectionData; h
       <Swap id="scanning" level={1}>
         <section className="ml-scan" aria-busy="true">
           <div className="ml-hero" data-morph>
-            <div className="sw-rock">
-              <GlassesHero />
-            </div>
+            <GlassesHero />
           </div>
           <h1 className="mv">{t("ml.scan.running")}</h1>
           <p className="mv ml-path" style={late} title={current}>

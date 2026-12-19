@@ -1219,3 +1219,11 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
   **Jamais essayé sur un vrai Asus** (ni les droits nécessaires) : à faire tester par CodeD-Roger. Ne pas copier le code de G-Helper (GPL-3.0).
 - Écran `src/modules/battery/`, entrée de la barre latérale si une batterie existe (remplace « Mes outils ») ; raccourcis Windows dans Réglages → Général ; carte dans Performances.
 - Consommation par application : renvoi vers la page de Windows (pas de chiffre fiable sans droits administrateur).
+
+## Page VPN refaite et images fixes (2026-12-19, branche `vpn-dessin`, au-dessus de `assistant-ia`)
+- **Décision de CodeD-Roger : plus aucune image 3D qui bouge, pour l'instant.** `ScanStage` (`src/peak/Swap.tsx`) garde l'image d'accueil à la même
+  place pendant l'analyse, menu ouvert jusqu'aux résultats (le replier décalait l'image). Essuie-glace, balancement et arrivée tournante retirés
+  (dans l'historique git, commit précédent). Ne pas les remettre sans sa demande.
+- VPN (`moonlock/Vpn.tsx`, `vpn.css`) : image du ballon inchangée ; barre de verre fournisseur · destination · ouvrir ; bouton bleu de la vidéo ;
+  fenêtres au dessin de « Choisir votre IA » ; initiales à la place des logos (marques déposées).
+- Ollama occupé (juste après un téléchargement) passait pour « absent » après 5 s : 20 s (`crates/ai/src/lib.rs::get`).

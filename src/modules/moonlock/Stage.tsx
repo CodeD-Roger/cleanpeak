@@ -48,9 +48,7 @@ export function SystemStage({ list, onChecked, review, setBusy }: { list: Harden
       <Swap id="checking" level={1}>
         <section className="ml-scan ml-olive" aria-busy="true">
           <div className="ml-hero" data-morph>
-            <div className="sw-rock">
-              <UmbrellaHero />
-            </div>
+            <UmbrellaHero />
           </div>
           <h1 className="mv">{t("ms.checking")}</h1>
           <p className="mv" style={late}>

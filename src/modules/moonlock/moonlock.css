@@ -32,17 +32,9 @@
   pointer-events: none;
 }
 .ml-halo {
-  transform-origin: 250px 126px;
-  animation: ml-breathe 5.2s ease-in-out infinite;
 }
 .ml-pc {
   animation: ml-slide 620ms cubic-bezier(0.15, 0.7, 0.25, 1) 360ms both;
-}
-@keyframes ml-breathe {
-  50% {
-    transform: scale(1.045);
-    opacity: 0.75;
-  }
 }
 @keyframes ml-slide {
   from {

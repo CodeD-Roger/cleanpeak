@@ -393,7 +393,9 @@ fn open(
 }
 
 fn get(p: Provider, a: &Access, path: &str) -> Result<Value, AiError> {
-    let end = Instant::now() + Duration::from_secs(if p.on_this_pc() { 5 } else { 20 });
+    // Moteur absent : la connexion échoue d'elle-même en moins d'une seconde. Ce délai ne sert qu'à un
+    // moteur lancé mais occupé (Ollama, juste après le téléchargement d'un modèle de plusieurs Go).
+    let end = Instant::now() + Duration::from_secs(20);
     let late = || Instant::now() > end;
     let text = match open(p, a, path, None, &late)? {
         Some(mut r) => r.rest(&late)?,
