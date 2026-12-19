@@ -2,8 +2,8 @@ import { useMoonlockNavigation } from "./navigation";
 import { MoonlockTools } from "./Tools";
 import { useAnalysis } from "../../app/analyses";
 import { protectionData } from "../live/loaders";
-// Module Protection : accueil CleanMyMac 5, puis tableau de bord et analyse au dessin de Moonlock
-// (accord MacPaw : reprise visuelle ; aucun code ni fichier de Moonlock), sur les lectures de Windows,
+// Module Protection : accueil modèle, puis tableau de bord et analyse au dessin de Moonlock
+// (reprise visuelle ; aucun code ni fichier de Moonlock), sur les lectures de Windows,
 // Microsoft Defender et ClamAV.
 
 import { useRef, useState } from "react";

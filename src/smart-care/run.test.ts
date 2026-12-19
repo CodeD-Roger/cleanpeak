@@ -27,7 +27,7 @@ describe("Smart Care — bouton Exécuter", () => {
     const l = [e("ok", {}), e("sain", { broken: false }), e("inconnu", { broken: null }), e("coupé", { enabled: false }), e("machine", { source: "run_machine" }), e("tache", { source: "task" })];
     expect(fixable(l).map((x) => x.id)).toEqual(["ok", "tache"]);
   });
-  it("garde les 5 cartes CMM 5 dans l'ordre du kit presse", () => {
+  it("garde les 5 cartes modèle dans l'ordre du kit presse", () => {
     expect(CARDS).toEqual(["cleanup", "protection", "performance", "applications", "myclutter"]);
   });
 });

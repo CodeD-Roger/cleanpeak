@@ -71,7 +71,7 @@ fn toggle(app: &AppHandle, at: PhysicalPosition<f64>) -> tauri::Result<()> {
 fn create(app: &AppHandle, icon: Image<'static>) -> tauri::Result<()> {
     if app.get_webview_window(MENU).is_none() {
         let w = WebviewWindowBuilder::new(app, MENU, WebviewUrl::App("index.html".into()))
-            .title("CleanMyMac")
+            .title("CleanPeak")
             .inner_size(SIZE.0, SIZE.1)
             .resizable(false)
             .maximizable(false)
@@ -93,13 +93,13 @@ fn create(app: &AppHandle, icon: Image<'static>) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, "open", "Ouvrir CleanMyMac", true, None::<&str>)?,
+            &MenuItem::with_id(app, "open", "Ouvrir CleanPeak", true, None::<&str>)?,
             &MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?,
         ],
     )?;
     TrayIconBuilder::with_id(ID)
         .icon(icon)
-        .tooltip("CleanMyMac")
+        .tooltip("CleanPeak")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {

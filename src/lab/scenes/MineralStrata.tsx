@@ -378,7 +378,7 @@ function MineralStrata({ params, feed, caps }: SceneProps) {
 
 export const mineralStrata: SceneDef = {
   id: "cleanpeak-mineral-strata",
-  group: "CleanMyMac (original)",
+  group: "CleanPeak (original)",
   title: "Strates minérales",
   note: "Coupe géologique abstraite : ardoise, graphite, cuivre, turquoise. Front lumineux = progression réelle lissée (jamais en avance) ; grain précalculé par couche ; fragments → quarantaine en fin d'analyse.",
   schema: {

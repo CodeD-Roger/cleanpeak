@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, isTauri } from "../../bridge/api";
 import type { Route } from "../../app/store";
 import type { SystemSnapshot } from "../../bridge/types";
-import { sidebarIcon } from "../../cmm5/modules";
+import { sidebarIcon } from "../../peak/modules";
 import { I18nProvider, detectLocale, useI18n, type Locale } from "../../i18n";
 import { formatBytes } from "../../lib/format";
 import { checksOf, levelOf, tipsOf, type Readings } from "../assistant/health";

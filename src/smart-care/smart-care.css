@@ -1,13 +1,13 @@
-/* Smart Care CMM 5 — analyse, résultats, exécution (l'accueil est dans src/cmm5/cmm5.css).
-   Unité : --pt (1 point de la fenêtre CMM 5 de 1256 × 754, shell.css).
+/* Smart Care modèle — analyse, résultats, exécution (l'accueil est dans src/peak/peak.css).
+   Unité : --pt (1 point de la fenêtre modèle de 1256 × 754, shell.css).
    Mesures :
-   - résultats, kit `cmm.smartCare.results.withThreats.jpg` (fenêtre 2202 px pour 1256 pt) :
+   - résultats, kit `smartCare.results.withThreats.jpg` (fenêtre 2202 px pour 1256 pt) :
      grille à 28 pt du rail et 32 pt du bord droit, haut à 173 pt, bas à 84 pt ; deux rangées
      égales, écart 17 pt ; rangée haute en tiers, rangée basse en moitiés ; rayon ≈ 16 pt ;
    - analyse, vidéo main-topper 3 s (fenêtre 971 px pour 1256 pt) : haut à 75 pt, bas à 72 pt ;
      rangée haute 70 %, basse 30 % ; carte active 57 % de la largeur, voisines 21,5 % ; la
      rangée basse s'aligne sur la carte active.
-   Mouvement : jetons de src/cmm5/tokens.css (cartes 300 ms (0.4,0,0.2,1), bilan 300 ms,
+   Mouvement : jetons de src/peak/tokens.css (cartes 300 ms (0.4,0,0.2,1), bilan 300 ms,
    entrée 200 ms ease-out). */
 
 .scg {
@@ -56,7 +56,7 @@
   left: calc(28 * var(--pt, 1px));
   right: calc(32 * var(--pt, 1px));
   top: calc(75 * var(--pt, 1px));
-  /* CMM 5 : bas à 72 pt (analyse) / 84 pt (résultats), le bouton débordant sous la fenêtre. Ici
+  /* modèle : bas à 72 pt (analyse) / 84 pt (résultats), le bouton débordant sous la fenêtre. Ici
      le bouton reste entier (bas à 14 pt, Ø 100 pt) : la grille s'arrête 12 pt au-dessus. */
   bottom: calc(126 * var(--pt, 1px));
   transition:
@@ -131,7 +131,7 @@
 
 /* Disposition « focus » (analyse, relais, exécution) : une carte au premier plan. Largeurs de la
    rangée haute (--a1..3), hauteur de cette rangée (--rt), largeur de la 1re carte basse (--b1) ;
-   vidéo main-topper (Nettoyage) et démonstration 1080p (relais, timings-video-cmm5.md). */
+   vidéo main-topper (Nettoyage) et démonstration 1080p (relais, timings-video-v5.md). */
 .scg-l-focus .scg-grid {
   --a1: 0.57; --a2: 0.215; --a3: 0.215; --rt: 0.7; --b1: 0.57;
 }

@@ -44,10 +44,10 @@
 ---
 
 ### Tâche 4 — Audit animations existantes vs specs réelles
-**But :** comparer ce qu'on a dans `src/cmm/` et `src/smart-scan/` contre les timings réels du binaire.
+**But :** comparer ce qu'on a dans `src/legacy/` et `src/smart-scan/` contre les timings réels du binaire.
 **Périmètre :**
 - Relire `docs/motion-design/timing-analysis.md` (preuves ARM64 déjà extraites)
-- Relire `src/cmm/SmartScan.tsx`, `src/smart-scan/`
+- Relire `src/legacy/SmartScan.tsx`, `src/smart-scan/`
 - Lister chaque animation implémentée : timing actuel vs timing réel
 - Lister les animations manquantes
 **Livrables :** `docs/motion-design/audit-animations.md` (tableau : animation | impl. actuelle | spec CMM | écart | priorité)
@@ -55,7 +55,7 @@
 ---
 
 ### Tâche 5 — Corrections pixel-perfect SmartScan
-**But :** corriger `src/cmm/SmartScan.tsx` et `src/smart-scan/` pour coller exactement aux specs.
+**But :** corriger `src/legacy/SmartScan.tsx` et `src/smart-scan/` pour coller exactement aux specs.
 **Périmètre :**
 - Appliquer les corrections listées en tâche 4
 - État Intro : dimensions exactes du bouton, typographie, espacements
@@ -105,7 +105,7 @@
 | Sous-tâche | Description |
 |---|---|
 | 2.1 Identité visuelle | Nouveau système de couleurs, typographie, icônes originales (SVG custom) |
-| 2.2 Remplacement assets | Retirer les 15 icônes extraites de CMM (`src/cmm/icons/`), créer les nôtres |
+| 2.2 Remplacement assets | Retirer les 15 icônes extraites de CMM (`src/legacy/icons/`), créer les nôtres |
 | 2.3 SmartScan 3D | Remplacer la vue 2D par la scène `cleanpeak-slate-scan` (ardoise, à valider concept) |
 | 2.4 Modules 3D | Intégrer définitivement `src/modules-3d/` comme expérience principale |
 | 2.5 Animation Lab | Polir les 6 scènes 3D jusqu'au score Codex ≥ 8/10 |

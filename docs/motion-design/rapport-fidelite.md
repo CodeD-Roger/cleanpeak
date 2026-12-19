@@ -101,7 +101,7 @@ visibles, **4–5** = reconnaissable mais divergent, **< 4** = hors spec.
 | Hauteur item | — (NIB non chiffré sur l'item) | 42,5 px uniforme (50 px pour l'item Smart Scan en tête, hors groupe) | **cohérent**, non vérifiable |
 | Transition d'état | 4 × `CABasicAnimation` 0,49 s EaseInEaseOut (binaire, `timing-analysis.md` §5) | `transition: background-color 490ms cubic-bezier(0.42, 0, 0.58, 1)` (probe + `shell.css:98`) | **conforme** |
 | Halo d'accent | `moduleGlowColor` par module (ui-specs §2) | `background: color-mix(in srgb, var(--accent) 36%, transparent 64%)` sur `.cp-item.active`, accents réels issus de `Sidebar.tsx` (`#4B9EF5`, `#FF3B30`…) | **conforme** |
-| Icônes | PNG 512×512 du CAR (`Assets.car`) | `src/cmm/icons/*.png` chargés via `import.meta.glob` ; repli SVG CleanPeak | **conforme** à la source CMM X — à **retirer** avant diffusion (CLAUDE.md Phase 3) |
+| Icônes | PNG 512×512 du CAR (`Assets.car`) | `src/legacy/icons/*.png` chargés via `import.meta.glob` ; repli SVG CleanPeak | **conforme** à la source CMM X — à **retirer** avant diffusion (CLAUDE.md Phase 3) |
 
 **Score : 9,0.** Perd 1,0 point au titre du bémol responsive ci-dessous.
 
@@ -186,7 +186,7 @@ Captures : `nav2.png` (Pièces jointes), `nav4.png` (Corbeilles), `nav5.png` (Fi
 
 ### Bloquants avant diffusion (Exercice 2)
 
-1. **Icônes CMM X dans `src/cmm/icons/`** : 15 PNG extraits du bundle CleanMyMac, servis par la
+1. **Icônes CMM X dans `src/legacy/icons/`** : 15 PNG extraits du bundle CleanMyMac, servis par la
    sidebar et livrés dans l'application. Déjà noté dans CLAUDE.md Phase 3. **À remplacer par
    des pictogrammes CleanPeak originaux.** Le repli SVG existe (`src/app/icons/*.svg`) ; il
    suffit de vider la glob CMM ou de prioriser le SVG dans `Sidebar.tsx`.
@@ -205,7 +205,7 @@ Captures : `nav2.png` (Pièces jointes), `nav4.png` (Corbeilles), `nav5.png` (Fi
 
 ### Mineur
 
-- `src/cmm/` est code mort (importée par aucun fichier vivant, cf. `audit-animations.md` §0.1) :
+- `src/legacy/` est code mort (importée par aucun fichier vivant, cf. `audit-animations.md` §0.1) :
   envisager sa suppression lors de l'exercice 2 ; ne pas le faire sans accord (règle machine).
 - La vue Nettoyage dans son état vide (`nav1.png`) montre un grand bloc blanc centré avec un
   bouton « Aller à l'accueil » : OK fonctionnellement, mais pourrait proposer un aperçu Smart
@@ -224,7 +224,7 @@ l'exercice 2.
 Deux réserves à traiter dans la foulée (hors scope de ce rapport) :
 
 1. Corriger la sidebar responsive < 1040 px (une ligne de CSS).
-2. Remplacer `src/cmm/icons/` par des pictogrammes CleanPeak originaux (exercice 2.2 du plan).
+2. Remplacer `src/legacy/icons/` par des pictogrammes CleanPeak originaux (exercice 2.2 du plan).
 
 Une fois ces deux points réglés (et validés sur un vrai poste Windows via une session de
 captures Tauri), l'exercice 2 peut commencer sans dette résiduelle.

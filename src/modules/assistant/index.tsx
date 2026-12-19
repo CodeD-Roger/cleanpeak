@@ -7,7 +7,7 @@ import { api } from "../../bridge/api";
 import { useStore } from "../../app/store";
 import { Dialog, ErrorNote } from "../../components/ui";
 import { useReadings } from "../../app/useReadings";
-import { sidebarIcon } from "../../cmm5/modules";
+import { sidebarIcon } from "../../peak/modules";
 import { useI18n } from "../../i18n";
 import { formatBytes } from "../../lib/format";
 import { checksOf, levelOf, tipsOf } from "./health";
@@ -185,7 +185,7 @@ export function AssistantView() {
   );
 }
 
-const MENU_KEY = "cmm.menu.refused";
+const MENU_KEY = "cleanpeak.menu.refused";
 function menuDismissed(): boolean {
   try {
     return localStorage.getItem(MENU_KEY) === "1";

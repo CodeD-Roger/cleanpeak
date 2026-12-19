@@ -1,11 +1,11 @@
-// « Mon activité » CMM 5 (kit `cmm.myActivity.dashboard.*.jpg`) : tableau de bord alimenté par le
+// « Mon activité » modèle (kit `myActivity.dashboard.*.jpg`) : tableau de bord alimenté par le
 // journal réel (analyses, nettoyages, restaurations) et l'état des disques. Pas de « temps gagné » ni
 // de « fichiers cloud » : rien ne les mesure.
 
 import type { HistoryEntry, SystemSnapshot } from "../../bridge/types";
 import { useStore } from "../../app/store";
 import { useReadings } from "../../app/useReadings";
-import { sidebarIcon } from "../../cmm5/modules";
+import { sidebarIcon } from "../../peak/modules";
 import { ErrorNote } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatDate, formatDay, formatNumber, percent } from "../../lib/format";

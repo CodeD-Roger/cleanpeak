@@ -4,7 +4,7 @@
 import { FileArchive, Settings2, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import type { ClamOptions } from "../../bridge/types";
-import { DropUp } from "../../cmm5/DropUp";
+import { DropUp } from "../../peak/DropUp";
 import { Dialog } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import type { ScanChoice } from "./facts";
@@ -13,7 +13,7 @@ export interface ScanPrefs {
   choice: ScanChoice | null;
   options: ClamOptions;
 }
-const KEY = "cmm.antivirus";
+const KEY = "cleanpeak.antivirus";
 const CHOICES: ScanChoice[] = ["defender", "quick", "balanced", "deep", "folder"];
 
 export function readPrefs(): ScanPrefs {

@@ -1,4 +1,4 @@
-// Écran de résultats CMM 5 (kit presse `cmm.<module>.scan.results.jpg`, 4 modules superposables) :
+// Écran de résultats modèle (kit presse `<module>.scan.results.jpg`, 4 modules superposables) :
 // titre centré sur une ou deux lignes, bouton vitré, une grande carte à gauche (trois pictogrammes),
 // puis des cartes empilées à droite. Une carte n'existe que si ses données existent.
 

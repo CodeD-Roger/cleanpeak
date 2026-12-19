@@ -1,6 +1,6 @@
-// Vague 2 fidélité — reproduction CleanMyMac 5.6.1 (ui-specs-cmm5-complet.md §0).
-// La sidebar CMM 5 affiche 9 modules à plat (Smart Care en tête, puis 8 scan modules) ;
-// pas de titres de groupe Protection/Speed/Files (fusion CMM X → CMM 5). Assistant,
+// Vague 2 fidélité — reproduction modèle (ui-specs-v5-complet.md §0).
+// La sidebar modèle affiche 9 modules à plat (Smart Care en tête, puis 8 scan modules) ;
+// pas de titres de groupe Protection/Speed/Files (fusion modèle → modèle). Assistant,
 // 10e module officiel, n'a pas d'icône sidebar extraite du bundle (§10.2) — absent.
 
 import { describe, expect, it } from "vitest";
@@ -33,8 +33,8 @@ function mount() {
   );
 }
 
-describe("sidebar — reproduction CleanMyMac 5.6.1", () => {
-  it("affiche les 8 modules du kit presse CMM 5 dans l'ordre, puis Mes outils, Mon activité et Assistant en pied", () => {
+describe("sidebar — reproduction modèle", () => {
+  it("affiche les 8 modules du kit presse modèle dans l'ordre, puis Mes outils, Mon activité et Assistant en pied", () => {
     const { container } = mount();
     const labelsOf = (el: Element) =>
       within(el as HTMLElement)
@@ -54,7 +54,7 @@ describe("sidebar — reproduction CleanMyMac 5.6.1", () => {
     expect(labelsOf(container.querySelector(".cp-foot")!)).toEqual(["Mes outils", "Mon activité", "Assistant"]);
   });
 
-  it("n'affiche ni titre de groupe ni logo (kit presse cmm.smartCare.intro.jpg)", () => {
+  it("n'affiche ni titre de groupe ni logo (kit presse smartCare.intro.jpg)", () => {
     const { container } = mount();
     expect(container.querySelectorAll(".cp-group-title, .cp-group, .cp-brand").length).toBe(0);
   });

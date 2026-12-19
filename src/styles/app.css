@@ -191,7 +191,7 @@ select {
   flex-wrap: wrap;
 }
 
-/* Icône CMM X 4.15.15 (PNG 512×512) alignée sur le titre. Taille visuelle 48 px, un peu plus
+/* Icône modèle (PNG 512×512) alignée sur le titre. Taille visuelle 48 px, un peu plus
    grande que dans la sidebar pour donner au module son identité en tête de page. */
 .page-head-main {
   display: flex;
@@ -562,22 +562,22 @@ select {
   }
 }
 
-/* ---------------------------------------------------------------- sidebar CMM */
+/* ---------------------------------------------------------------- sidebar modèle */
 
 /* Sidebar 185 px, style macOS (ModulesListWindowController : {185, 335}) */
-.cmm-sidebar {
+.peak-sidebar {
   gap: 2px;
   padding: 16px 0 12px;
   border-right: 1px solid var(--line);
 }
 
-.cmm-brand {
+.peak-brand {
   padding: 0 14px 16px;
   border-bottom: 1px solid var(--line);
   margin-bottom: 8px;
 }
 
-.cmm-brand-name {
+.peak-brand-name {
   font-family: var(--font-display);
   font-weight: 650;
   font-size: 0.9375rem;
@@ -585,11 +585,11 @@ select {
   letter-spacing: -0.01em;
 }
 
-.cmm-nav-section {
+.peak-nav-section {
   padding: 0 8px;
 }
 
-.cmm-nav-group {
+.peak-nav-group {
   font-size: 0.6875rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -599,7 +599,7 @@ select {
 }
 
 /* Remplacement nav-item pour le style macOS */
-.cmm-nav-item {
+.peak-nav-item {
   gap: 10px;
   padding: 7px 8px;
   border-radius: 8px;
@@ -607,7 +607,7 @@ select {
   font-size: 0.875rem;
 }
 
-.cmm-nav-label {
+.peak-nav-label {
   flex: 1;
   text-align: left;
   overflow: hidden;
@@ -615,7 +615,7 @@ select {
   white-space: nowrap;
 }
 
-.cmm-demo-badge {
+.peak-demo-badge {
   display: inline-block;
   font-size: 0.6875rem;
   font-weight: 600;
@@ -628,10 +628,10 @@ select {
 
 @media (max-width: 1040px) {
   :root { --sidebar-w: 64px; }
-  .cmm-brand-name, .cmm-nav-group, .cmm-nav-label, .cmm-demo-badge { display: none; }
-  .cmm-brand { padding: 0 0 16px; display: flex; justify-content: center; }
-  .cmm-nav-item { justify-content: center; padding: 7px 0; }
-  .cmm-nav-section { padding: 0 4px; }
+  .peak-brand-name, .peak-nav-group, .peak-nav-label, .peak-demo-badge { display: none; }
+  .peak-brand { padding: 0 0 16px; display: flex; justify-content: center; }
+  .peak-nav-item { justify-content: center; padding: 7px 0; }
+  .peak-nav-section { padding: 0 4px; }
 }
 
 /* ---------------------------------------------------------------- accueil */
@@ -882,7 +882,7 @@ select {
   width: min(520px, calc(100% - 2 * var(--space-5)));
   margin: auto;
   background: var(--bg-elev);
-  /* Explicite : jamais hérité de la vue (les vues CMM 5 sont en blanc sur fond coloré). */
+  /* Explicite : jamais hérité de la vue (les vues modèle sont en blanc sur fond coloré). */
   color: var(--text);
   font-family: var(--font-sans);
   text-align: left;

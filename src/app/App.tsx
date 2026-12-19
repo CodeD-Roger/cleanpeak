@@ -12,10 +12,10 @@ import { SmartCareView } from "../smart-care";
 import { ModuleHeroView } from "../modules-3d/ModuleHeroView";
 import { isModuleRoute, type ModuleId } from "../modules-3d/modules";
 import { ACCENTS, M3D_ACCENTS } from "../modules/accents";
-import { CleanupView } from "../modules/cleanup-cmm5";
+import { CleanupView } from "../modules/cleanup-peak";
 import { Monitor } from "../modules/Monitor";
-// Protection, Performances, Applications, Mes fichiers inutiles et Télescope : accueil CMM 5, puis
-// écran branché sur le moteur (src/modules/live). Les vues `*-cmm5/` de la Vague 3, sans pilote,
+// Protection, Performances, Applications, Mes fichiers inutiles et Télescope : accueil modèle, puis
+// écran branché sur le moteur (src/modules/live). Les vues `*-peak/` de la Vague 3, sans pilote,
 // restent sur disque, plus montées (règle projet : ne rien supprimer sans accord).
 import { ActivityView, ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from "../modules/live";
 import { Recovery } from "../modules/Recovery";
@@ -23,13 +23,13 @@ import { Settings } from "../modules/Settings";
 import { Sidebar } from "./Sidebar";
 import { FILM_EVENT, OpeningFilm, filmDue } from "./OpeningFilm";
 import { UpdateProvider, useUpdate } from "./update";
-import { ChromeProvider, ViewRoute, useChromeOf } from "../cmm5/chrome";
-import { ROUTE_MODULE } from "../cmm5/modules";
-import { SoonIntroView } from "../cmm5/SoonIntroView";
-import badgeDone from "../cmm5/assets/misc/badge-done.png";
-import "../cmm5/tokens.css";
-import "../cmm5/cmm5.css";
-import "../cmm5/motion.css";
+import { ChromeProvider, ViewRoute, useChromeOf } from "../peak/chrome";
+import { ROUTE_MODULE } from "../peak/modules";
+import { SoonIntroView } from "../peak/SoonIntroView";
+import badgeDone from "../peak/assets/misc/badge-done.png";
+import "../peak/tokens.css";
+import "../peak/peak.css";
+import "../peak/motion.css";
 
 // ---- Appearance context ------------------------------------------------
 
@@ -111,16 +111,16 @@ export function App() {
   );
 }
 
-// ---- Shell CleanMyMac 5 ------------------------------------------------
+// ---- Shell modèle ------------------------------------------------
 
 /** Filet de démontage d'une vue sortante si `transitionend` ne vient pas. La chorégraphie
- *  (src/cmm5/motion.css) et la fin de vie de la vue (opacité, shell.css) sont en CSS. */
+ *  (src/peak/motion.css) et la fin de vie de la vue (opacité, shell.css) sont en CSS. */
 const VIEW_FALLBACK_MS = 3000;
 
-/** Vues plein cadre CMM 5 (fond dégradé du module) ; les autres sont des pages Windows classiques. */
+/** Vues plein cadre modèle (fond dégradé du module) ; les autres sont des pages Windows classiques. */
 const isHero = (r: Route) => r !== "settings" && r !== "recovery" && r !== "monitor";
 
-/** Raccourcis Windows sans équivalent CMM 5 : en haut à droite de la fenêtre. */
+/** Raccourcis Windows sans équivalent modèle : en haut à droite de la fenêtre. */
 const TOOLS: { route: Route; key: string; Icon: typeof Settings2 }[] = [
   { route: "recovery", key: "menu.quarantine", Icon: Archive },
   { route: "monitor", key: "menu.monitor", Icon: Activity },

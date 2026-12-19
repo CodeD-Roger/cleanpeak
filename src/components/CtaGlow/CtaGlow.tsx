@@ -1,6 +1,6 @@
-// Vague 5 — composant React enveloppant un bouton CTA du flou radial animé CMM 5.
-// Voir `shader.ts` pour le GLSL et `docs/motion-design/shaders-cmm5.md` §7 pour le reverse
-// complet du `.metallib` (`CMM5UbiquitousButton_CMM5UbiquitousButton.bundle`).
+// Vague 5 — composant React enveloppant un bouton CTA du flou radial animé modèle.
+// Voir `shader.ts` pour le GLSL et `docs/motion-design/shaders-v5.md` §7 pour le reverse
+// complet du `.metallib` (`UbiquitousButton.bundle`).
 //
 // Règles projet respectées :
 // - Horloge unique `ticker.add(...)` du motion-engine (pause fenêtre cachée/réduite).
@@ -11,7 +11,7 @@
 // - Pause auto quand la fenêtre est hors écran (le ticker se suspend tout seul) et quand
 //   le composant est démonté (GC propre, pas de fuite WebGL).
 // - Couleur de teinte : prop `accent` ou, par défaut, lecture de la variable CSS `--accent`
-//   héritée du module courant — signature couleur CMM 5 par module.
+//   héritée du module courant — signature couleur modèle par module.
 
 import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ticker } from "../../motion-engine/clock";

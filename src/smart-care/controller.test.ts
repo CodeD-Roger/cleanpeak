@@ -1,4 +1,4 @@
-// Tests contrôleur Smart Care — Vague 2 fidélité CMM 5.
+// Tests contrôleur Smart Care — Vague 2 fidélité modèle.
 
 import { describe, expect, it } from "vitest";
 import { ScanFeed, Ticker, strictScanFraction } from "../motion-engine";

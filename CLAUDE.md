@@ -1,18 +1,11 @@
-# CleanMyMac Windows — dépôt `projet-nettoyeur` (nom du dossier local inchangé)
+# CleanPeak — dépôt `cleanpeak`
 
-> **Nom user-facing : « CleanMyMac »** (décidé par CodeD-Roger le 2026-12-17, après accord
-> MacPaw/EnixLab signé le 2026-12-15 qui autorise le portage Windows sous ce nom). Avant :
-> « CleanPeak » (2026-12-15, ex-« Ardoise »). L'interface, la barre de titre, les strings
-> fr/en, `tauri.conf.json` (productName + window title), `index.html`, la description Cargo
-> et les icônes Tauri (depuis `AppIcon.icns` du bundle CleanMyMac 5) portent « CleanMyMac ».
->
-> **Identifiants techniques inchangés** (les toucher casserait l'updater pour les installs
-> existantes) : identifier Tauri `org.cleanpeak.desktop`, crates Rust `cleanpeak-core` /
-> `cleanpeak-platform` / `cleanpeak_lib`, package npm `cleanpeak`, dossier données
-> `%LOCALAPPDATA%\CleanPeakData`, fichier verrou `cleanpeak.lock`, dépôt des releases
-> `cleanpeak-releases`. Le dépôt GitHub du code est renommé par CodeD-Roger lui-même s'il
-> le veut. Restent volontairement « ardoise » : le matériau (scènes du Lab),
-> `~/.local/share/ardoise-mesure` (venv) et `~/git/ardoise-motion-references` (autre dépôt).
+> **Nom : « CleanPeak » partout** (demande de CodeD-Roger, 2026-12-19 : supprimer les mots « CleanMyMac » et « MacPaw », sans changer dessin ni
+> technique). Interface, fenêtre, installateur, code et commentaires. Dans les commentaires, « le modèle » = le logiciel de référence.
+> L'ancien nom ne reste que dans `src-tauri/nsis/hooks.nsh` (retire l'ancienne installation à la mise à jour : sinon deux applications côte à
+> côte) et `src/app/oldNames.ts` (ancien préfixe `cmm.` des préférences) : **ne pas les supprimer** tant que des versions ≤ 0.2.72 circulent.
+> `docs/` et l'historique ci-dessous gardent l'ancien nom (notes de travail). Dossiers renommés : `src/cmm5` → `src/peak`, `src/cmm` →
+> `src/legacy`, `src/modules/*-cmm5` → `*-peak`, docs `*-cmm5*` → `*-v5*`. Les images et le film n'ont pas été touchés (hors demande).
 
 ## Le projet
 
@@ -62,19 +55,19 @@ Toutes les mesures pixel extraites des NIBs + CAR + ObjC :
 - 619 assets CAR, icônes nommées par module
 
 **Phase 2 — Composants React (TERMINÉE)** : commits `49325d3` + `6411a69`.
-- `src/cmm/SmartScan.tsx` : 3 états (Intro → Progress → Results), timings exacts binaire
-- `src/cmm/ModuleView.tsx` : composant générique pour les 14 modules secondaires
-- `src/cmm/modules.tsx` : 14 modules avec textes localization + couleurs d'accent par module
-- `src/cmm/icons/` : 15 icônes PNG 512×512 extraites du CAR, importées via `icons.ts`
+- `src/legacy/SmartScan.tsx` : 3 états (Intro → Progress → Results), timings exacts binaire
+- `src/legacy/ModuleView.tsx` : composant générique pour les 14 modules secondaires
+- `src/legacy/modules.tsx` : 14 modules avec textes localization + couleurs d'accent par module
+- `src/legacy/icons/` : 15 icônes PNG 512×512 extraites du CAR, importées via `icons.ts`
 - `src/app/App.tsx` : sidebar 15 modules avec groupes exacts (Protection/Speed/Files), icônes PNG, transition 490 ms, mode sombre
 - `src/app/store.tsx` : Route type mis à jour (15 routes)
 - TypeScript ✓, 30/30 tests ✓
 
 **Phase 3 — Animations branchées (TERMINÉE)** : commit `2e168e7`.
-- `src/cmm/SmartScan.tsx` réécrit avec le vrai motion engine : arc via `useFrame` sur
+- `src/legacy/SmartScan.tsx` réécrit avec le vrai motion engine : arc via `useFrame` sur
   `feed.display`, spinner WAAPI 20 s via `ticker.track()`, spring entries `springToCss({stiffness:256,damping:16})`,
   IPC réel `api.onScanProgress()` → `feed.push()` → `api.scanStart()` → `feed.finish()`
-- `src/cmm/ModuleView.tsx` réécrit : setTimeout → `ticker.add(dt => ...)` pour simulation
+- `src/legacy/ModuleView.tsx` réécrit : setTimeout → `ticker.add(dt => ...)` pour simulation
 - `prefers-reduced-motion` : transitions 150 ms, spinner statique
 - TypeScript ✓, 30/30 tests ✓
 
@@ -148,7 +141,7 @@ spec + journal : `docs/motion-design/analyse-ardoise-essuyee.md` ; choix WebGL2 
 l'état final propre d'abord (bloquant), puis la liste « audit 2 » du journal de la spec.
 **Décisions attendues de CodeD-Roger** : (1) garder le concept « ardoise » malgré le nom CleanPeak ?
 (2) l'analyse doit-elle *révéler* la craie et l'essuyage n'arriver qu'au nettoyage confirmé ?
-(3) `src/cmm/icons/` contient 15 icônes extraites du bundle CleanMyMac, servies par l'app : à
+(3) `src/legacy/icons/` contient 15 icônes extraites du bundle CleanMyMac, servies par l'app : à
 retirer avant toute diffusion (contraire à « animations originales, exclusives »).
 Commits locaux non poussés (CodeD-Roger renomme le dépôt GitHub lui-même).
 Note : le concept « ardoise » date d'avant le renommage en CleanPeak — à confirmer par CodeD-Roger.
@@ -163,7 +156,7 @@ Mandat : intégrer **seulement l'accueil + Smart Scan** au projet, niveau « exc
 blanche pour aller plus loin, **2 agents max**. Rien publier.
 
 Décisions prises (session 2026-12-16) :
-- Le shell CMM (`src/cmm/`, marque « CleanMyMac », icônes extraites, modules simulés) est
+- Le shell CMM (`src/legacy/`, marque « CleanMyMac », icônes extraites, modules simulés) est
   **débranché** de l'app au profit du nouveau shell ; fichiers laissés en place (décision de
   suppression = CodeD-Roger). Les routes réelles d'avant le clone (Cleanup, Storage, Monitor, Apps,
   Startup, Security, Recovery, Settings) sont **rebranchées** dans le nouveau menu.
@@ -314,10 +307,10 @@ Données brutes extraites du bundle CMM : `~/atelier/projet-nettoyeur/cmm-analys
   les 38 NIBs du bundle sont de Sparkle/MacPawAccount/AppAuth/etc., pas de l'app). Dimensions
   pixel non récupérables statiquement sur Linux. **Deux CMM différents coexistent** : le bundle
   téléchargé est CMM 5.6.1 (10 modules fusionnés, pas de groupes Protection/Speed/Files) ; le
-  `ui-specs.md` existant et les icônes `src/cmm/icons/` viennent de CMM X 4.15.15 (15 modules
+  `ui-specs.md` existant et les icônes `src/legacy/icons/` viennent de CMM X 4.15.15 (15 modules
   groupés). Les 185 px de sidebar, 280×280 du cercle, groupes de la sidebar actuelle = CMM X.
 - **Décision CodeD-Roger (2026-12-16) : cible = CMM X 4.15.15.** 15 modules groupés
-  Protection/Vitesse/Fichiers, sidebar 185 px, icônes PNG `src/cmm/icons/` + assets Tâche 2.
+  Protection/Vitesse/Fichiers, sidebar 185 px, icônes PNG `src/legacy/icons/` + assets Tâche 2.
 
 **Tâches 6 et 7 livrées (branche `reproduction-fidelite`, non poussée) :**
 - Tâche 6 (sidebar) : commits `fd017a8` (i18n Vitesse/Broyeur), `659f8ce` (Sidebar.tsx → 15
@@ -342,7 +335,7 @@ Données brutes extraites du bundle CMM : `~/atelier/projet-nettoyeur/cmm-analys
 - Vite tourné à la main sur port 5176 pour les captures CDP, tué en fin de T8 (zéro
   processus laissé).
 - **Deux reliquats connus** avant exercice 2 : (1) sidebar responsive < 1040 px à corriger,
-  (2) icônes `src/cmm/icons/` du bundle CMM à remplacer (déjà noté Phase 3, relève naturellement
+  (2) icônes `src/legacy/icons/` du bundle CMM à remplacer (déjà noté Phase 3, relève naturellement
   de l'exercice 2 §2.2). Le reste (laptop + bouton menthe, scènes 3D) est assumé par Phase 4/5.
 - **Décision CodeD-Roger pour la suite** : corriger le responsive sur `reproduction-fidelite`
   d'abord, ou passer direct à l'exercice 2 (réinvention CleanPeak, §2.2 remplacement assets
@@ -355,7 +348,7 @@ d9a4170 → 740e438 (docs) → fd017a8 → 659f8ce → 0080122 (T6) → 4bfdd61 
 **Pièges animation :**
 - Transition CSS retardée par montage WebGL (~680 ms) → toujours démonter une vue sur `transitionend`, jamais sur un timer fixe
 - `ScanFeed` en mode interpolé : `finished` doit recevoir exactement `1`, pas `0.99986`
-- `src/cmm/` = code mort (non importé par App.tsx) — ne pas modifier, ne pas supprimer sans accord
+- `src/legacy/` = code mort (non importé par App.tsx) — ne pas modifier, ne pas supprimer sans accord
 
 ### Renommage CleanMyMac (2026-12-17, 3 commits sur `fidelite-cmm5`, non poussés)
 
@@ -461,14 +454,14 @@ indistinguable. Deux agents en parallèle : (A, moi) docs + extractions, (B)
 renommage user-facing CleanPeak → CleanMyMac. **A ne touche pas** `src/`,
 `src-tauri/`, `crates/`. Livrables :
 
-- **`docs/motion-design/ui-specs-cmm5-complet.md`** (815 lignes) : charpente
+- **`docs/motion-design/ui-specs-v5-complet.md`** (815 lignes) : charpente
   CMM 5 **réelle** = 10 modules (Smart Care, Cleanup, Protection, Performance,
   Applications, My Clutter, Space Lens, Cloud Cleanup, My Tools, Assistant) et
   non 15 comme CMM X. Pour chaque module : nom fr+en, icône source, classes
   Swift principales, vue intro / scan / résultats, flux spécifique et
   dépendances système. Section finale §11 : tableau de correspondance CMM X
   15 modules → CMM 5 10 modules.
-- **`docs/motion-design/shaders-cmm5.md`** : **correction importante** à
+- **`docs/motion-design/shaders-v5.md`** : **correction importante** à
   `timing-analysis.md` qui disait « aucun shader Metal ». Il y en a : un seul
   `.metallib` embarqué (`CMM5UbiquitousButton.bundle/default.metallib`, 25 897 o,
   5 fonctions : `vertex_main`, `fragment_main`, `compute_mask`,
@@ -477,7 +470,7 @@ renommage user-facing CleanPeak → CleanMyMac. **A ne touche pas** `src/`,
   `main.riv` de `TipsServiceUI` (seul `.riv` embarqué) pour les tooltips
   vectoriels. Plan de portage Windows : GLSL/WebGL 2 pour reproduire les trois
   primitives shader, Rive runtime WebAssembly pour `.riv`.
-- **`docs/motion-design/timings-dynamiques-cmm5.md`** : mesures vidéo via
+- **`docs/motion-design/timings-dynamiques-v5.md`** : mesures vidéo via
   `tools/motion/analyse.py` sur `videos/Vlm4Fipjowo.mp4` (source 03 officielle
   MacPaw). Deux intervalles mesurés : Smart Care (24–38 s, 9 segments, ressort
   k=150 identifié à l'entrée carte principale, 667 ms) et Cleanup (38–54 s,
@@ -497,7 +490,7 @@ statique (SwiftUI/AppKit programmatique, aucun NIB utile) — mesurables seuleme
 sur capture macOS native 60 i/s ; (2) 3 vidéos (`FzrNLCMqCaY`, `z2jrDaV1bWA`,
 `kOb211VkBIA`) non mesurées ici, intervals à définir d'abord ; (3) Assistant
 n'a pas d'icône sidebar extraite — à confirmer sur capture (peut-être ouvert
-par la barre d'outils) ; (4) `src/cmm/icons/` du repo contient 15 icônes CMM X
+par la barre d'outils) ; (4) `src/legacy/icons/` du repo contient 15 icônes CMM X
 que l'agent B remplacera par les 10 CMM 5 produits ici.
 
 **Rien modifié dans `src/`, `src-tauri/`, `crates/` conformément au mandat.**
@@ -506,12 +499,12 @@ que l'agent B remplacera par les 10 CMM 5 produits ici.
 
 Mission : passer la sidebar de 15 modules CMM X à **9 modules CMM 5** (10 officiels
 moins Assistant, absent de la sidebar — ouvert depuis la toolbar compagnon,
-`ui-specs-cmm5-complet.md` §10.2). Deux agents parallèles : (C, moi) sidebar +
+`ui-specs-v5-complet.md` §10.2). Deux agents parallèles : (C, moi) sidebar +
 i18n + accents + routes, (D) `src/smart-care/` NOUVEAU dossier (hero Smart Care,
 indépendant). C ne touche pas `src/smart-care/`.
 
 **Commits** (branche `fidelite-cmm5`, non poussés, 3 au-dessus de Vague 1) :
-- `dd5978e` — icônes sidebar CMM 5 copiées (9 PNG @2x dans `src/cmm/icons-cmm5/`)
+- `dd5978e` — icônes sidebar CMM 5 copiées (9 PNG @2x dans `src/legacy/icons-cmm5/`)
 - `0097084` — agent D : `src/smart-care/controller.ts` + `index.ts` (machine d'états)
 - `2d11c81` — sidebar 9 modules CMM 5 + i18n fr/en alignés + accents + tests refaits
 
@@ -541,7 +534,7 @@ Pied inchangé : Réglages + raccourcis Quarantaine / Surveillance / Sécurité 
 - **Largeur sidebar conservée à 185 px** (jeton `--sidebar-w`, hérité CMM X). CMM 5
   en SwiftUI = dimensions pixel non mesurables statiquement (§13). À valider sur
   macOS natif par CodeD-Roger, probable ajustement +20/40 px.
-- **`src/cmm/icons/` CMM X conservées** (code mort, règle projet) ; `src/cmm/modules.tsx`
+- **`src/legacy/icons/` CMM X conservées** (code mort, règle projet) ; `src/legacy/modules.tsx`
   non touché (déjà code mort depuis la refonte UI-01).
 - **`ROUTE_ICONS` remappé sur les PNG CMM 5** (imports statiques pour Vite), les
   5 composants modules (`Cleanup`, `Storage`, `Apps`, `Startup`, `Security`,
@@ -573,15 +566,15 @@ Mission : porter les modules CMM 5 sur leurs routes réelles, sur le modèle de
 Smart Care (Vague 2). Deux agents en parallèle par vague, zones cloisonnées.
 
 **Vague 3a — Cleanup + Protection** (sessions précédentes, déjà sur la branche) :
-- `src/modules/cleanup-cmm5/` (route `cleanup`, accent vert `#6CFC6C`) : controller
+- `src/modules/cleanup-peak/` (route `cleanup`, accent vert `#6CFC6C`) : controller
   3 phases + vue `cleaning/done` + libellés i18n locaux, groupes CMM 5.
-- `src/modules/protection-cmm5/` (route `security`, accent rose `#FC3C84`) :
+- `src/modules/protection-peak/` (route `security`, accent rose `#FC3C84`) :
   controller 4 états (intro/scanning/results/unavailable), vue Malware + Privacy
   + Permissions (hero + 3 cartes), anneau 280 px.
 
 **Vague 3b — Performances + Applications** (2026-12-17, deux agents Opus 5.5 en
 parallèle, 5 commits locaux `b840f53` → `28da911`, non poussés) :
-- `src/modules/performance-cmm5/` (route `startup`, accent or `#FCCC6C`) :
+- `src/modules/performance-peak/` (route `startup`, accent or `#FCCC6C`) :
   controller 6 états (intro/scanning/results/cancelled/error/unavailable), 3
   catégories CMM 5 (tâches d'entretien, éléments d'ouverture, éléments d'arrière-plan,
   toggle sans suppression pour les deux dernières), strings §4.4-4.6 reprises mot
@@ -589,7 +582,7 @@ parallèle, 5 commits locaux `b840f53` → `28da911`, non poussés) :
   → `api.openPanel("startup_apps")`. CTA « Voir toutes les tâches » désactivé en
   alpha (pas de Data Manager côté bridge). Ancien `Startup.tsx` laissé sur disque,
   plus importé.
-- `src/modules/applications-cmm5/` (route `apps`, accent bleu `#6CB4FC`) :
+- `src/modules/applications-peak/` (route `apps`, accent bleu `#6CB4FC`) :
   controller 3 passes Uninstaller/Updater/Leftovers + états intro/scanning/results/
   unavailable, vue avec zéro-state §5.6 et son ton humoristique, 32 clés i18n
   `ac.*` fr+en. CTA « Gérer mes applications » affiché mais désactivé (règle
@@ -692,7 +685,7 @@ flou radial), pilotes d'analyse réels, 3 modules « Bientôt disponible » + St
 
 Mission : porter le dernier des 5 modules routés tournant encore sur l'ancien
 `src/modules/Storage.tsx` (explorateur par dossier) vers un écran CMM 5
-« My Clutter » (`OrganizeModule`, §6 du spec `ui-specs-cmm5-complet.md`), nom FR
+« My Clutter » (`OrganizeModule`, §6 du spec `ui-specs-v5-complet.md`), nom FR
 « Mes fichiers inutiles ». Même architecture que les 4 modules CMM 5 déjà portés
 (controller + <Module>View + tests + CSS), même règle « bouton actif = fonction
 réelle ».
@@ -703,7 +696,7 @@ réelle ».
   AVIF ≈ 24 Kio, script `~/atelier/projet-nettoyeur/2026-12-17-storage-cmm5/outils/convert-storage.py`).
 - `src/components/HeroImage.tsx` : type `HeroModule` étendu avec `"storage"`,
   entrée `storage: { intro, scanning }` dans `HEROES`.
-- `src/modules/storage-cmm5/` : `controller.ts` + `controller.test.ts` (6 tests)
+- `src/modules/storage-peak/` : `controller.ts` + `controller.test.ts` (6 tests)
   + `StorageView.tsx` + `storage.css` + `index.ts`.
 - `src/app/App.tsx` : import `StorageView` à la place de `Storage`, route
   `storage: <StorageView />`. Ancien `src/modules/Storage.tsx` laissé sur disque,
@@ -793,7 +786,7 @@ Nettoyage, Récupération (quarantaine/restauration), Réglages, Surveillance, m
 - **Fait (2026-12-18, commit local)** : Nettoyage, sélection fichier par fichier. Défaut critique
   trouvé et corrigé : les cases de groupe ne changeaient RIEN, `clean()` envoyait toujours
   `defaultSelection` (risque faible). Source de vérité = `store.scan.selection` (ids de fichiers) ;
-  `src/modules/cleanup-cmm5/selection.ts` (+ tests) ; `adopt()` du contrôleur reprend une analyse
+  `src/modules/cleanup-peak/selection.ts` (+ tests) ; `adopt()` du contrôleur reprend une analyse
   Smart Care valable. Captures : `~/atelier/projet-nettoyeur/2026-12-18-selection/captures/`.
 - Défauts d'interface vus en capture, à traiter : libellés de la barre latérale tronqués
   (« Entreti… », logo « CleanI… ») même à 1536 px ; textes « Votre Mac… » sur une app Windows ;
@@ -862,7 +855,7 @@ Chantier : (1) agent Sonnet mesure vidéo → TERMINÉ (`~/atelier/projet-nettoy
 (2) agent Opus code la fidélité → **mort vers 11:46 UTC sans commit** (coupure) ; repris par la session
 suivante (12:10 UTC) ; (3) audit Codex design → fonctionnel → sécurité, consigne et commande de lancement
 dans `~/atelier/projet-nettoyeur/2026-12-18-audit-final/REPRISE.md`, à lancer après (2).
-Travail d'Opus (non commité à la reprise) : `src/cmm5/` (chrome = barre latérale déployée / rail,
+Travail d'Opus (non commité à la reprise) : `src/peak/` (chrome = barre latérale déployée / rail,
 en-têtes de module, bouton Scan, jetons `tokens.css`, fonds « aurora », pictogrammes du kit), police Inter,
 barre latérale = kit presse (8 modules + pied Mes outils / Mon activité, sans logo ni groupes) ;
 Réglages / Quarantaine / Surveillance déplacés en haut à droite (`cm-tools` dans `App.tsx`) ;
@@ -880,7 +873,7 @@ sont déjà prêtes) ; le mode rail (`useChrome({rail:true})`) n'est encore util
 (b) `docs/motion-design/mesures-kit-presse.md`, cité dans le code, n'a jamais été écrit ;
 (c) audit Codex final.
 **En cours (12:45 UTC)** : agent Opus sur les écrans analyse/résultats de Nettoyage (zone
-`src/modules/cleanup-cmm5/` seulement, il ne commite pas) ; l'orchestrateur fait Smart Care
+`src/modules/cleanup-peak/` seulement, il ne commite pas) ; l'orchestrateur fait Smart Care
 (`src/smart-care/`) : grille de 5 cartes (analyse : carte Nettoyage agrandie ; résultats : 3 + 2),
 seule la carte Nettoyage a des données réelles, les 4 autres « Pas encore analysé sous Windows » ;
 bouton Exécuter = vrai nettoyage (mode des Réglages, confirmation si suppression définitive).
@@ -1051,9 +1044,9 @@ Sonnet 5.5 est permis pour l'analyse.
   avis (programme séparé, GPL), YARA-X ensuite ; pas de temps réel maison.
 
 ### État du chantier (2026-12-18, ~20:15 UTC, tout est local sur `animations-video`, rien de poussé)
-- **Animations faites** : `src/cmm5/Swap.tsx` (scènes d'un module), `motion.css`, film d'ouverture joué une fois
+- **Animations faites** : `src/peak/Swap.tsx` (scènes d'un module), `motion.css`, film d'ouverture joué une fois
   (`src/app/OpeningFilm.tsx`, Réglages → « Revoir »), arrivée de l'accueil, essuie-glace de l'écran bleu
-  (`Wiper.tsx` + `wiperMotion.ts`, calques découpés par Codex). Relevés : `docs/motion-design/timings-video-cmm5.md`.
+  (`Wiper.tsx` + `wiperMotion.ts`, calques découpés par Codex). Relevés : `docs/motion-design/timings-video-v5.md`.
 - **Protection = dessin Moonlock** : `src/modules/moonlock/` (tableau de bord, analyse antivirus, verdict), branché sur
   Defender, l'état de Windows et ClamAV. Pas de VPN ni d'inspecteur réseau (aucune fonction réelle).
 - **ClamAV** : `crates/platform/src/clamav.rs` (programme séparé, téléchargé à la demande : 226 Mo + base). « Aucun logiciel
@@ -1087,13 +1080,13 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - 6:45 Inspecteur réseau (vert) et 7:20 VPN (bleu) : **non repris** (il faut des serveurs et un filtrage réseau réels ; pas de faux bouton).
 - 8:10 détecteur : menu Rapide / Équilibré / Approfondi / Configurer qui s'ouvre vers le haut ; anneau de progression autour du bouton.
 - Décisions : tous les accueils passent à l'**image centrée, texte dessous, sans puces** (vidéo de 20 min) ; Protection suit la vidéo de 20 min, avec
-  Moonlock comme outil d'analyse à l'intérieur. Briques communes en cours : `src/cmm5/Manager.tsx` (feuille « Gestionnaire »), `src/cmm5/Exec.tsx`.
+  Moonlock comme outil d'analyse à l'intérieur. Briques communes en cours : `src/peak/Manager.tsx` (feuille « Gestionnaire »), `src/peak/Exec.tsx`.
 - CI de la branche (run 50378808438, avant les derniers correctifs) : Windows 30/31, Linux 10/12 ; EICAR détecté sur les deux. À relancer.
 - Codex, l'un après l'autre, dans `worktree-entretien` (branche `entretien`) : `maintenance.rs` puis `hardening.rs` ; missions et comptes rendus dans
   `~/atelier/projet-nettoyeur/2026-12-18-entretien/`. À relire avant fusion.
 
 ### Point de reprise (2026-12-18, soir) : lot « vidéos » n° 1 livré sur `animations-video`
-- Faits : feuille « Gestionnaire » et carte d'exécution communes (`src/cmm5/{Manager,Exec,job}.tsx`), Performances
+- Faits : feuille « Gestionnaire » et carte d'exécution communes (`src/peak/{Manager,Exec,job}.tsx`), Performances
   (`src/modules/PerformanceManager.tsx`, moteur `maintenance.rs` : DNS, optimisation, composants, réparation, tous via l'accord
   UAC), Protection du système (`moonlock/{Stage,Guide}.tsx`, textes `guides.ts`, moteur `hardening.rs` : 17 réglages LUS, rien
   d'écrit ; `inactivity_limit` sans mode d'emploi donc jamais affiché), Coach sécurité (12 conseils, engagements dans `localStorage`).
@@ -1104,7 +1097,7 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
   « fermez ces applications », cartes pendant l'analyse, menu près de l'horloge, réglages à onglets, « Plus qu'une étape ».
 - Publier sur `main` : demander l'accord de CodeD-Roger.
 - Dossier choisi avant l'analyse (`live/folder.tsx`, commande `storage_pick`, cible `picked` : le chemin reste côté moteur) et doublons
-  d'après la vidéo (`DuplicatesSheet.tsx`, aperçu par `duplicates_preview`, images de 25 Mo au plus). Menu commun : `src/cmm5/DropUp.tsx`.
+  d'après la vidéo (`DuplicatesSheet.tsx`, aperçu par `duplicates_preview`, images de 25 Mo au plus). Menu commun : `src/peak/DropUp.tsx`.
 - ClamAV sous Windows : `freshclam` range sa base à côté du programme malgré `--datadir` ; `database()` prend la plus récente COMPLÈTE.
 - **Exécution en grille et Assistant (18/12, 21:30)** : `Engine::clean_watched` donne l'avancement par règle (`cleanup-progress`) et s'arrête
   entre deux fichiers (`cleanup_cancel`, motif `stopped`) ; lignes communes `cleanup-cmm5/execRows.ts`. Assistant : `src/modules/assistant/`
@@ -1119,7 +1112,7 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - Ajouté, vu en captures avec un faux moteur, **jamais compilé ni lancé sous Windows** : menu près de l'horloge (`src-tauri/src/tray*`,
   `src/modules/menu/`, fenêtre `menu`, désactivé par défaut, `single-instance` sous Windows), Réglages à onglets, Protection en cartes
   (`moonlock/ProtectionBoard.tsx`, moteur `privacy.rs` écrit par Codex et relu), « Certaines applications doivent être fermées »
-  (`src/cmm5/CloseApps.tsx`), cartes montrées pendant l'analyse (`LiveModule`, `show`) : cet état intermédiaire n'a pas été vu en capture.
+  (`src/peak/CloseApps.tsx`), cartes montrées pendant l'analyse (`LiveModule`, `show`) : cet état intermédiaire n'a pas été vu en capture.
 - Run 50391716846 (avant ces ajouts) : Linux 11/12, seul échec = le test attendait 10 entrées de menu au lieu de 11, corrigé.
 - **Suite** : lire la CI de la branche (`gh run list --branch animations-video -L 1`), corriger ; relecture Codex ; CI complète verte ;
   fusion dans `main`, push, `gh workflow run ci.yml --ref main`, vérifier `gh release list -R CodeD-Roger/cleanpeak-releases -L 1`.
@@ -1137,11 +1130,11 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 
 ## Disque 3D de Nettoyage (2026-12-19, branche `disque-3d-v2`)
 
-**Décision : disque fixe.** Dans `src/cmm5/Swap.tsx`, Nettoyage garde `HeroImage` en état `intro` de
+**Décision : disque fixe.** Dans `src/peak/Swap.tsx`, Nettoyage garde `HeroImage` en état `intro` de
 l’accueil à la fin de l’analyse. Les poses `intro` et `scanning` diffèrent déjà dans les fichiers source.
 Seul le déplacement et redimensionnement de mise en page de `Swap` subsiste. Aucun `.sw-rock`, canvas
 ou changement de pose, quel que soit le GPU, le niveau de performance ou la préférence de mouvement.
-Les autres modules conservent leur animation. Le prototype `src/cmm5/hero3d/` reste hors du graphe de
+Les autres modules conservent leur animation. Le prototype `src/peak/hero3d/` reste hors du graphe de
 production. Son ancien repli sous `.sw-rock` réintroduisait la bascule CSS.
 
 Essais WebGL 2 hors production sur `scanning.webp`, avec lancer de rayons, projection orthographique,

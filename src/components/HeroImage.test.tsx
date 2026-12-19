@@ -1,6 +1,6 @@
 // Tests HeroImage : vérifie que le calque visible suit `state`, que la source AVIF/WebP
 // correcte est servie par <picture>, et que `prefers-reduced-motion` annule la transition
-// de crossfade. Couvre les 5 modules portés CMM 5.
+// de crossfade. Couvre les 5 modules portés modèle.
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render } from "@testing-library/react";
@@ -25,7 +25,7 @@ beforeEach(() => {
   setReduced(false);
 });
 
-describe("HeroImage — intégration HEIF CMM 5", () => {
+describe("HeroImage — intégration HEIF modèle", () => {
   it.each(MODULES)("module %s expose une paire intro + scanning distincte", (m) => {
     const intro = assetForState(m, "intro");
     const scanning = assetForState(m, "scanning");
@@ -33,7 +33,7 @@ describe("HeroImage — intégration HEIF CMM 5", () => {
     expect(intro.avif).toMatch(/\.avif(\?.*)?$/);
     expect(scanning.webp).toMatch(/\.webp(\?.*)?$/);
     expect(scanning.avif).toMatch(/\.avif(\?.*)?$/);
-    // SmartCare : pas de HEIF `ScanProgress` distinct dans le bundle CMM 5 — le fichier
+    // SmartCare : pas de HEIF `ScanProgress` distinct dans le bundle modèle — le fichier
     // scanning.* est produit à partir de la même source intro par convert.py (contenu
     // identique, fichier distinct). Pour les 4 autres modules : sources HEIF distinctes.
     if (m !== "smart-care") {

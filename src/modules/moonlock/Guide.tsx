@@ -144,7 +144,7 @@ export function SystemSheet({ list, at, onChecked }: { list: HardeningSetting[];
 }
 
 const ICONS: Record<string, LucideIcon> = { key: KeyRound, vault: Vault, phone: Smartphone, mouse: MousePointerClick, wifi: Wifi, sliders: SlidersHorizontal, window: AppWindow, download: Download, backup: DatabaseBackup, lock: Lock, share: Share2, clock: Clock };
-const PLEDGES = "cmm.coach";
+const PLEDGES = "cleanpeak.coach";
 
 export function readPledges(): string[] | Error {
   try {

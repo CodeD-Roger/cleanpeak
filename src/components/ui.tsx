@@ -21,8 +21,8 @@ export function Logo() {
 }
 
 export function PageHead({ title, sub, actions, icon }: { title: string; sub?: string; actions?: ReactNode; icon?: string }) {
-  // Icône CMM X 4.15.15 (PNG 512×512) alignée sur le titre : même repère visuel que la sidebar,
-  // fidélité Phase 6. `icon` optionnel : rien s'affiche si la route n'a pas d'équivalent CMM X.
+  // Icône modèle (PNG 512×512) alignée sur le titre : même repère visuel que la sidebar,
+  // fidélité Phase 6. `icon` optionnel : rien s'affiche si la route n'a pas d'équivalent modèle.
   return (
     <header className="page-head">
       <div className="page-head-main">
@@ -94,7 +94,7 @@ export function Skeleton({ lines = 3 }: { lines?: number }) {
  * inerte et garde le focus dedans ; Échap passe par l'événement `cancel`. Le premier bouton reçoit
  * le focus (pour une action destructive : Annuler en premier), le focus revient à l'élément
  * d'origine à la fermeture. Couleur du texte fixée par `.dialog` (audit Codex 2026-12-18 : elle
- * héritait du blanc des vues CMM 5 et devenait illisible en thème clair).
+ * héritait du blanc des vues modèle et devenait illisible en thème clair).
  */
 export function Dialog({
   title,

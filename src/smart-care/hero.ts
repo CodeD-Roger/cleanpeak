@@ -1,13 +1,13 @@
 // Hero Smart Care — rendu Canvas 2D (choix A du cahier des charges Vague 2).
 //
-// Pourquoi 2D et pas WebGL : (1) CMM 5 Smart Care = `CMProgressIndicator`, arc circulaire
-// déterminé, 389 ms EaseInEaseOut par événement (timing-analysis.md §3, timings-dynamiques-cmm5.md §1.8) ;
+// Pourquoi 2D et pas WebGL : (1) modèle Smart Care = `CMProgressIndicator`, arc circulaire
+// déterminé, 389 ms EaseInEaseOut par événement (timing-analysis.md §3, timings-dynamiques-v5.md §1.8) ;
 // aucun shader Metal spécifique n'est utilisé pour l'anneau (le `.metallib UbiquitousButton`
-// concerne le bouton, pas l'anneau — shaders-cmm5.md). (2) Portable Windows : canvas 2D
+// concerne le bouton, pas l'anneau — shaders-v5.md). (2) Portable Windows : canvas 2D
 // marche partout (pas de SwiftShader, pas de contexte perdu). (3) Dans le VPS sans GPU,
 // WebGL = ~1 i/s, inutilisable pour la mesure ; 2D = temps réel.
 //
-// Peint un anneau 280×280 (cercle central CMM X/5, `SmartScanProgressViewController`), avec :
+// Peint un anneau 280×280 (cercle central modèle/5, `SmartScanProgressViewController`), avec :
 //   - piste pointillée très tenue,
 //   - arc principal en accent menthe, épaisseur 6 px,
 //   - rotation lente du halo pour l'« effet vivant » (20 s linéaire, `.infinity`, mesure statique),
@@ -30,7 +30,7 @@ export interface HeroPaint {
   textMuted: string;
 }
 
-/** Diamètre logique du cercle central CMM X/5. */
+/** Diamètre logique du cercle central modèle/5. */
 export const HERO_DIAMETER = 280;
 const STROKE = 6;
 /** Rotation du halo : `CABasicAnimation(rotation)` 20 s × .infinity (timing-analysis.md §3). */
@@ -66,7 +66,7 @@ export function paintHero(ctx: CanvasRenderingContext2D, p: HeroPaint, cssSize =
   ctx.arc(cx, cy, r + STROKE, 0, TAU);
   ctx.fill();
 
-  // Piste pointillée (`ss-orbit` CMM X, visible dans le binaire Phase 6 commit d9a4170).
+  // Piste pointillée (`ss-orbit` modèle, visible dans le binaire Phase 6 commit d9a4170).
   const dashRotate = p.reduced ? 0 : ((p.tMs % HALO_PERIOD_MS) / HALO_PERIOD_MS) * TAU;
   ctx.save();
   ctx.translate(cx, cy);

@@ -10,7 +10,7 @@ import { activityOf, diskHealth } from "./Activity";
 import { activeAntivirus, filterApps, filterFiles, packBubbles } from "./facts";
 import { LeftoversManager, UpdatesManager, type Removed } from "../AppsManager";
 import { ClutterManager, keepOne, withoutFiles } from "../ClutterManager";
-import { JobCard, type Job } from "../../cmm5/job";
+import { JobCard, type Job } from "../../peak/job";
 import { securityLevel } from "../Home";
 import { Security } from "../Security";
 import { maintenanceJob, PerformanceManager } from "../PerformanceManager";
@@ -478,7 +478,7 @@ describe("type d'analyse antivirus", () => {
     mount(<ScanConfig choice="quick" onClose={() => {}} />);
     fireEvent.click(screen.getByRole("switch", { name: "Signaler les programmes indésirables" }));
     expect(readPrefs().options).toEqual({ archives: true, unwanted: true });
-    localStorage.setItem("cmm.antivirus", "{");
+    localStorage.setItem("cleanpeak.antivirus", "{");
     expect(readPrefs()).toEqual({ choice: null, options: { archives: true, unwanted: false } });
   });
 });

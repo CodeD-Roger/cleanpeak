@@ -1,8 +1,8 @@
-/* Shell CleanMyMac 5 — reproduction du kit presse officiel (2026-12-18).
+/* Shell modèle — reproduction du kit presse officiel (2026-12-18).
    Référence : fenêtre 1256 × 754 pt (captures `presse/kit/Screenshots/*.jpg`, 2512 × 1508 px
    Retina). Toutes les cotes sont en points de cette fenêtre, multipliés par --k : la mise en page
    garde ses proportions de 980 × 640 à 2560 × 1440. Détail des mesures et coordonnées sources :
-   docs/motion-design/mesures-kit-presse.md. Jetons de mouvement : src/cmm5/tokens.css. */
+   docs/motion-design/mesures-kit-presse.md. Jetons de mouvement : src/peak/tokens.css. */
 
 @font-face {
   font-family: "CP Inter";
@@ -17,7 +17,7 @@
   font-display: block;
 }
 /* Inter variable (OFL, src/assets/fonts/OFL-Inter.txt) : graisses 100..900 pour la typographie
-   CMM 5 (SF Pro Regular / Medium / Semibold : police Apple, non redistribuable sous Windows). */
+   modèle (SF Pro Regular / Medium / Semibold : police Apple, non redistribuable sous Windows). */
 @font-face {
   font-family: "CM Inter";
   src: url(../assets/fonts/inter-latin-wght.woff2) format("woff2");
@@ -253,7 +253,7 @@
 .cp-dot.cm-badge-progress {
   background: conic-gradient(#fff calc(var(--p, 0.08) * 360deg), #ffffff59 0);
 }
-/* Résultats prêts : point blanc (kit `cmm.<module>.scan.results.jpg`). */
+/* Résultats prêts : point blanc (kit `<module>.scan.results.jpg`). */
 .cp-dot.cm-badge-ready {
   background: #f4efff;
 }
@@ -334,7 +334,7 @@
   pointer-events: none;
   animation: cm-fade-in var(--cm-window-dur) var(--cm-window-ease) both;
 }
-/* Réglages et raccourcis Windows (sans équivalent CMM 5) : en haut à droite, discrets. */
+/* Réglages et raccourcis Windows (sans équivalent modèle) : en haut à droite, discrets. */
 .cm-tools {
   display: flex;
   align-items: center;
@@ -428,7 +428,7 @@
 .cp-view-hero {
   overflow: hidden;
 }
-/* Vues Windows sans équivalent CMM 5 (Réglages, Quarantaine, Surveillance) : page classique
+/* Vues Windows sans équivalent modèle (Réglages, Quarantaine, Surveillance) : page classique
    sur son fond de thème, sous la barre de titre. */
 .cp-view.main {
   margin-top: calc(55 * var(--pt));

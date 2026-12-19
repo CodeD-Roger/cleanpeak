@@ -28,6 +28,6 @@ if (new URLSearchParams(location.search).get("record") === "1") {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <LabShell title="CleanMyMac — Animation Lab" scenes={cleanPeakScenes} traces={{ "Moteur, 30 000 fichiers": scan30k as unknown as ScanTrace }} />
+    <LabShell title="CleanPeak — Animation Lab" scenes={cleanPeakScenes} traces={{ "Moteur, 30 000 fichiers": scan30k as unknown as ScanTrace }} />
   </StrictMode>,
 );

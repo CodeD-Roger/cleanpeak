@@ -1,6 +1,6 @@
 // Son de fin d'une action : deux notes synthétisées, aucune ressource à charger. Le choix reste sur ce PC.
 
-const KEY = "cmm.sound.off";
+const KEY = "cleanpeak.sound.off";
 
 export function soundOn(): boolean {
   try {

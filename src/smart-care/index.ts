@@ -1,4 +1,4 @@
-// Smart Care — hero CMM 5 (équivalent Smart Scan côté CMM X). Vague 2 fidélité CMM 5.
+// Smart Care — hero modèle (équivalent Smart Scan côté modèle). Vague 2 fidélité modèle.
 //
 // Point d'entrée : `SmartCareView` monte les trois vues (intro / scanning / results) pilotées
 // par un contrôleur pur (`createCareController`) câblé sur `startScan` du store de l'app.

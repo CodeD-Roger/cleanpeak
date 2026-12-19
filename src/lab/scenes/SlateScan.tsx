@@ -421,7 +421,7 @@ function SlateScan({ params, feed, caps, tier }: SceneProps) {
 
 export const slateScan: SceneDef = {
   id: "cleanpeak-slate-scan",
-  group: "CleanMyMac (original)",
+  group: "CleanPeak (original)",
   title: "L'ardoise qu'on essuie",
   note:
     "WebGL2 procédural. Front = progression réelle lissée ; intensité de la lumière rasante = débit réel de fichiers ; grains de craie = hausse réelle du nombre de candidats ; reflet final et résultat = événement de fin du moteur. Aucune boucle au repos.",

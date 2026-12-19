@@ -1,4 +1,4 @@
-// Écrans réels des modules CMM 5 : accueil → analyse → cartes du kit presse → examen détaillé (vue
+// Écrans réels des modules modèle : accueil → analyse → cartes du kit presse → examen détaillé (vue
 // Windows existante : Security, Startup, Apps, Storage). Aucune carte sans donnée réelle.
 
 import { useEffect, useState } from "react";
@@ -7,8 +7,8 @@ import { applications, clutter, performanceData, tree } from "./loaders";
 import { useAnalysis, type AppsData, type Tree, type ClutterDups } from "../../app/analyses";
 import type { SystemPanel } from "../../bridge/types";
 import { useStore, type Route } from "../../app/store";
-import { useChrome } from "../../cmm5/chrome";
-import { BULLET_ICONS } from "../../cmm5/modules";
+import { useChrome } from "../../peak/chrome";
+import { BULLET_ICONS } from "../../peak/modules";
 import { ErrorNote, PageHead } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
@@ -402,11 +402,11 @@ export function ToolsView() {
   const { go, info, demo } = useStore();
   const [error, setError] = useState<unknown>(null);
   const panels = info.capabilities.panels && !demo;
-  useChrome({ rail: true, bg: "results", title: t("menu.cmm5.toolbox") });
+  useChrome({ rail: true, bg: "results", title: t("menu.peak.toolbox") });
   return (
     <div className="wm mv-solo">
       <div className="page mv">
-        <PageHead title={t("menu.cmm5.toolbox")} sub={t("cm.tools.subtitle")} />
+        <PageHead title={t("menu.peak.toolbox")} sub={t("cm.tools.subtitle")} />
         {error ? <ErrorNote error={error} /> : null}
         <h2 className="section-title">{t("cm.tools.inApp")}</h2>
         <div className="grid cols-3">

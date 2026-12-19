@@ -1,7 +1,7 @@
 # Audit de fidélité des animations — CleanPeak face à CleanMyMac X 4.15.15
 
 > Audit du 2026-12-16, lecture seule. Références : `timing-analysis.md` (valeurs du binaire ARM64)
-> et `ui-specs.md` (NIBs). Code audité : `src/cmm/`, `src/smart-scan/`, `src/motion-engine/`,
+> et `ui-specs.md` (NIBs). Code audité : `src/legacy/`, `src/smart-scan/`, `src/motion-engine/`,
 > `src/app/Sidebar.tsx`, `src/app/shell.css`, plus `src/app/App.tsx`, `src/styles/` et
 > `src/modules-3d/` quand ils portent une animation visible.
 >
@@ -10,7 +10,7 @@
 
 ## 0. À lire avant le tableau
 
-1. **`src/cmm/` n'est plus affiché.** Aucun fichier hors de `src/cmm/` ne l'importe : `App.tsx`
+1. **`src/legacy/` n'est plus affiché.** Aucun fichier hors de `src/legacy/` ne l'importe : `App.tsx`
    monte `SmartScanView` (`src/smart-scan/`) et `ModuleHeroView` (`src/modules-3d/`). Les
    animations « calquées sur CMM » (`SmartScan.tsx`, `ModuleView.tsx`, `cmm.css`) sont donc du
    code mort pour l'utilisateur. L'application livrée (v0.2.19) suit la maquette CleanPeak-UI-01
@@ -41,31 +41,31 @@ Légende de l'écart : durée (code − spec) ; courbe ; propriété animée.
 
 | Animation | Fichier impl. | Timing actuel | Spec CMM réelle | Écart | Priorité |
 |---|---|---|---|---|---|
-| Entrée d'un item Smart Scan (scale), `cmm/` | `src/cmm/SmartScan.tsx:32-35` (ressort), `:231-243` (application), `:392` (décalage) | `linear()` échantillonnant un ressort k=256, c=16, m=1 → **865 ms**, ζ=0,5, dépassement 16 % ; part de `scale(0.94) translateY(8px)` + opacity 0→1 ; décalage 80 ms/item (60 ms en résultats, `:469`) | `CASpringAnimation("transform.scale")` **0,5 s**, damping 16, EaseInEaseOut, **fromValue 0** (spec l.13-14, 43-49) | +365 ms ; rebond ×10 environ ; départ 0,94 au lieu de 0 ; translateY et opacity ajoutés ; EaseInEaseOut absent | **P0** (code mort, voir §0) |
-| Entrée d'un item de résultat, `ModuleView` | `src/cmm/ModuleView.tsx:22-25`, `:172-185` | même ressort 865 ms, décalage 55 ms (`:173`) | même spec 0,5 s / damping 16 | idem ligne précédente | P1 (code mort) |
+| Entrée d'un item Smart Scan (scale), `cmm/` | `src/legacy/SmartScan.tsx:32-35` (ressort), `:231-243` (application), `:392` (décalage) | `linear()` échantillonnant un ressort k=256, c=16, m=1 → **865 ms**, ζ=0,5, dépassement 16 % ; part de `scale(0.94) translateY(8px)` + opacity 0→1 ; décalage 80 ms/item (60 ms en résultats, `:469`) | `CASpringAnimation("transform.scale")` **0,5 s**, damping 16, EaseInEaseOut, **fromValue 0** (spec l.13-14, 43-49) | +365 ms ; rebond ×10 environ ; départ 0,94 au lieu de 0 ; translateY et opacity ajoutés ; EaseInEaseOut absent | **P0** (code mort, voir §0) |
+| Entrée d'un item de résultat, `ModuleView` | `src/legacy/ModuleView.tsx:22-25`, `:172-185` | même ressort 865 ms, décalage 55 ms (`:173`) | même spec 0,5 s / damping 16 | idem ligne précédente | P1 (code mort) |
 | Entrée d'un item, **app livrée** | — (`src/smart-scan/` n'a pas de cartes d'items) | aucune | 0,5 s ressort | absente | P0 si la fidélité CMM est visée |
-| Arc de progression (strokeEnd), `cmm/` | `src/cmm/SmartScan.tsx:122-127` + `src/motion-engine/progress.ts:10, 33-51` | suivi par ressort critique ω=9 rad/s, recalculé à chaque image (95 % atteints en ≈ 0,53 s, profil ease-out) ; fraction `scanFraction` asymptotique (`scan-events.ts:18-22`) | `CABasicAnimation("strokeEnd")` **0,389 s**, EaseInEaseOut, de la valeur courante vers la nouvelle à chaque événement (spec l.15, 65-72) | ≈ +140 ms jusqu'à 95 % ; courbe ease-out (départ brusque) au lieu d'ease-in-out ; pas de recalage `beginTime` | **P0** (code mort) |
-| Arc de progression (strokeEnd), `ModuleView` | `src/cmm/ModuleView.tsx:84-88` | idem ; en plus, progression **simulée** sur 3 s (`:204`, `:228-243`) | 0,389 s EaseInEaseOut | idem ; données simulées contraires aux règles du projet | P1 (code mort) |
+| Arc de progression (strokeEnd), `cmm/` | `src/legacy/SmartScan.tsx:122-127` + `src/motion-engine/progress.ts:10, 33-51` | suivi par ressort critique ω=9 rad/s, recalculé à chaque image (95 % atteints en ≈ 0,53 s, profil ease-out) ; fraction `scanFraction` asymptotique (`scan-events.ts:18-22`) | `CABasicAnimation("strokeEnd")` **0,389 s**, EaseInEaseOut, de la valeur courante vers la nouvelle à chaque événement (spec l.15, 65-72) | ≈ +140 ms jusqu'à 95 % ; courbe ease-out (départ brusque) au lieu d'ease-in-out ; pas de recalage `beginTime` | **P0** (code mort) |
+| Arc de progression (strokeEnd), `ModuleView` | `src/legacy/ModuleView.tsx:84-88` | idem ; en plus, progression **simulée** sur 3 s (`:204`, `:228-243`) | 0,389 s EaseInEaseOut | idem ; données simulées contraires aux règles du projet | P1 (code mort) |
 | Anneau de progression, **app livrée** | `src/smart-scan/SmartScanView.tsx:143-151` (`--p`), `src/smart-scan/smart-scan.css:232-236` (conic-gradient) | même ressort critique ω=9 ; fraction stricte (règles terminées / total), donc par paliers ; plafonnée à 0,99 avant la fin | 0,389 s EaseInEaseOut par mise à jour | même écart de courbe ; chaque palier dure ≈ 0,5 s en ease-out au lieu de 0,389 s en ease-in-out | **P0** |
-| Rotation lente (20 s × ∞), `cmm/` | `src/cmm/SmartScan.tsx:129-143` (WAAPI), `src/cmm/cmm.css:61-70` (`.cmm-spinner`) | **20 s linéaire ∞** : durée exacte ; appliquée à une **icône spinner de 36 px** au centre (`:189-211`) et aux spinners de 22 px des cartes « en cours » (`:247-269`) | `CABasicAnimation(rotation)` 20 s, linéaire, repeatCount FLT_MAX, 0→2π, sur une couche de `CMProgressIndicator` (`thinkingLayer` ou `waveLayer`, spec l.16, 76-83) | durée OK ; mauvaise cible : un spinner de 22 px à 20 s/tour paraît figé (18°/s), l'état « en cours » des cartes semble bloqué | P1 |
-| Rotation lente, `ModuleView` | `src/cmm/ModuleView.tsx:90-103` | 20 s linéaire ∞ appliquée à **l'icône du module** (48 px, `:142-155`) | idem | durée OK ; l'icône du module ne tourne pas dans CMM (elle est en `ParallaxImageView`, ui-specs l.146-147) | P1 |
+| Rotation lente (20 s × ∞), `cmm/` | `src/legacy/SmartScan.tsx:129-143` (WAAPI), `src/legacy/cmm.css:61-70` (`.cmm-spinner`) | **20 s linéaire ∞** : durée exacte ; appliquée à une **icône spinner de 36 px** au centre (`:189-211`) et aux spinners de 22 px des cartes « en cours » (`:247-269`) | `CABasicAnimation(rotation)` 20 s, linéaire, repeatCount FLT_MAX, 0→2π, sur une couche de `CMProgressIndicator` (`thinkingLayer` ou `waveLayer`, spec l.16, 76-83) | durée OK ; mauvaise cible : un spinner de 22 px à 20 s/tour paraît figé (18°/s), l'état « en cours » des cartes semble bloqué | P1 |
+| Rotation lente, `ModuleView` | `src/legacy/ModuleView.tsx:90-103` | 20 s linéaire ∞ appliquée à **l'icône du module** (48 px, `:142-155`) | idem | durée OK ; l'icône du module ne tourne pas dans CMM (elle est en `ParallaxImageView`, ui-specs l.146-147) | P1 |
 | Rotation, **app livrée** (état indéterminé) | `src/smart-scan/smart-scan.css:237-245` | conic-gradient tournant **1,4 s** linéaire ∞ | 20 s linéaire ∞ | −18,6 s : rotation 14× plus rapide ; rôle différent (indicateur d'attente, pas couche de fond) | P1 |
-| Transition entre états Smart Scan (fabrique 0,49 s), `cmm/` | `src/cmm/SmartScan.tsx:592-599` | `opacity 490ms cubic-bezier(0.65,0,0.35,1)`, **mais opacity reste à 1** : la transition ne se déclenche jamais ; les vues Intro/Progress/Results sont montées et démontées d'un coup (`:601-625`) | 4 × `CABasicAnimation` **0,49 s** EaseInEaseOut, keyPaths inconnus (spec l.17, 123-124) | durée OK sur le papier ; effet nul ; courbe fausse | **P0** (code mort) |
+| Transition entre états Smart Scan (fabrique 0,49 s), `cmm/` | `src/legacy/SmartScan.tsx:592-599` | `opacity 490ms cubic-bezier(0.65,0,0.35,1)`, **mais opacity reste à 1** : la transition ne se déclenche jamais ; les vues Intro/Progress/Results sont montées et démontées d'un coup (`:601-625`) | 4 × `CABasicAnimation` **0,49 s** EaseInEaseOut, keyPaths inconnus (spec l.17, 123-124) | durée OK sur le papier ; effet nul ; courbe fausse | **P0** (code mort) |
 | Changement de module (sidebar → vue), **app livrée** | `src/app/App.tsx:149` (`key={route}` sans transition) ; pour les vues classiques, `src/styles/app.css:175-182` (`page-in`) | vues plein cadre : **aucune transition** (remontage sec) ; vues classiques : `page-in` 520 ms `cubic-bezier(0.22,1,0.36,1)` (opacity + translateY 6 px) | 0,49 s EaseInEaseOut (interprétation ui-specs l.252) ; la durée réelle de `SmartScanRestartFluidModuleTransition` n'a pas été relevée | plein cadre : absente ; classiques : +30 ms, ease-out au lieu d'ease-in-out | **P0** |
-| Micro-animations 0,25 s (×2), `cmm/` | `src/cmm/cmm.css:124-125` (bouton principal, fond), `:273` (badge), `:312` (Stop), `:377` (bouton secondaire) | 250 ms ; courbe `(0.65,0,0.35,1)` sur le bouton principal, `ease` CSS par défaut ailleurs. Le survol du bouton change `filter` (`:128-130`), qui **n'est pas dans la transition** : saut instantané | `CABasicAnimation` **0,25 s** EaseInEaseOut (spec l.18) ; « hover, press » = interprétation (ui-specs l.253) | durée OK ; courbe fausse partout ; survol non animé | P1 |
+| Micro-animations 0,25 s (×2), `cmm/` | `src/legacy/cmm.css:124-125` (bouton principal, fond), `:273` (badge), `:312` (Stop), `:377` (bouton secondaire) | 250 ms ; courbe `(0.65,0,0.35,1)` sur le bouton principal, `ease` CSS par défaut ailleurs. Le survol du bouton change `filter` (`:128-130`), qui **n'est pas dans la transition** : saut instantané | `CABasicAnimation` **0,25 s** EaseInEaseOut (spec l.18) ; « hover, press » = interprétation (ui-specs l.253) | durée OK ; courbe fausse partout ; survol non animé | P1 |
 | Micro-animations, **app livrée** | `src/app/shell.css:94` (survol menu), `:140-142` (« Bientôt ») ; `src/smart-scan/smart-scan.css:183-185` (bouton rond) | 160 ms `ease` ; 160/200 ms `cubic-bezier(0.2,0,0,1)` ; 190 ms `cubic-bezier(0.2,0,0,1)` | 0,25 s EaseInEaseOut | −60 à −90 ms ; courbe décélérée au lieu d'ease-in-out | P2 |
 | Animation répétée 1,02 s | — | absente (le plus proche : `ss-breathe` 1,2 s ease-in-out, `smart-scan.css:248-257`, qui fait pulser les points d'attente) | `CABasicAnimation` **1,02 s** EaseInEaseOut + repeatCount (spec l.19, 119-121) | absente ; `ss-breathe` : +180 ms, courbe `ease-in-out` CSS (0.42,0,0.58,1) correcte | P1 |
 | Animation 0,77 s | — | absente | `CABasicAnimation` **0,77 s**, courbe non relevée (spec l.20) | absente ; rôle inconnu | P2 |
-| Délai d'entrée initial (`initialAnimationDelay`) | `src/cmm/SmartScan.tsx:366-370` et `:429-432`, `ModuleView.tsx:276-280` | `setTimeout` 30 ms puis décalage de 80 / 60 / 55 ms par item | valeur non relevée (runtime, spec l.135) | non comparable ; décalages inventés | P2 |
+| Délai d'entrée initial (`initialAnimationDelay`) | `src/legacy/SmartScan.tsx:366-370` et `:429-432`, `ModuleView.tsx:276-280` | `setTimeout` 30 ms puis décalage de 80 / 60 / 55 ms par item | valeur non relevée (runtime, spec l.135) | non comparable ; décalages inventés | P2 |
 
 ### 1.b Animations du code à mettre en face de la spec (récapitulatif par fichier)
 
 | Animation | Fichier impl. | Timing actuel | Spec CMM réelle | Écart | Priorité |
 |---|---|---|---|---|---|
-| Cartes « en cours » de ModuleView (opacity) | `src/cmm/ModuleView.tsx:356-374` (transition `:362`) | `opacity 390ms cubic-bezier(0.65,0,0.35,1)` | aucune ; 0,389 s est la durée du **strokeEnd** | durée de l'arc appliquée à une opacité ; courbe fausse | P2 (code mort) |
-| Bouton principal, appui | `src/cmm/cmm.css:125`, `:132-134` | `transform 70ms` vers `scale(0.98)` | aucune (recommandation Codex « 0,07-0,10 s », timing-analysis l.157, marquée « original ») | hors spec | P2 |
-| Icône du menu CMM, survol | `src/cmm/cmm.css:391-405` | `scale(1.08)` 160 ms | `HoveredScaleView` existe (ui-specs l.17), durée et échelle non relevées | non comparable ; classe inutilisée | P2 |
-| Repli mouvement réduit | `src/cmm/SmartScan.tsx:233, 597` ; `ModuleView.tsx:175, 362` | fondus 150 ms `ease` | aucune | accessibilité : à garder | — |
+| Cartes « en cours » de ModuleView (opacity) | `src/legacy/ModuleView.tsx:356-374` (transition `:362`) | `opacity 390ms cubic-bezier(0.65,0,0.35,1)` | aucune ; 0,389 s est la durée du **strokeEnd** | durée de l'arc appliquée à une opacité ; courbe fausse | P2 (code mort) |
+| Bouton principal, appui | `src/legacy/cmm.css:125`, `:132-134` | `transform 70ms` vers `scale(0.98)` | aucune (recommandation Codex « 0,07-0,10 s », timing-analysis l.157, marquée « original ») | hors spec | P2 |
+| Icône du menu CMM, survol | `src/legacy/cmm.css:391-405` | `scale(1.08)` 160 ms | `HoveredScaleView` existe (ui-specs l.17), durée et échelle non relevées | non comparable ; classe inutilisée | P2 |
+| Repli mouvement réduit | `src/legacy/SmartScan.tsx:233, 597` ; `ModuleView.tsx:175, 362` | fondus 150 ms `ease` | aucune | accessibilité : à garder | — |
 | Apparition de la dalle WebGL | `src/smart-scan/smart-scan.css:98-108` | opacity 320 ms `cubic-bezier(0.2,0,0,1)` | aucune | hors spec | P2 |
 | Retombée des applications en fin d'analyse | `src/smart-scan/SmartScanView.tsx:21, 28, 153-159` | 720 ms `cubic-bezier(0.45,0,0.2,1)` puis attente 650 ms (`:22, :170`) | aucune | hors spec | P2 |
 | Montée du titre et de la légende | `src/smart-scan/smart-scan.css:309-319` | `ss-rise` 420 ms `cubic-bezier(0.2,0,0,1)`, translateY 0,25 em | aucune | hors spec | P2 |
@@ -79,11 +79,11 @@ Légende de l'écart : durée (code − spec) ; courbe ; propriété animée.
 ## Section 2 — Animations manquantes
 
 Animations du binaire (ou classes d'animation documentées) sans implémentation dans le code
-**affiché**. Le code mort de `src/cmm/` est signalé quand il en contient une version.
+**affiché**. Le code mort de `src/legacy/` est signalé quand il en contient une version.
 
 | # | Animation (spec) | Timing spec | État | Où l'implémenter |
 |---|---|---|---|---|
-| M1 | Entrée des items Smart Scan, `CASpringAnimation(transform.scale)` 0 → cible | **0,5 s**, damping 16, EaseInEaseOut (raideur/masse : défauts CA supposés, 100 / 1) | absente de l'app ; version fausse dans `src/cmm/SmartScan.tsx:231-243` | Ajouter dans `src/motion-engine/easing.ts` un `caSpring({ damping: 16, stiffness: 100, mass: 1, durationMs: 500, timing: caEaseInOut })` qui échantillonne s(caEaseInOut(t/0,5)·0,5) puis termine à 1 à 500 ms, l'exporter en `linear()` CSS. Consommateurs : les cartes de `src/cmm/SmartScan.tsx` / `ModuleView.tsx`, ou de futurs items dans `src/smart-scan/SmartScanView.tsx`. |
+| M1 | Entrée des items Smart Scan, `CASpringAnimation(transform.scale)` 0 → cible | **0,5 s**, damping 16, EaseInEaseOut (raideur/masse : défauts CA supposés, 100 / 1) | absente de l'app ; version fausse dans `src/legacy/SmartScan.tsx:231-243` | Ajouter dans `src/motion-engine/easing.ts` un `caSpring({ damping: 16, stiffness: 100, mass: 1, durationMs: 500, timing: caEaseInOut })` qui échantillonne s(caEaseInOut(t/0,5)·0,5) puis termine à 1 à 500 ms, l'exporter en `linear()` CSS. Consommateurs : les cartes de `src/legacy/SmartScan.tsx` / `ModuleView.tsx`, ou de futurs items dans `src/smart-scan/SmartScanView.tsx`. |
 | M2 | Arc strokeEnd par événement | **0,389 s** EaseInEaseOut, de la valeur affichée vers la nouvelle cible | remplacée par un ressort critique ω=9 | `src/motion-engine/progress.ts` : mode `tween` dans `ProgressFollower` (au `set`, interpolation de 389 ms depuis la valeur affichée avec `cubicBezier(0.42,0,0.58,1)`, en gardant les invariants : jamais en arrière, jamais devant le réel). Activé par `ScanFeed` (`feed.ts:24`) pour Smart Scan. |
 | M3 | Rotation de fond de `CMProgressIndicator` (`thinkingLayer`/`waveLayer`) | **20 s** linéaire, ∞, 0 → 2π | présente mais sur la mauvaise cible (`cmm/`), absente de l'app (1,4 s) | `src/smart-scan/smart-scan.css` : une couche décorative de l'anneau (`.ss-ring::after`, texture ou reflet) qui tourne en 20 s, distincte de l'indicateur d'attente. |
 | M4 | Fabrique 4 × CABasicAnimation (transition d'état / de module) | **0,49 s** EaseInEaseOut | inopérante dans `cmm/SmartScan.tsx:592-599` ; absente de l'app | `src/app/App.tsx:149` : fondu enchaîné de `.cp-view` à chaque changement de route (garder l'ancienne vue 490 ms, ou View Transitions API si WebView2/WebKit le permettent) ; `src/smart-scan/SmartScanView.tsx` : relais repos → analyse → fin. |
@@ -91,7 +91,7 @@ Animations du binaire (ou classes d'animation documentées) sans implémentation
 | M6 | Animation répétée | **1,02 s** EaseInEaseOut, repeatCount | absente (`ss-breathe` 1,2 s s'en approche) | Candidat le plus probable : pulsation de `waveLayer` pendant l'analyse. Rapprocher `ss-breathe` (`smart-scan.css:251-257`) de 1 020 ms, ou l'appliquer à un halo de l'anneau. À confirmer par vidéo. |
 | M7 | Animation courte | **0,77 s**, courbe non relevée | absente | Rôle inconnu (adresse `0x10053dc00`, zone 0x14f000). Ne rien implémenter avant identification dynamique. |
 | M8 | Micro-animations | **0,25 s** EaseInEaseOut | présentes mais à 140-200 ms dans l'app | `src/app/shell.css:94, 140-142`, `src/smart-scan/smart-scan.css:183-185`, jeton `--dur-fast` (`src/styles/tokens.css:33`, 140 ms). |
-| M9 | `initialAnimationDelay` + `scalingUpTimingFunction` / `scalingDownTimingFunction` / `hideAnimationKey` (sortie des items) | valeurs runtime | entrée seulement ; **aucune animation de sortie** (les cartes sont démontées d'un coup) | `src/cmm/SmartScan.tsx:601-625` ou futurs items : sortie par scale vers le bas, même famille de ressort. |
+| M9 | `initialAnimationDelay` + `scalingUpTimingFunction` / `scalingDownTimingFunction` / `hideAnimationKey` (sortie des items) | valeurs runtime | entrée seulement ; **aucune animation de sortie** (les cartes sont démontées d'un coup) | `src/legacy/SmartScan.tsx:601-625` ou futurs items : sortie par scale vers le bas, même famille de ressort. |
 | M10 | `ParallaxImageView` (icône centrale du cercle) | non temporelle (suit le pointeur) | absente | Icône centrale de l'anneau (`SmartScanView.tsx:253-271`) ou des vues `modules-3d` : translation de quelques pixels selon la position du pointeur, coupée en mouvement réduit. |
 | M11 | `moduleGlowColor` / `moduleGlowEnabled` (halo de sélection par module) | non relevée | absente (le menu n'a qu'un fond `#ffffff3d`, `shell.css:103-106`) | `src/app/shell.css` `.cp-item.active` + couleur par module dans `Sidebar.tsx:28-77`. |
 | M12 | `HoveredScaleView` (conteneur du menu agrandi au survol) | non relevée | absente | `src/app/shell.css` `.cp-item:hover`. Échelle et durée à mesurer. |
@@ -105,7 +105,7 @@ Animations du binaire (ou classes d'animation documentées) sans implémentation
 Animations du code sans équivalent dans les specs CMM. « Justifiable » = rôle d'accessibilité,
 de maquette validée par CodeD-Roger ou de règle du projet.
 
-### 3.a `src/cmm/` (code mort, à corriger seulement si ce shell revient)
+### 3.a `src/legacy/` (code mort, à corriger seulement si ce shell revient)
 
 | Animation | Emplacement | Verdict |
 |---|---|---|
@@ -134,7 +134,7 @@ de maquette validée par CodeD-Roger ou de règle du projet.
 
 ### 3.c Incohérences de documentation
 
-- `src/cmm/SmartScan.tsx:7-8` et `cmm.css:222` affirment « 500 ms + spring damping=16 » et
+- `src/legacy/SmartScan.tsx:7-8` et `cmm.css:222` affirment « 500 ms + spring damping=16 » et
   « 490 ms cubic-bezier(0.65,0,0.35,1) » : le ressort dure 865 ms et la courbe n'est pas
   EaseInEaseOut.
 - `ui-specs.md` §13 (l.254) donne « — » comme courbe de l'animation de 1,02 s, alors que
@@ -157,7 +157,7 @@ est faux, environ 0,25 si deux le sont, 0 si elle est absente.
 | Périmètre | Détail | Score |
 |---|---|---|
 | **Application livrée** (`smart-scan/` + shell) | ressort 0 ; arc 0,4 ; rotation 0,1 ; transition 0,2 (seulement `page-in` sur les vues classiques) ; micro 0,3 ; 1,02 s 0 ; 0,77 s 0 | **≈ 15 %** |
-| `src/cmm/` (non affiché) | ressort 0,25 ; arc 0,5 ; rotation 0,75 ; transition 0,1 (inopérante) ; micro 0,5 ; 1,02 s 0 ; 0,77 s 0 | **≈ 30 %** |
+| `src/legacy/` (non affiché) | ressort 0,25 ; arc 0,5 ; rotation 0,75 ; transition 0,1 (inopérante) ; micro 0,5 ; 1,02 s 0 ; 0,77 s 0 | **≈ 30 %** |
 
 Score global retenu : **≈ 15 %**, car seul le premier périmètre est vu par l'utilisateur.
 Rien n'a été mesuré à l'exécution : ces chiffres viennent de la lecture du code.
@@ -173,7 +173,7 @@ Rien n'a été mesuré à l'exécution : ces chiffres viennent de la lecture du 
 1. **Courbe EaseInEaseOut exacte.** Ajouter `caEaseInOut = cubicBezier(0.42, 0, 0.58, 1)` dans
    `src/motion-engine/easing.ts:126-132` (et un jeton CSS `--ease-ca` dans `src/styles/tokens.css`),
    puis remplacer `(0.65,0,0.35,1)` partout où il est censé reproduire CMM :
-   `src/cmm/SmartScan.tsx:598`, `src/cmm/ModuleView.tsx:362`, `src/cmm/cmm.css:124-125, 400`.
+   `src/legacy/SmartScan.tsx:598`, `src/legacy/ModuleView.tsx:362`, `src/legacy/cmm.css:124-125, 400`.
    C'est le préalable des quatre suivantes.
 2. **Transition de 0,49 s entre vues et entre états.** L'app n'en a aucune pour les vues plein
    cadre (`App.tsx:149`) et celle de `cmm/SmartScan.tsx:592-599` ne se déclenche jamais. Fondu

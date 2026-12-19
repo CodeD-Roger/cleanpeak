@@ -1,10 +1,10 @@
-// Smart Care — CleanMyMac 5 (kit presse 2026-12-18, vidéo macpaw/main-topper).
+// Smart Care — modèle (kit presse 2026-12-18, vidéo main-topper).
 //
-//   - Accueil : gabarit commun `ModuleIntro` (cmm.smartCare.intro.jpg), bouton Analyser réel.
+//   - Accueil : gabarit commun `ModuleIntro` (smartCare.intro.jpg), bouton Analyser réel.
 //   - Analyse : barre latérale en rail, « Entretien intelligent » dans la barre de titre, grille de
 //     5 cartes (Nettoyage, Protection, Performances, Applications, Mes fichiers inutiles). La carte du
 //     module analysé s'agrandit (vidéo, 3 s : « Looking for junk… », fichier courant en bas).
-//   - Résultats : grille 3 + 2 (cmm.smartCare.results.withThreats.jpg), titre « Vos tâches sont
+//   - Résultats : grille 3 + 2 (smartCare.results.withThreats.jpg), titre « Vos tâches sont
 //     prêtes… », coche + valeur + « Examiner » par carte, bouton Exécuter.
 //   - Exécution (démonstration, 17 min 16 s) : la carte Nettoyage repasse au premier plan, une ligne par
 //     groupe avec son état réel, Stop ; puis bilan, en vert seulement pour ce qui est vraiment bon.
@@ -14,7 +14,7 @@
 // réel ; « Examiner » mène à leur module. Exécuter ne concerne que le nettoyage : elles n'ont donc
 // pas de coche.
 //
-// Mouvement (src/cmm5/tokens.css, mesures SYNTHESE.md) : redimensionnement des cartes 300 ms
+// Mouvement (src/peak/tokens.css, mesures SYNTHESE.md) : redimensionnement des cartes 300 ms
 // (0.4, 0, 0.2, 1), deux rangées synchrones ; entrée de la grille 200 ms ease-out ; passage au
 // bilan 300 ms. Tout en CSS, à 0 ms en mouvement réduit.
 //
@@ -35,23 +35,23 @@ import { extraGood, extraValue, useCareExtras, type CareAct, type CareTodo, type
 import { createCareController, type CareController, type CareState } from "./controller";
 import { HeroImage, type HeroModule } from "../components/HeroImage";
 import { Dialog } from "../components/ui";
-import { BULLET_ICONS } from "../cmm5/modules";
+import { BULLET_ICONS } from "../peak/modules";
 import { chime } from "../lib/chime";
-import { ModuleIntro } from "../cmm5/ModuleIntro";
-import { ScanButton } from "../cmm5/ScanButton";
-import { ExecRows, type ExecRow } from "../cmm5/Exec";
+import { ModuleIntro } from "../peak/ModuleIntro";
+import { ScanButton } from "../peak/ScanButton";
+import { ExecRows, type ExecRow } from "../peak/Exec";
 import { remember, upgradeText } from "../modules/updates";
-import { cleanFraction, cleanPlan, groupIcon, planRows, type CleanPlan } from "../modules/cleanup-cmm5/execRows";
-import { labelFor } from "../modules/cleanup-cmm5/labels";
-import iconJunk from "../modules/cleanup-cmm5/assets/system-junk.png";
-import { useCloseApps } from "../cmm5/CloseApps";
-import { useChrome } from "../cmm5/chrome";
-import { Swap } from "../cmm5/Swap";
+import { cleanFraction, cleanPlan, groupIcon, planRows, type CleanPlan } from "../modules/cleanup-peak/execRows";
+import { labelFor } from "../modules/cleanup-peak/labels";
+import iconJunk from "../modules/cleanup-peak/assets/system-junk.png";
+import { useCloseApps } from "../peak/CloseApps";
+import { useChrome } from "../peak/chrome";
+import { Swap } from "../peak/Swap";
 import "./smart-care.css";
 
 /** « Bienvenue » au premier lancement, « Heureux de vous revoir ! » dès qu'une analyse a été lancée une
  *  fois (vidéo, 2 min 22 s puis 16 min 04 s). Lu une seule fois : le titre ne change pas en route. */
-const KNOWN = "cmm.deja-venu";
+const KNOWN = "cleanpeak.deja-venu";
 const known = (() => {
   try {
     return localStorage.getItem(KNOWN) !== null;
@@ -87,7 +87,7 @@ const CARD_ROUTE: Record<Exclude<CardId, "cleanup">, Route> = {
   myclutter: "storage",
 };
 
-/** Relais entre les cartes après le nettoyage (démonstration CMM 5) : chacune passe au premier plan
+/** Relais entre les cartes après le nettoyage (démonstration modèle) : chacune passe au premier plan
  *  jusqu'à ce que SA lecture réelle soit finie, au moins le temps d'être vue. Une lecture trop
  *  longue (gros dossier personnel) n'attend pas : elle se termine sur les résultats. */
 const DWELL_MS = 1100;
@@ -318,7 +318,6 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
       <Swap id={state} level={0}>
       <ModuleIntro
         module="smart-care"
-        signature={state === "intro"}
         demo={demo ? t("app.demo") : null}
         title={state === "cancelled" ? t("cm.sc.cancelledTitle") : state === "error" ? t("cm.sc.errorTitle") : t(known ? "cm.sc.helloAgain" : "cm.sc.hello")}
         subtitle={state === "cancelled" ? t("ss.cancelledText") : (err ?? t("cm.sc.helloText"))}
@@ -558,7 +557,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           }}
         />
       ) : finished ? (
-        // Bilan (CMM 5) : pas de bouton rond ; « Afficher l'historique » ouvre la Récupération
+        // Bilan (modèle) : pas de bouton rond ; « Afficher l'historique » ouvre la Récupération
         // (journal réel des opérations), « Recommencer » est dans la barre de titre.
         <button type="button" className="scg-glass" onClick={() => go("recovery")}>
           {t("cm.sc.viewLog")}

@@ -1,11 +1,11 @@
 import { LayoutDashboard, ScanLine, ShieldCheck, GraduationCap, Globe } from "lucide-react";
 import { useMoonlockNavigation, type MoonlockTool } from "../modules/moonlock/navigation";
-// Barre latérale CleanMyMac 5 — d'après le kit presse officiel (cmm.smartCare.intro.jpg,
+// Barre latérale modèle — d'après le kit presse officiel (smartCare.intro.jpg,
 // 2026-12-18) : Smart Care, Cleanup, Protection, Performance, Applications, My Clutter, Space Lens,
 // Cloud Cleanup ; en bas, My Tools et My Activity. Pas de logo ni de titre de groupe. L'Assistant
 // vient de la démonstration de 20 min (17 min 46 s), tout en bas de la barre.
 //
-// Deux états (src/cmm5/chrome.tsx) : déployée sur l'accueil d'un module, rail d'icônes pendant
+// Deux états (src/peak/chrome.tsx) : déployée sur l'accueil d'un module, rail d'icônes pendant
 // l'analyse et les résultats. Icônes : PNG @2x du bundle 5.6.1, variante colorée pour l'élément
 // actif (`Active=On`), blanche translucide sinon (`Active=Off`). Une entrée sans moteur Windows
 // reste visible, annoncée « Bientôt disponible » et sans action.
@@ -13,14 +13,14 @@ import { useMoonlockNavigation, type MoonlockTool } from "../modules/moonlock/na
 import { Fragment, type CSSProperties } from "react";
 import { useI18n, type T } from "../i18n";
 import { useStore, type Route } from "./store";
-import { useChromeOf } from "../cmm5/chrome";
-import { sidebarIcon } from "../cmm5/modules";
-import assistantIcon from "../cmm5/assets/sidebar/assistant.svg";
-import activityIcon from "../cmm5/assets/sidebar/activity.svg";
+import { useChromeOf } from "../peak/chrome";
+import { sidebarIcon } from "../peak/modules";
+import assistantIcon from "../peak/assets/sidebar/assistant.svg";
+import activityIcon from "../peak/assets/sidebar/activity.svg";
 
 interface Entry {
   key: string;
-  /** Icône du bundle (`src/cmm5/assets/sidebar/<slug>.png`). */
+  /** Icône du bundle (`src/peak/assets/sidebar/<slug>.png`). */
   slug?: string;
   icon?: string;
   route?: Route;
@@ -32,17 +32,17 @@ interface Entry {
 // Protection → security, Performance → startup (et la surveillance), Applications → apps,
 // My Clutter → storage, Space Lens → spacelens, Cloud Cleanup → cloud.
 export const MODULES: Entry[] = [
-  { key: "menu.cmm5.smartCare", slug: "smart-care", route: "home" },
-  { key: "menu.cmm5.junkCleanup", slug: "cleanup", route: "cleanup" },
-  { key: "menu.cmm5.protection", slug: "protection", route: "security" },
-  { key: "menu.cmm5.performance", slug: "performance", route: "startup", also: ["monitor"] },
-  { key: "menu.cmm5.applications", slug: "applications", route: "apps" },
-  { key: "menu.cmm5.organize", slug: "myclutter", route: "storage" },
-  { key: "menu.cmm5.spaceLens", slug: "spacelens", route: "spacelens" },
-  { key: "menu.cmm5.cloudStorage", slug: "cloud", route: "cloud" },
+  { key: "menu.peak.smartCare", slug: "smart-care", route: "home" },
+  { key: "menu.peak.junkCleanup", slug: "cleanup", route: "cleanup" },
+  { key: "menu.peak.protection", slug: "protection", route: "security" },
+  { key: "menu.peak.performance", slug: "performance", route: "startup", also: ["monitor"] },
+  { key: "menu.peak.applications", slug: "applications", route: "apps" },
+  { key: "menu.peak.organize", slug: "myclutter", route: "storage" },
+  { key: "menu.peak.spaceLens", slug: "spacelens", route: "spacelens" },
+  { key: "menu.peak.cloudStorage", slug: "cloud", route: "cloud" },
 ];
 export const FOOT: Entry[] = [
-  { key: "menu.cmm5.toolbox", slug: "tools", route: "tools" },
+  { key: "menu.peak.toolbox", slug: "tools", route: "tools" },
   // Journal réel des analyses, nettoyages et restaurations.
   { key: "cm.menu.myActivity", icon: activityIcon, route: "activity", also: ["recovery"] },
   { key: "as.title", icon: assistantIcon, route: "assistant" },
