@@ -414,10 +414,8 @@ pub(crate) mod win {
     }
 
     pub(crate) fn helper(mode: &'static str, token: String) -> io::Result<()> {
-        if !matches!(
-            mode,
-            "--system-cleanup" | "--startup-on" | "--startup-off" | "--app-remnant"
-        ) || token.is_empty()
+        if !matches!(mode, "--system-cleanup" | "--startup-on" | "--startup-off")
+            || token.is_empty()
             || token.len() > 64
             || !token.bytes().all(|c| c.is_ascii_hexdigit())
         {

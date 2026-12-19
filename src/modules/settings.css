@@ -28,6 +28,8 @@
 .set-tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text); }
 .set-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .set-tabs button > i { position: absolute; top: 7px; right: 24px; width: 9px; height: 9px; border-radius: 50%; background: #ff4d6a; }
+/* Interrupteur éteint : celui des écrans colorés est blanc, invisible sur une feuille claire. */
+.set-panel .wm-switch[aria-checked="false"] { background: color-mix(in srgb, var(--text) 24%, transparent); }
 .set-panel { animation: set-in 200ms ease-out; }
 .set-panel > .section-title:first-child { margin-top: 0; }
 @keyframes set-in { from { opacity: 0; transform: translateY(6px); } }

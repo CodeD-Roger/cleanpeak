@@ -332,10 +332,10 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           <button type="button" className="cm-link scg-choose" onClick={() => setChoosing(true)}>{t("care.choose")} · {modules.length}/5</button>
           {choosing && <Dialog title={t("care.choose")} onClose={() => setChoosing(false)}
             actions={<button className="btn" onClick={() => setChoosing(false)}>{t("care.ready")}</button>}>
-            {CARDS.map(id => <label className="list-row" key={id}>
-              <input type="checkbox" checked={modules.includes(id)} disabled={modules.length === 1 && modules.includes(id)}
+            {CARDS.map(id => <label className="list-row clickable scg-pick" key={id}>
+              <span className="list-title">{t("cm.card." + id)}</span>
+              <input type="checkbox" className="check" checked={modules.includes(id)} disabled={modules.length === 1 && modules.includes(id)}
                 onChange={e => setModules(e.target.checked ? [...modules, id] : modules.filter(x => x !== id))} />
-              {t("cm.card." + id)}
             </label>)}
           </Dialog>}
         </>}

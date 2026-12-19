@@ -26,6 +26,20 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
+function SwitchRow({ title, meta, on, disabled, onClick }: { title: string; meta?: string; on: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <div className="list-row">
+      <div style={{ minWidth: 0 }}>
+        <div className="list-title">{title}</div>
+        {meta && <div className="list-meta">{meta}</div>}
+      </div>
+      <button type="button" role="switch" className="wm-switch" aria-checked={on} aria-label={title} disabled={disabled} onClick={onClick}>
+        <i aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export function Settings() {
   const { t, locale } = useI18n();
   const { info, demo, invalidatePlan } = useStore();
@@ -125,11 +139,10 @@ export function Settings() {
           {s && (info.capabilities.panels || demo) && <>
             <h2 className="section-title">{t("shell.title")}</h2>
             {"Err" in s.explorer ? <ErrorNote error={s.explorer.Err} /> : <div className="list">
-              {(["scan","uninstall"] as const).map(v => <label key={v} className="list-row">
-                <input type="checkbox" disabled={demo} checked={"Ok" in s.explorer && s.explorer.Ok.includes(v)}
-                  onChange={e => act(api.explorerSet(v, e.target.checked, locale === "fr"))} />
-                {t("shell." + v)}
-              </label>)}
+              {(["scan", "uninstall"] as const).map((v) => {
+                const on = "Ok" in s.explorer && s.explorer.Ok.includes(v);
+                return <SwitchRow key={v} title={t("shell." + v)} meta={t(`shell.${v}.hint`)} on={on} disabled={demo} onClick={() => act(api.explorerSet(v, !on, locale === "fr"))} />;
+              })}
             </div>}
           </>}
           <WindowsPanels />
@@ -247,11 +260,7 @@ export function Settings() {
                   </button>
                 </div>
               {(["external", "memory", "frozen", "bluetooth", "disk_full", "bin_full", "reminder", "drive_failing", "protection_off"] as const).map(a =>
-                <label key={a} className="list-row">
-                  <input type="checkbox" disabled={demo || !s.tray || !s.notifications} checked={!s.muted.includes(a)}
-                    onChange={e => act(api.notificationsSet(e.target.checked, a))} />
-                  {t("watch." + a)}
-                </label>)}
+                <SwitchRow key={a} title={t("watch." + a)} on={!s.muted.includes(a)} disabled={demo || !s.tray || !s.notifications} onClick={() => act(api.notificationsSet(s.muted.includes(a), a))} />)}
               </>)}
             </div>
           )}
@@ -260,19 +269,7 @@ export function Settings() {
       {tab === "exclusions" && (
         <>
           {ignored.error ? <ErrorNote error={ignored.error} /> : null}
-          {(["applications", "performance", "myclutter"] as const).map(area => {
-            const rows = ignored.rows.filter(x => x.area === area);
-            return <section key={area}>
-              <h2 className="section-title">{t("cm.card." + area)}</h2>
-              {!rows.length ? <p className="muted">{t("settings.noExclusions")}</p> : <div className="list">
-                {rows.map(x => <div key={x.key} className="list-row">
-                  <span className="selectable" style={{overflowWrap:"anywhere"}}>{x.label}</span>
-                  <button className="btn small ghost" onClick={() => ignored.remove(x)}>{t("settings.remove")}</button>
-                </div>)}
-              </div>}
-            </section>;
-          })}
-          <h2 className="section-title">{t("cm.card.cleanup")} · {t("settings.exclusions")}</h2>
+          <h2 className="section-title">{t("settings.exclusions")}</h2>
           <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
             <p className="faint" style={{ margin: 0 }}>{t("settings.exclusionsHint")}</p>
             <button className="btn" onClick={() => changeRules(api.exclusionAdd())}>
@@ -292,6 +289,22 @@ export function Settings() {
               ))}
             </div>
           )}
+          {(["applications", "performance", "myclutter"] as const).map((area) => {
+            const rows = ignored.rows.filter((x) => x.area === area);
+            return rows.length > 0 && (
+              <section key={area}>
+                <h2 className="section-title">{t("settings.ignored", { module: t("cm.card." + area) })}</h2>
+                <div className="list">
+                  {rows.map((x) => (
+                    <div key={x.key} className="list-row">
+                      <span className="selectable" style={{ overflowWrap: "anywhere" }}>{x.label}</span>
+                      <button className="btn small ghost" onClick={() => ignored.remove(x)}>{t("settings.remove")}</button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </>
       )}
       {tab === "updates" && (

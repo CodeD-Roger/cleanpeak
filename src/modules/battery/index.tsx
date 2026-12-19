@@ -125,8 +125,8 @@ function Drawing({ percent, limit, resume, charging }: { percent: number | null;
     <div className={`bt-cell${charging ? " bt-charging" : ""}`} style={{ "--fill": (percent ?? 0) / 100 } as CSSProperties} aria-hidden="true">
       <div className="bt-case">
         {percent != null && percent > 0 && <i className="bt-fill" />}
-        {resume != null && <i className="bt-mark bt-resume" style={{ "--at": resume / 100 } as CSSProperties} />}
-        {limit != null && <i className="bt-mark" style={{ "--at": limit / 100 } as CSSProperties} />}
+        {resume != null && <i className="bt-mark bt-resume" style={{ "--at": resume / 100 } as CSSProperties}><b>{resume} %</b></i>}
+        {limit != null && <i className="bt-mark" style={{ "--at": limit / 100 } as CSSProperties}><b>{limit} %</b></i>}
       </div>
       <i className="bt-cap" />
     </div>
@@ -142,9 +142,11 @@ function Limit({ b, onError }: { b: BatteryStatus; onError: (e: unknown) => void
     <p>{t("bt.limit")}</p>
     <strong>{t("bt.issue." + b.asus_issue)}</strong>
     <span className="bt-text">{t("bt.help." + b.asus_issue)} {model && b.asus_issue === "missing" && t("bt.v3")}</span>
-    {b.detail && <small>{b.detail}</small>}
     {b.reapply_error && <small role="alert">{b.reapply_error}</small>}
-    <button className="cm-link" onClick={() => api.openPanel(model ? "asus_fa506iu" : "asus_support").catch(onError)}>{t("bt.support")} {model && "FA506IU"} ↗</button>
+    <footer>
+      <small>{b.detail}</small>
+      <button type="button" className="lb-btn" onClick={() => { onError(null); api.openPanel(model ? "asus_fa506iu" : "asus_support").catch(onError); }}>{t(b.asus_issue === "missing" ? "bt.support.driver" : "bt.support")}</button>
+    </footer>
   </article>;
   return (
     <article className="ac-card bt-limit">

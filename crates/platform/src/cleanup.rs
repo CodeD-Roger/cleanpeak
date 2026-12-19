@@ -242,7 +242,11 @@ mod win {
         let out = child.wait_with_output()?;
         send?;
         if !out.status.success() {
-            return Err(io::Error::other("Windows"));
+            return Err(io::Error::other(if out.status.code() == Some(2) {
+                "VMware ou VirtualBox est installé, une image peut servir à une machine virtuelle"
+            } else {
+                "Windows n'a pas répondu"
+            }));
         }
         serde_json::from_slice(&out.stdout).map_err(io::Error::other)
     }
