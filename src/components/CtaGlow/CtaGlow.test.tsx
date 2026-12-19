@@ -28,7 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("CtaGlow — enveloppe du CTA CMM 5", () => {
+describe("CtaGlow — enveloppe du CTA modèle", () => {
   it("rend un canvas + ses enfants", () => {
     const { container, getByRole } = render(
       <CtaGlow>
@@ -104,7 +104,7 @@ describe("CtaGlow — enveloppe du CTA CMM 5", () => {
   });
 
   it("uniformes par défaut : bornés dans l'enveloppe mesurée vidéo", () => {
-    // Si ces valeurs changent, la section Vague 5 de shaders-cmm5.md doit suivre.
+    // Si ces valeurs changent, la section Vague 5 de shaders-v5.md doit suivre.
     expect(DEFAULT_UNIFORMS.sigma).toBeGreaterThan(0);
     expect(DEFAULT_UNIFORMS.sigma).toBeLessThanOrEqual(1);
     expect(DEFAULT_UNIFORMS.dirSamples).toBeGreaterThanOrEqual(4);

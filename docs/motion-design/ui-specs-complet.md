@@ -1344,7 +1344,7 @@ Pour (7) : enregistrer un écran 60 fps et passer l'enregistrement dans
    n'en expose que 10 (voir § 2.2). La cible de reproduction doit être choisie
    explicitement — l'actuel `src/app/Sidebar.tsx` suit la liste CMM X.
 
-3. **Assets CMM X vs CMM 5.** Les 15 icônes extraites dans `src/cmm/icons/`
+3. **Assets CMM X vs CMM 5.** Les 15 icônes extraites dans `src/legacy/icons/`
    (notées « à retirer » dans `CLAUDE.md`) correspondent aux modules CMM X.
    Pour CMM 5, les icônes sont dans 10 bundles `fw-<Module>Module/` : jeu
    différent (ex. `fw-OrganizeModule/MyClutter_Disabled` plutôt que

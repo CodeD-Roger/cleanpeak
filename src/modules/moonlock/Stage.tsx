@@ -5,8 +5,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "../../bridge/api";
 import type { HardeningSetting } from "../../bridge/types";
-import { ScanButton } from "../../cmm5/ScanButton";
-import { Swap, minScan } from "../../cmm5/Swap";
+import { ScanButton } from "../../peak/ScanButton";
+import { Swap, minScan } from "../../peak/Swap";
 import { useI18n } from "../../i18n";
 import { useReducedMotion } from "../../motion-engine";
 import { LeavesHero, UmbrellaHero } from "./art";

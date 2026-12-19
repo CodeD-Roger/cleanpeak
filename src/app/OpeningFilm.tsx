@@ -1,4 +1,4 @@
-// Film d'ouverture de CleanMyMac 5 (bundle `Features_IntroFlow`, 8,7 s, recompressé à 2,4 Mo) : joué une
+// Film d'ouverture du modèle (bundle `Features_IntroFlow`, 8,7 s, recompressé à 2,4 Mo) : joué une
 // seule fois, au premier lancement. Il finit sur le fond violet vide où l'accueil arrive. Passer, Échap
 // ou une lecture impossible mènent toujours à l'accueil ; jamais joué en mouvement réduit.
 
@@ -6,8 +6,8 @@ import { useCallback, useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import film from "../assets/film/ouverture.mp4";
 
-const KEY = "cmm.film-vu";
-export const FILM_EVENT = "cmm:film";
+const KEY = "cleanpeak.film-vu";
+export const FILM_EVENT = "cleanpeak:film";
 
 export function filmDue(): boolean {
   if (typeof HTMLMediaElement === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches !== false) return false;

@@ -1,6 +1,6 @@
-// Hero fidèle CMM 5 — illustration centrale sous l'anneau de progression des 5 modules
+// Hero fidèle modèle — illustration centrale sous l'anneau de progression des 5 modules
 // portés (Smart Care, Cleanup, Protection, Performance, Applications). Les HEIF natifs du
-// bundle CMM 5 (`SmartCare_Intro.heif`, `JunkCleanup_Intro.heif` + `_ScanProgress.heif`, etc.)
+// bundle modèle (`SmartCare_Intro.heif`, `JunkCleanup_Intro.heif` + `_ScanProgress.heif`, etc.)
 // sont convertis en WebP + AVIF par `~/atelier/projet-nettoyeur/2026-12-17-heif-hero/outils/
 // convert.py` (WebView2 Windows ne lit pas HEIF). Deux calques `<picture>` empilés, crossfade
 // 490 ms `cubic-bezier(0.42,0,0.58,1)` entre les états intro ↔ scanning (jeton
@@ -8,17 +8,17 @@
 //
 // Position : calque de fond inséré DANS le conteneur ring (`.sc-ring`, `.pc-ring`, …). Le
 // canvas et le centre texte restent au-dessus via leur `z-index` propre (déjà posé dans
-// chaque CSS). Composition CMM 5 : illustration en fond, anneau de progression par-dessus.
+// chaque CSS). Composition modèle : illustration en fond, anneau de progression par-dessus.
 //
 // Accessibilité : décoratif (`aria-hidden`). Dimensions explicites (width/height) pour éviter
 // toute CLS au premier rendu. `prefers-reduced-motion` OU `motion-engine.useReducedMotion()`
 // → bascule instantanée, aucune transition opacity.
 //
-// Ratio : les HEIF CMM 5 sont carrés (400×400 ou 800×800) ; on les affiche en carré,
+// Ratio : les HEIF modèle sont carrés (400×400 ou 800×800) ; on les affiche en carré,
 // `object-fit: contain` au cas où un futur asset viendrait rectangulaire.
 //
 // Aucun filtre de teinte (`hue-rotate`, `color-mix`) appliqué : les HEIF portent déjà la
-// palette CMM 5 propre à chaque module, l'accent reste sur l'anneau et les CTA.
+// palette modèle propre à chaque module, l'accent reste sur l'anneau et les CTA.
 
 import { memo } from "react";
 import { useReducedMotion } from "../motion-engine";
@@ -53,7 +53,7 @@ import storageIntroAvif from "../assets/heroes/storage/intro.avif";
 import storageScanningWebp from "../assets/heroes/storage/scanning.webp";
 import storageScanningAvif from "../assets/heroes/storage/scanning.avif";
 
-// Télescope et Nettoyage cloud : accueil seulement (pas d'analyse côté Windows), HEIF CMM 5
+// Télescope et Nettoyage cloud : accueil seulement (pas d'analyse côté Windows), HEIF modèle
 // `SpaceLens_Intro.heif` / `CloudStorage_Intro.heif` convertis le 2026-12-18.
 import spaceLensIntroWebp from "../assets/heroes/spacelens/intro.webp";
 import spaceLensIntroAvif from "../assets/heroes/spacelens/intro.avif";
@@ -123,8 +123,8 @@ export interface HeroImageProps {
 export function assetForState(module: HeroModule, state: HeroState): HeroAsset {
   const bundle = HEROES[module];
   if (state === "scanning") return bundle.scanning;
-  // intro ET results → image d'introduction. Le HEIF CMM 5 ne distingue pas un état final
-  // dédié ; CMM 5 ramène l'illustration au calme une fois l'analyse terminée (confirmé sur
+  // intro ET results → image d'introduction. Le HEIF modèle ne distingue pas un état final
+  // dédié ; modèle ramène l'illustration au calme une fois l'analyse terminée (confirmé sur
   // vidéo 03, segment 54 s+). L'anneau superposé dessine 100 % en parallèle.
   return bundle.intro;
 }
@@ -172,7 +172,7 @@ function Layer({ asset, visible, transition, width, height }: LayerProps) {
 }
 
 /**
- * Hero CMM 5. Deux calques superposés (intro + scanning), crossfade 490 ms EaseInEaseOut.
+ * Hero modèle. Deux calques superposés (intro + scanning), crossfade 490 ms EaseInEaseOut.
  */
 function HeroImageInner({ module, state, size = 280, className }: HeroImageProps) {
   const reduced = useReducedMotion();

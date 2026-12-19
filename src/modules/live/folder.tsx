@@ -5,7 +5,7 @@ import { FolderOpen } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api } from "../../bridge/api";
 import { useStore } from "../../app/store";
-import { DropUp } from "../../cmm5/DropUp";
+import { DropUp } from "../../peak/DropUp";
 import { useI18n } from "../../i18n";
 
 export type FolderTarget = "home" | "picked";

@@ -8,9 +8,9 @@ import { api } from "../bridge/api";
 import type { AppRemoval, AppUpdate, AppUpdates, DeletionMode, InstalledApp } from "../bridge/types";
 import { outcomeComplete } from "../app/scanHealth";
 import { useStore } from "../app/store";
-import { Manager, type MItem } from "../cmm5/Manager";
-import type { Job } from "../cmm5/job";
-import { BULLET_ICONS } from "../cmm5/modules";
+import { Manager, type MItem } from "../peak/Manager";
+import type { Job } from "../peak/job";
+import { BULLET_ICONS } from "../peak/modules";
 import { Dialog, ErrorNote } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatInstallDate, formatNumber } from "../lib/format";
@@ -72,7 +72,7 @@ export function AppsManager({
     run({
       title: t("cm.ap.run"),
       text: t("cm.ap.runText"),
-      history: t("exec.history", { module: t("menu.cmm5.applications") }),
+      history: t("exec.history", { module: t("menu.peak.applications") }),
       rows: chosen.map((a) => ({ id: a.id, label: a.name, icon: icon("uninstaller"), detail: a.estimated_size != null ? formatBytes(a.estimated_size, locale) : undefined })),
       stop: () => {},
       go: async ({ set, stopped }) => {

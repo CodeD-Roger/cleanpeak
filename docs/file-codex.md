@@ -11,8 +11,8 @@ Un lot = une mission de revue ciblée (lecture seule). À cocher une fois la rev
 - [ ] Lot 7 — doublons et Corbeille pour fichiers personnels : `crates/core/src/personal.rs`, `Engine::recycle_personal`, `personal_trash` (src-tauri), `src/modules/Duplicates.tsx`, `src/modules/live/trash.tsx`
 - [ ] Lot 8 — restes d'applications : `crates/core/src/leftovers.rs`, `Engine::{find_leftovers,clean_leftovers,execute}`, `app_uninstall` / `leftovers_clean` (src-tauri), `src/modules/Leftovers.tsx`
 - [ ] Lot 9 — Entretien intelligent sur 5 modules : `src/smart-care/extras.ts`, `SmartCareView.tsx`
-- [ ] Lot 10 — Corbeille et journaux dans Nettoyage : `crates/platform/src/recycle.rs`, `recycle_bin_*` (`src-tauri/src/lib.rs`), `src/modules/cleanup-cmm5/RecycleBin.tsx`, règles `*_logs`
+- [ ] Lot 10 — Corbeille et journaux dans Nettoyage : `crates/platform/src/recycle.rs`, `recycle_bin_*` (`src-tauri/src/lib.rs`), `src/modules/cleanup-peak/RecycleBin.tsx`, règles `*_logs`
 - [ ] Lot 11 — Raccourcis et registre des restes : `crates/core/src/leftovers.rs` (`find_shortcuts`, `find_keys`), `crates/platform/src/registry.rs`, `shortcuts.rs`, `leftovers_clean`
 
 - Animations vidéo + Protection Moonlock (18/12) : relu par Codex, corrigé. À relire ensuite : scénarios ClamAV de
-  `tests/e2e/run.mjs` après leur premier passage en CI, focus clavier de `src/cmm5/Swap.tsx`.
+  `tests/e2e/run.mjs` après leur premier passage en CI, focus clavier de `src/peak/Swap.tsx`.

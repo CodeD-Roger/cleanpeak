@@ -1,5 +1,5 @@
 import { adjustedLevel } from "./storageChanges";
-// Télescope CMM 5 (kit `cmm.spaceLens.result.jpg`) : volume et contenu du dossier à gauche, fil
+// Télescope modèle (kit `spaceLens.result.jpg`) : volume et contenu du dossier à gauche, fil
 // d'Ariane et bulles proportionnelles à droite. Les fichiers du dossier ouvert se cochent un à un et
 // partent à la Corbeille après confirmation ; un dossier entier ne se supprime pas d'ici.
 

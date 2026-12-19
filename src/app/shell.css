@@ -1,8 +1,8 @@
-/* Shell CleanMyMac 5 — reproduction du kit presse officiel (2026-12-18).
+/* Shell modèle — reproduction du kit presse officiel (2026-12-18).
    Référence : fenêtre 1256 × 754 pt (captures `presse/kit/Screenshots/*.jpg`, 2512 × 1508 px
    Retina). Toutes les cotes sont en points de cette fenêtre, multipliés par --k : la mise en page
    garde ses proportions de 980 × 640 à 2560 × 1440. Détail des mesures et coordonnées sources :
-   docs/motion-design/mesures-kit-presse.md. Jetons de mouvement : src/cmm5/tokens.css. */
+   docs/motion-design/mesures-kit-presse.md. Jetons de mouvement : src/peak/tokens.css. */
 
 @font-face {
   font-family: "CP Inter";
@@ -17,7 +17,7 @@
   font-display: block;
 }
 /* Inter variable (OFL, src/assets/fonts/OFL-Inter.txt) : graisses 100..900 pour la typographie
-   CMM 5 (SF Pro Regular / Medium / Semibold : police Apple, non redistribuable sous Windows). */
+   modèle (SF Pro Regular / Medium / Semibold : police Apple, non redistribuable sous Windows). */
 @font-face {
   font-family: "CM Inter";
   src: url(../assets/fonts/inter-latin-wght.woff2) format("woff2");
@@ -253,7 +253,52 @@
 .cp-dot.cm-badge-progress {
   background: conic-gradient(#fff calc(var(--p, 0.08) * 360deg), #ffffff59 0);
 }
-/* Résultats prêts : point blanc (kit `cmm.<module>.scan.results.jpg`). */
+/* Avancement inconnu (recherche, installation…) : la part tourne au lieu de rester figée. */
+.cp-dot.cm-badge-turn {
+  animation: cp-dot-turn 1.6s linear infinite;
+}
+@keyframes cp-dot-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* Un autre module travaille : fond léger à sa couleur, sans le plein ni le liseré du module ouvert. */
+.cp-item.cp-busy:not(.active)::before {
+  background: color-mix(in srgb, var(--tint, #fff) 15%, transparent);
+}
+.cp-item.cp-busy:not(.active):hover::before {
+  background: color-mix(in srgb, var(--tint, #fff) 24%, transparent);
+}
+/* Terminé pendant qu'on était ailleurs, pas encore vu : même vert partout ; corail si ça a échoué. */
+.cp-dot:is(.cm-badge-unseen, .cm-badge-failed) {
+  background: radial-gradient(circle at 40% 35%, #b6ffd9, #2fe08d);
+  box-shadow:
+    0 0 0 calc(2 * var(--pt)) #ffffff4d,
+    0 0 calc(10 * var(--pt)) #2fe08db3;
+  animation: cp-dot-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.cp-dot.cm-badge-failed {
+  background: radial-gradient(circle at 40% 35%, #ffc2b0, #ff6b4a);
+  box-shadow:
+    0 0 0 calc(2 * var(--pt)) #ffffff4d,
+    0 0 calc(10 * var(--pt)) #ff6b4ab3;
+}
+@keyframes cp-dot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-dot:is(.cm-badge-unseen, .cm-badge-failed) {
+    animation: none;
+  }
+  /* Seul signe que le travail avance : il tourne encore, lentement. */
+  .cp-dot.cm-badge-turn {
+    animation-duration: 5s;
+  }
+}
+/* Résultats prêts : point blanc (kit `<module>.scan.results.jpg`). */
 .cp-dot.cm-badge-ready {
   background: #f4efff;
 }
@@ -334,7 +379,7 @@
   pointer-events: none;
   animation: cm-fade-in var(--cm-window-dur) var(--cm-window-ease) both;
 }
-/* Réglages et raccourcis Windows (sans équivalent CMM 5) : en haut à droite, discrets. */
+/* Réglages et raccourcis Windows (sans équivalent modèle) : en haut à droite, discrets. */
 .cm-tools {
   display: flex;
   align-items: center;
@@ -428,7 +473,7 @@
 .cp-view-hero {
   overflow: hidden;
 }
-/* Vues Windows sans équivalent CMM 5 (Réglages, Quarantaine, Surveillance) : page classique
+/* Vues Windows sans équivalent modèle (Réglages, Quarantaine, Surveillance) : page classique
    sur son fond de thème, sous la barre de titre. */
 .cp-view.main {
   margin-top: calc(55 * var(--pt));

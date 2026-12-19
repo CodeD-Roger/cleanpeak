@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import rust from "../../crates/core/src/rules.rs?raw";
-import { groupForRule } from "../modules/cleanup-cmm5/groups";
+import { groupForRule } from "../modules/cleanup-peak/groups";
 import { en } from "./en";
 import { fr } from "./fr";
 

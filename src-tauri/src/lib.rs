@@ -2010,7 +2010,7 @@ pub fn run() {
         .setup(move |app| {
             // Garde-fou : la fenêtre ne charge que le contenu local embarqué.
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.set_title("CleanMyMac");
+                let _ = w.set_title("CleanPeak");
             }
             spawn_watch(app.handle().clone(), app.state::<AppState>().0.clone());
             if tray {

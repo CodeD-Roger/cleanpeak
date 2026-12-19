@@ -1,17 +1,17 @@
 import { useAnalysis, type Analysis } from "../../app/analyses";
-// Module CMM 5 branché sur le moteur : accueil (`ModuleIntro`) → analyse (illustration, bouton Stop)
+// Module modèle branché sur le moteur : accueil (`ModuleIntro`) → analyse (illustration, bouton Stop)
 // → résultats (cartes, `Board`) → examen détaillé (liste). Les données sont réelles ; une erreur du
 // moteur est affichée, jamais remplacée par une liste vide. Fonction absente du système : bouton
 // désactivé, avec le motif.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../../app/store";
-import { useChrome, type ChromeSpec } from "../../cmm5/chrome";
-import { ModuleIntro } from "../../cmm5/ModuleIntro";
-import { ScanButton } from "../../cmm5/ScanButton";
-import { INTROS, type Cmm5Module } from "../../cmm5/modules";
-import { JobCard, type Job } from "../../cmm5/job";
-import { ScanHero, Swap, minScan } from "../../cmm5/Swap";
+import { useChrome, type ChromeSpec } from "../../peak/chrome";
+import { ModuleIntro } from "../../peak/ModuleIntro";
+import { ScanButton } from "../../peak/ScanButton";
+import { INTROS, type PeakModule } from "../../peak/modules";
+import { JobCard, type Job } from "../../peak/job";
+import { ScanHero, Swap, minScan } from "../../peak/Swap";
 import type { HeroModule } from "../../components/HeroImage";
 import { ApiError } from "../../bridge/api";
 import { useI18n } from "../../i18n";
@@ -27,7 +27,7 @@ export interface DetailControl {
 }
 
 export interface LiveModuleProps<T> {
-  module: Cmm5Module;
+  module: PeakModule;
   entry: Analysis<T>;
   restartBlocked?: boolean;
   hero: HeroModule;
@@ -85,7 +85,15 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
     memo.current.clear();
   }, [phase.s]);
 
-  const start = () => entry.start(load, { restart: true, minimum: minScan(reduced), stop });
+  /** Analyse lancée d'ici, et non par l'Entretien intelligent qui partage ces lectures. */
+  const [own, setOwn] = useState(false);
+  useEffect(() => {
+    if (phase.s !== "scanning") setOwn(false);
+  }, [phase.s]);
+  const start = () => {
+    entry.start(load, { restart: true, minimum: minScan(reduced), stop });
+    setOwn(true);
+  };
   const onStop = entry.stop;
   const update = (f: (data: T) => T) => entry.update(f);
 
@@ -108,6 +116,7 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
           analysedAt: !acting && !review ? entry.at : undefined,
           title: spec ? t(spec.titleKey) : undefined,
           badge: s === "scanning" || inner || (acting && !acting.ended) ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
+          quiet: s === "scanning" && !own,
           back:
             s === "scanning" || acting
               ? undefined

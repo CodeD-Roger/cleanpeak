@@ -2,6 +2,7 @@ import { StrictMode, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/app.css";
 import { isTauri } from "./bridge/api";
+import { renameOldKeys } from "./app/oldNames";
 
 // Même page pour deux fenêtres : l'application, et le menu près de l'horloge (`#menu` en développement).
 async function view(): Promise<ReactElement> {
@@ -14,6 +15,13 @@ async function view(): Promise<ReactElement> {
   }
   const { App } = await import("./app/App");
   return <App />;
+}
+
+try {
+  renameOldKeys();
+} catch (e) {
+  // Préférences d'origine au pire : l'application démarre quand même.
+  console.error("anciennes préférences non reprises", e);
 }
 
 const root = document.getElementById("root")!;

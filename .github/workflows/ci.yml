@@ -120,9 +120,9 @@ jobs:
           $p = Start-Process $setup.FullName -ArgumentList "/S" -PassThru -Wait
           "Code de sortie de l'installateur : $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "installation échouée" }
-          # Dossier d'installation = productName (« CleanMyMac » depuis le 2026-12-17) ;
+          # Dossier d'installation = productName ;
           # le nom de l'exe suit productName ou le crate selon Tauri : on prend tout .exe hors désinstalleur.
-          $dirs = "CleanMyMac", "CleanPeak" | ForEach-Object { "$env:LOCALAPPDATA\$_", "$env:LOCALAPPDATA\Programs\$_" }
+          $dirs = "CleanPeak" | ForEach-Object { "$env:LOCALAPPDATA\$_", "$env:LOCALAPPDATA\Programs\$_" }
           $exe = Get-ChildItem $dirs -Filter *.exe -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
           if (-not $exe) { Get-ChildItem $dirs -Recurse -ErrorAction SilentlyContinue | Format-Table FullName; throw "exécutable introuvable après installation" }
           "Installé : $($exe.FullName)"
@@ -157,9 +157,37 @@ jobs:
       - name: Initialiser la Corbeille, installer l'application
         shell: pwsh
         run: |
+          # Comme chez un utilisateur : la dernière version publiée sous l'ancien nom (0.2.71), puis la mise à jour.
+          # L'ancienne doit disparaître (dossier, entrée de désinstallation, raccourcis), les données rester.
+          $before = "CleanPeak_0.2.71_x64-setup.exe"
+          Invoke-WebRequest "https://github.com/CodeD-Roger/cleanpeak-releases/releases/download/v0.2.71/$before" -OutFile $before
+          $p = Start-Process "$PWD\$before" -ArgumentList "/S" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "installation de la version précédente échouée" }
+          $un = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
+          $old = Get-ChildItem $un | Where-Object { $_.GetValue("MainBinaryName") -eq "cleanpeak.exe" }
+          if (@($old).Count -ne 1) { throw "version précédente non inscrite" }
+          $oldName = $old.PSChildName; $oldDir = "$env:LOCALAPPDATA\$oldName"
+          if (-not (Test-Path "$oldDir\cleanpeak.exe")) { throw "version précédente absente" }
+          $links = { Get-ChildItem ([Environment]::GetFolderPath("Desktop")), ([Environment]::GetFolderPath("Programs")) -Recurse -Filter *.lnk |
+            Where-Object { (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName).TargetPath -like "*\cleanpeak.exe" } }
+          $n = @(& $links).Count
+          "Avant : $oldName, $n raccourci(s)"
+          $data = "$env:LOCALAPPDATA\CleanPeakData"; New-Item -ItemType Directory -Force $data | Out-Null; "x" | Out-File "$data\temoin.txt"
           $setup = Get-ChildItem dist-release/*-setup.exe | Select-Object -First 1
-          $p = Start-Process $setup.FullName -ArgumentList "/S" -PassThru -Wait
+          $p = Start-Process $setup.FullName -ArgumentList "/S", "/UPDATE" -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "installation échouée" }
+          $now = @(& $links)
+          $now | ForEach-Object { "Après : $($_.FullName)" }
+          if (Test-Path $oldDir) { Get-ChildItem $oldDir -Recurse; throw "ancien dossier encore là" }
+          if (Test-Path "$un\$oldName") { throw "ancienne entrée de désinstallation encore là" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\CleanPeak\cleanpeak.exe")) { throw "nouvelle version absente" }
+          if ($n -lt 1 -or $now.Count -ne $n) { throw "raccourcis : $n avant, $($now.Count) après" }
+          foreach ($l in $now) {
+            $to = (New-Object -ComObject WScript.Shell).CreateShortcut($l.FullName).TargetPath
+            if ($l.BaseName -ne "CleanPeak" -or $to -ne "$env:LOCALAPPDATA\CleanPeak\cleanpeak.exe") { throw "raccourci $($l.Name) -> $to" }
+          }
+          if (-not (Test-Path "$data\temoin.txt")) { throw "données touchées" }
+          Remove-Item "$data\temoin.txt"
           $f = Join-Path $env:TEMP "init-corbeille.txt"; "x" | Out-File $f
           Add-Type -AssemblyName Microsoft.VisualBasic
           [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin')
@@ -182,7 +210,7 @@ jobs:
         shell: pwsh
         timeout-minutes: 24
         run: |
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\CleanMyMac" -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\CleanPeak" -Filter *.exe | Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
           $env:APP_BIN = $exe.FullName
           $env:NATIVE_DRIVER = "$PWD\driver\msedgedriver.exe"
           node tests/e2e/run.mjs
@@ -274,7 +302,7 @@ jobs:
         run: |
           set -euo pipefail
           B=target/aarch64-apple-darwin/release/bundle/macos
-          # Nom de l'archive = productName (« CleanMyMac » depuis le 2026-12-17)
+          # Nom de l'archive = productName
           TGZ=$(find "$B" -maxdepth 1 -name "*.app.tar.gz" | head -1)
           [ -n "$TGZ" ] || { echo "::error::archive macOS introuvable"; ls -la "$B"; exit 1; }
           [ -s "$TGZ.sig" ] || { echo "::error::archive macOS non signée"; exit 1; }

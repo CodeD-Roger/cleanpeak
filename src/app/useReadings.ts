@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { api } from "../bridge/api";
-import { useChrome } from "../cmm5/chrome";
+import { useChrome } from "../peak/chrome";
 import { useI18n } from "../i18n";
 import { useAnalysis } from "./analyses";
 import { useStore } from "./store";

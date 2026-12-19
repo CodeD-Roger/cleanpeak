@@ -20,7 +20,7 @@ export const PHASE_REST = 0.225;
 export const PHASE_WAVE_END = 0.89;
 const SETTLE_MS = 720;
 const HOLD_BEFORE_RESULTS_MS = 650;
-/** Arc : `CABasicAnimation("strokeEnd")` de CMProgressIndicator (binaire CMM), 0,389 s EaseInEaseOut. */
+/** Arc : `CABasicAnimation("strokeEnd")` de CMProgressIndicator (binaire modèle), 0,389 s EaseInEaseOut. */
 const STROKE_END_MS = 389;
 
 export function scanPhase(display: number): number {

@@ -245,7 +245,7 @@
 }
 
 /* Couche de fond de l'anneau : piste en pointillés sous l'arc, un tour en 20 s linéaire, sans fin
-   (`rotationAnimation` de CMProgressIndicator, binaire CMM : 0 → 2π, 20 s, repeatCount ∞).
+   (`rotationAnimation` de CMProgressIndicator, binaire modèle : 0 → 2π, 20 s, repeatCount ∞).
    z-index -1 : peinte dans le contexte de .ss, au-dessus du fond, sous l'anneau blanc et l'arc. */
 .ss-orbit {
   position: absolute;

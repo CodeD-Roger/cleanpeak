@@ -136,7 +136,7 @@ export function springToCss(p: SpringParams, eps = 0.001, cut?: SpringCut): { ea
 }
 
 /**
- * Courbes de Core Animation (`kCAMediaTimingFunction…`, Apple), en CSS. Le binaire CMM n'emploie
+ * Courbes de Core Animation (`kCAMediaTimingFunction…`, Apple), en CSS. Le binaire modèle n'emploie
  * que celles-ci, aucune Bézier personnalisée (timing-analysis.md §6) : « EaseInEaseOut » du binaire
  * = `caEaseInOut`.
  */
@@ -157,7 +157,7 @@ export type CurveName = keyof typeof curves;
 
 /**
  * Entrée d'un item de résultat : `CASpringAnimation("transform.scale")` de
- * `SmartScanItemViewController` (binaire CMM) : 0 → 1, 0,5 s, damping 16, EaseInEaseOut.
+ * `SmartScanItemViewController` (binaire modèle) : 0 → 1, 0,5 s, damping 16, EaseInEaseOut.
  * Raideur et masse ne sont pas dans le binaire : défauts de Core Animation (100, 1), soit
  * ζ = 0,8 et ~1,5 % de dépassement, coupé à 500 ms.
  */

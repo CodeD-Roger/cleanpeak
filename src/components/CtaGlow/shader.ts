@@ -1,5 +1,5 @@
-// Vague 5 — portage WebGL 2 du shader Metal `CMM5UbiquitousButton` (CMM 5.6.1).
-// Reverse complet : voir `docs/motion-design/shaders-cmm5.md` §7. Le pipeline Metal
+// Vague 5 — portage WebGL 2 du shader Metal `UbiquitousButton` (modèle).
+// Reverse complet : voir `docs/motion-design/shaders-v5.md` §7. Le pipeline Metal
 // (3 passes compute/fragment : `compute_mask` → `radial_direction_blur` → `radial_spin_blur`
 // → composite `fragment_main`) est replié en une seule passe fragment WebGL 2 : chaque
 // échantillonnage de « texture source » est remplacé par la fonction procédurale `aurora`
@@ -34,12 +34,12 @@ uniform float u_time;                // secondes
 uniform vec2  u_canvas;              // pixels (largeur, hauteur du canvas)
 uniform vec3  u_accent;              // couleur linéaire (sRGB approchée)
 uniform float u_sigma;               // écart-type gaussien (coord normalisée)
-uniform float u_directionPower;      // CMM 5 : direction_blur_power
-uniform float u_spinPower;           // CMM 5 : spin_blur_power (radians)
-uniform int   u_dirSamples;          // CMM 5 : direction_blur_sampling_count (≤ 16)
-uniform int   u_spinSamples;         // CMM 5 : spin_blur_sampling_count   (≤ 16)
-uniform float u_noisePower;          // CMM 5 : noisePower (quand noiseOn=1)
-uniform float u_timeMultiplier;      // CMM 5 : timeMultiplier (vitesse de rotation)
+uniform float u_directionPower;      // modèle : direction_blur_power
+uniform float u_spinPower;           // modèle : spin_blur_power (radians)
+uniform int   u_dirSamples;          // modèle : direction_blur_sampling_count (≤ 16)
+uniform int   u_spinSamples;         // modèle : spin_blur_sampling_count   (≤ 16)
+uniform float u_noisePower;          // modèle : noisePower (quand noiseOn=1)
+uniform float u_timeMultiplier;      // modèle : timeMultiplier (vitesse de rotation)
 uniform float u_motion;              // 1.0 normal, 0.0 reduced-motion (gèle t)
 
 // Hash 2D déterministe (grain fin, pas un bruit cohérent). Suffit pour noisePower bas.
@@ -54,7 +54,7 @@ float hash(vec2 p) {
 vec3 aurora(vec2 off, float t) {
   float r = length(off);
   float a = atan(off.y, off.x);
-  // Coeur : décroissance exponentielle rapide (sigma CMM 5).
+  // Coeur : décroissance exponentielle rapide (sigma modèle).
   float core = exp(-(r * r) / max(u_sigma * u_sigma, 1e-4));
   // Deux lobes qui tournent avec u_timeMultiplier (cf. air.fast_sin / air.fast_cos du Metal).
   float lobe1 = 0.5 + 0.5 * sin(a * 2.0 + t * u_timeMultiplier);
@@ -116,7 +116,7 @@ void main() {
 
   // Masque analytique : halo circulaire qui s'éteint au bord du canvas. Le bouton (HTML) est
   // dessiné par-dessus par le navigateur ; on n'a pas à retrancher sa silhouette.
-  // Intensité globale calée faible (mesure vidéo : le halo CMM 5 est discret, il souligne
+  // Intensité globale calée faible (mesure vidéo : le halo modèle est discret, il souligne
   // le bouton, il ne l'éclaire pas comme un phare). Pic d'alpha ≈ 0,35 au centre.
   float falloff = smoothstep(1.0, 0.1, dirLen);             // 1 au centre, 0 au bord
   float alpha = clamp(falloff, 0.0, 1.0) * 0.35;

@@ -1,7 +1,7 @@
 // Contrôleur Smart Care — machine d'états indépendante de l'interface.
 //
-// Équivalent fonctionnel du contrôleur Smart Scan (CMM X) adapté à Smart Care (CMM 5) :
-//   intro → scanning → results. CMM 5 ajoute une subtilité : Smart Care orchestre des
+// Équivalent fonctionnel du contrôleur Smart Scan (modèle) adapté à Smart Care (modèle) :
+//   intro → scanning → results. modèle ajoute une subtilité : Smart Care orchestre des
 //   sous-analyses (Junk, Applications, Performance, Protection — spec §1.7). Le sous-
 //   titre affiché pendant la progression suit le `rule_id` courant (bascule en 490 ms).
 //

@@ -1,0 +1,369 @@
+/* Chorégraphie modèle relevée sur la démonstration 1080p 30 i/s (±33 ms),
+   docs/motion-design/timings-video-v5.md. `.mv` = élément qui part et arrive ; --mv-i = rang
+   (l'illustration part la première, le texte 60 ms après). */
+
+:root {
+  --mv-out-dur: 230ms;
+  --mv-out-ease: cubic-bezier(0.5, 0, 0.9, 0.6);
+  --mv-in-dur: 280ms;
+  --mv-in-ease: cubic-bezier(0.1, 0.6, 0.3, 1);
+  --mv-in-delay: 310ms;
+  --mv-step: 50ms;
+  --mv-up: calc(-72 * var(--pt, 1px));
+  --mv-down: calc(54 * var(--pt, 1px));
+  --mv-blur: 14px;
+}
+
+.sw-root,
+.sw {
+  position: absolute;
+  inset: 0;
+}
+.sw {
+  isolation: isolate;
+}
+.sw-out {
+  z-index: 2;
+  pointer-events: none;
+}
+
+@keyframes mv-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--mv-up));
+    filter: blur(var(--mv-blur));
+  }
+}
+@keyframes mv-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--mv-down));
+    filter: blur(var(--mv-blur));
+  }
+}
+@keyframes mv-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mv-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Entrée : dans un module (écran suivant) ou par la barre latérale (premier écran de la vue). */
+.sw-slide:not(.sw-out) .mv,
+.sw-morph:not(.sw-out) .mv,
+.cp-view-in .sw-first .mv,
+.cp-view-in .mv-solo .mv {
+  animation: mv-in var(--mv-in-dur) var(--mv-in-ease) calc(var(--mv-in-delay) + var(--mv-i, 0) * var(--mv-step)) both;
+}
+/* Sortie. */
+.sw-out.sw-slide .mv,
+.sw-out.sw-morph .mv,
+.cp-view-out .sw .mv,
+.cp-view-out .mv-solo .mv {
+  animation: mv-out var(--mv-out-dur) var(--mv-out-ease) calc(var(--mv-i, 0) * var(--mv-step)) both;
+}
+/* Illustration partagée accueil → analyse : celle qui part s'efface d'un coup, l'autre glisse. */
+.sw-out.sw-morph [data-morph] {
+  visibility: hidden;
+}
+/* Bouton rond : il reste en place, la nouvelle couleur apparaît sous l'ancienne. */
+.sw-out .cm-scan,
+.cp-view-out .cm-scan {
+  animation: mv-fade-out 170ms linear both;
+}
+
+/* Feuille d'examen : l'écran d'en dessous s'efface, la liste arrive en fin d'ouverture. */
+.sw-out.sw-zoom {
+  z-index: 0;
+  animation: mv-fade-out 170ms linear both;
+}
+.sw-zoom:not(.sw-out),
+.sw-out:is(.sw-unzoom, .sw-card) {
+  z-index: 3;
+}
+.sw-zoom:not(.sw-out) [data-sheet] > * {
+  animation: mv-fade-in 160ms linear 90ms both;
+}
+/* La barre latérale, le bouton et le reste de la feuille ne glissent pas : seule la feuille bouge. */
+.sw-unzoom:not(.sw-out),
+.sw-card:not(.sw-out) {
+  animation: mv-fade-in 190ms linear both;
+}
+[data-sheet] {
+  will-change: transform, opacity;
+}
+
+/* Feuille d'examen : claire comme dans la démonstration (violet sélection, cases magenta), ou
+   sombre quand l'utilisateur a choisi le thème sombre. */
+.cm-sheet.cm-sheet {
+  color-scheme: light;
+  --bg: #fff;
+  --bg-elev: #fff;
+  --bg-sunken: #f6f3f8;
+  --surface: #fff;
+  --surface-hover: #f3eef6;
+  --line: #0000001a;
+  --line-strong: #00000038;
+  --text: #1f1a26;
+  --text-muted: #5c5566;
+  --text-faint: #736c7d;
+  --accent: #b5179e;
+  --accent-strong: #93107f;
+  --accent-ink: #fff;
+  --accent-soft: #b5179e1f;
+  --sheet-pick: linear-gradient(90deg, #d9bdf5, #ead9fb);
+  --warn: #8a4b00;
+  --warn-soft: #f59e0b24;
+  --danger: #c01f1f;
+  --danger-soft: #dc262618;
+  --ok: #157a3a;
+  --ok-soft: #16a34a1f;
+  --focus: 0 0 0 3px #b5179e59;
+  background: var(--bg);
+  color: var(--text);
+  border-radius: calc(14 * var(--pt, 1px));
+  box-shadow: 0 calc(12 * var(--pt, 1px)) calc(50 * var(--pt, 1px)) #00000047;
+}
+[data-theme="dark"] .cm-sheet.cm-sheet {
+  color-scheme: dark;
+  --bg: #241d2e;
+  --bg-elev: #2c2438;
+  --bg-sunken: #1e1827;
+  --surface: #322940;
+  --surface-hover: #3a304a;
+  --line: #ffffff1f;
+  --line-strong: #ffffff4d;
+  --text: #f5f1fa;
+  --text-muted: #c3bacf;
+  --text-faint: #a79db6;
+  --accent: #d63ac0;
+  --accent-strong: #f07fe0;
+  --accent-soft: #d63ac033;
+  --sheet-pick: linear-gradient(90deg, #6b3f96, #55357a);
+  --warn: #ffd978;
+  --danger: #ffb4b4;
+  --ok: #a8f5c0;
+}
+.wm.cm-sheet {
+  inset: 0 calc(8 * var(--pt, 1px)) calc(8 * var(--pt, 1px)) 0;
+  padding-top: calc(55 * var(--pt, 1px));
+}
+.wm.cm-sheet input[type="checkbox"] {
+  border-color: var(--line-strong);
+  background-color: var(--surface);
+}
+.wm.cm-sheet input[type="checkbox"]:checked {
+  border-color: transparent;
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 7.5l3 3 6-7'/%3E%3C/svg%3E");
+}
+.wm.cm-sheet input[type="checkbox"]:focus-visible {
+  outline-color: var(--accent);
+}
+.wm.cm-sheet .wm-switch[aria-checked="false"] {
+  background: var(--line-strong);
+}
+.cm-titlebar :is(.cm-back, .cm-wtitle, .cm-tool) {
+  transition: color 170ms linear;
+}
+[data-theme="light"] .cm-sheeted .cm-titlebar :is(.cm-back, .cm-wtitle, .cm-tool) {
+  color: #2a2333;
+}
+[data-theme="light"] .cm-sheeted .cm-titlebar :is(.cm-back, .cm-tool):hover {
+  background: #0000000f;
+}
+
+/* Illustration d'analyse. */
+.sw-hero {
+  position: absolute;
+}
+.sw-rock {
+  position: absolute;
+  inset: 0;
+  animation: sw-rock 5.6s cubic-bezier(0.42, 0, 0.58, 1) 460ms infinite;
+}
+.sw-hero .hero-img {
+  width: 100% !important;
+  height: 100% !important;
+}
+@keyframes sw-rock {
+  0%,
+  100% {
+    transform: perspective(900px) rotateX(0deg) rotateY(0deg) scale(1);
+  }
+  22% {
+    transform: perspective(900px) rotateX(20deg) rotateY(-15deg) rotateZ(-3deg) scale(1.06);
+  }
+  50% {
+    transform: perspective(900px) rotateX(-7deg) rotateY(3deg) rotateZ(1deg) scale(1.09);
+  }
+  76% {
+    transform: perspective(900px) rotateX(17deg) rotateY(17deg) rotateZ(4deg) scale(1.06);
+  }
+}
+
+/* Fond de fenêtre pendant une analyse : la lumière tourne dans le sens inverse des aiguilles d'une
+   montre, un tour en ≈ 18 s (points clairs relevés sur quatre bords, 436 → 454 s de la vidéo). */
+.cm-drift {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150vmax;
+  height: 150vmax;
+  margin: -75vmax 0 0 -75vmax;
+  opacity: 0;
+  background:
+    radial-gradient(34% 34% at 76% 50%, #ffffff47, transparent 100%),
+    radial-gradient(38% 38% at 24% 50%, #00000066, transparent 100%);
+  mix-blend-mode: soft-light;
+  transition: opacity 900ms linear;
+  animation: cm-drift 18s linear infinite paused;
+}
+.cm-scanning .cm-drift {
+  opacity: 1;
+  animation-play-state: running;
+}
+@keyframes cm-drift {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+/* Machine modeste (gouverneur de qualité) : mêmes trajets, sans flou. */
+.cm-lowfx {
+  --mv-blur: 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mv,
+  .sw,
+  .sw *,
+  .sw-rock,
+  .cm-drift,
+  .cm-scan {
+    animation: none !important;
+  }
+  .cm-drift {
+    display: none;
+  }
+}
+
+/* Mention démo : pas de doublon pendant un passage. */
+.sw-out .cm-demo,
+.sw-out .cc5-demo {
+  display: none;
+}
+
+/* ---- Film d'ouverture et arrivée de l'accueil (démonstration, 2 min 13 s) ------------------- */
+.cm-film {
+  position: fixed;
+  inset: 0;
+  background: #1a0545;
+}
+.cm-film video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cm-film button {
+  position: absolute;
+  right: 24px;
+  bottom: 22px;
+  padding: 8px 18px;
+  border: 1px solid #ffffff33;
+  border-radius: 10px;
+  background: #00000040;
+  color: #ffffffd9;
+  font: 600 14px "CM Inter", "Segoe UI", sans-serif;
+  cursor: pointer;
+  animation: mv-fade-in 400ms linear 1.2s both;
+}
+.cm-film button:is(:hover, :focus-visible) {
+  background: #ffffff2e;
+  color: #fff;
+}
+@keyframes cm-land {
+  from {
+    opacity: 0;
+    transform: perspective(1100px) translate3d(calc(120 * var(--pt)), calc(26 * var(--pt)), -380px) rotateY(-58deg) rotateZ(7deg);
+    filter: blur(10px);
+  }
+  55% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes cm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+.cm-arriving .cm-intro-hero {
+  animation: cm-land 560ms cubic-bezier(0.15, 0.7, 0.25, 1) 60ms both;
+}
+.cm-arriving :is(.cp-side, .cm-titlebar, .cm-intro-text, .cm-demo) {
+  animation: mv-fade-in 300ms linear 720ms both;
+}
+.cm-arriving .cm-scan {
+  animation: cm-pop 320ms cubic-bezier(0.3, 0, 0.3, 1) 1.15s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-film button {
+    animation: none;
+  }
+}
+
+[data-sheet]:focus { outline: none; }
+
+/* ---- Essuie-glace de l'écran bleu (Wiper.tsx) ------------------------------------------------ */
+.wp {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.wp[data-ready] {
+  visibility: visible;
+}
+/* L'image fixe s'efface derrière ses calques : deux bords translucides superposés fonceraient. */
+.cm-intro-hero:has(> .wp[data-ready]) > .hero-img {
+  visibility: hidden;
+}
+.wp img,
+.wp-glass,
+.wp-shade,
+.wp-dust {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.wp-arm,
+.wp-blade {
+  will-change: transform;
+}
+.wp-glass {
+  clip-path: polygon(2.5% 59.2%, 7.5% 41.5%, 15.7% 20.1%, 22.5% 16.4%, 48.5% 13.4%, 88.6% 11.1%, 95.2% 14.4%, 98.4% 56.2%, 95% 61.5%, 53.7% 62.6%, 7.1% 63.7%);
+}
+.wp-shade {
+  top: 5%;
+  opacity: 0;
+}
+.wp-shade img {
+  filter: brightness(0) invert(17%) sepia(95%) saturate(4200%) hue-rotate(222deg) blur(1px);
+}
+.wp-dust i {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #f1eaff, #d9ccff80 45%, transparent);
+  opacity: 0;
+}

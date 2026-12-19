@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../../app/store";
-import { useChrome } from "../../cmm5/chrome";
+import { useChrome } from "../../peak/chrome";
 import { useI18n } from "../../i18n";
 import { protectionData } from "../live/loaders";
 import { Security } from "../Security";

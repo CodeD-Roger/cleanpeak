@@ -33,7 +33,7 @@ tiennent de 980 × 640 à 2560 × 1440.
 
 Ajout Windows : raccourcis Quarantaine / Surveillance / Réglages à droite de la barre de titre (sans équivalent CMM 5).
 
-## 3. Écran d'accueil d'un module (`src/cmm5/ModuleIntro.tsx`, `cmm5.css`)
+## 3. Écran d'accueil d'un module (`src/peak/ModuleIntro.tsx`, `cmm5.css`)
 
 | Élément | Valeur |
 |---|---|
@@ -47,7 +47,7 @@ Ajout Windows : raccourcis Quarantaine / Surveillance / Réglages à droite de l
 
 Police : SF Pro n'est pas redistribuable sous Windows → Inter variable (OFL, `src/assets/fonts/`).
 
-## 4. Bouton universel (`src/cmm5/ScanButton.tsx`)
+## 4. Bouton universel (`src/peak/ScanButton.tsx`)
 
 | Élément | Valeur |
 |---|---|
@@ -69,7 +69,7 @@ Police : SF Pro n'est pas redistribuable sous Windows → Inter variable (OFL, `
 Écart assumé : la grille s'arrête à 126 pt du bas (au lieu de 72 / 84) et commence à 150 pt aux
 résultats, parce que le bouton reste entier dans la fenêtre Windows au lieu de déborder.
 
-## 6. Fonds de fenêtre (`src/cmm5/tokens.css`)
+## 6. Fonds de fenêtre (`src/peak/tokens.css`)
 
 Grille 6 × 4 de médianes 24 × 24 px relevée dans chaque capture (outil `fond.py` de
 `~/atelier/projet-nettoyeur/2026-12-18-fidelite-visuelle/outils/`), hors illustration et texte.

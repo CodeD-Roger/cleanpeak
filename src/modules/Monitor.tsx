@@ -43,7 +43,7 @@ export function Monitor() {
   const memPct = snap ? percent(snap.memory_used, snap.memory_total) : null;
   return (
     <div className="page">
-      {/* Pas d'équivalent CMM X : la surveillance n'existe pas dans CMM. Pas d'icône, accent neutre. */}
+      {/* Pas d'équivalent modèle : la surveillance n'existe pas dans modèle. Pas d'icône, accent neutre. */}
       <PageHead title={t("monitor.title")} sub={t("monitor.subtitle")} />
       {error ? <ErrorNote error={error} /> : null}
       {!snap ? (

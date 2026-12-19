@@ -3,7 +3,7 @@ import { api } from "../../bridge/api";
 import type { VpnLocation, VpnProvider, VpnProviderId, VpnStatus } from "../../bridge/types";
 import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
-import { ScanButton } from "../../cmm5/ScanButton";
+import { ScanButton } from "../../peak/ScanButton";
 import "./vpn.css";
 
 const unknown: VpnStatus = { state: "unknown", observed_since: null };

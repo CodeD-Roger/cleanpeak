@@ -1,5 +1,5 @@
-/* Vague 5 — flou radial animé derrière le bouton CTA, portage du shader Metal CMM 5
-   `CMM5UbiquitousButton`. Le composant `<CtaGlow>` est un wrapping span qui enveloppe le
+/* Vague 5 — flou radial animé derrière le bouton CTA, portage du shader Metal modèle
+   `UbiquitousButton`. Le composant `<CtaGlow>` est un wrapping span qui enveloppe le
    bouton primaire : canvas en calque de fond (pointer-events:none) + bouton par-dessus. */
 
 .cta-glow-root {
