@@ -25,6 +25,8 @@ pub enum Category {
     AppCaches,
     CrashReports,
     BrowserCaches,
+    /// Historique et cookies : jamais cochés d'avance.
+    BrowserTraces,
     Logs,
 }
 

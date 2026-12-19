@@ -56,6 +56,7 @@ fn main() {
     std::fs::create_dir_all(&temp).unwrap();
     let engine = Engine::new(
         Roots {
+            roaming_app_data: None,
             local_app_data: Some(lad.clone()),
             temp: Some(temp),
         },

@@ -11,23 +11,29 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Clone, Debug, Default)]
 pub struct Roots {
     pub local_app_data: Option<PathBuf>,
+    pub roaming_app_data: Option<PathBuf>,
     pub temp: Option<PathBuf>,
 }
 
 impl Roots {
-    /// Résout une racine de règle, **strictement** : chaque composant sous `%LOCALAPPDATA%`
+    /// Résout une racine de règle, **strictement** : chaque composant sous `%LOCALAPPDATA%` (ou `%APPDATA%`)
     /// doit être un dossier ordinaire (ni jonction, ni lien, ni point de montage), et la racine
     /// canonique doit être exactement le sous-dossier attendu. `%TEMP%` n'est accepté que s'il
     /// est exactement `%LOCALAPPDATA%\Temp`. `None` = non pris en charge ici.
     pub fn resolve(&self, kind: RootKind) -> Option<PathBuf> {
-        let lad_raw = self.local_app_data.as_ref()?;
+        let lad_raw = match kind {
+            RootKind::RoamingAppData(_) => self.roaming_app_data.as_ref()?,
+            _ => self.local_app_data.as_ref()?,
+        };
         let lad_meta = std::fs::symlink_metadata(lad_raw).ok()?;
         if safefs::kind_of(&lad_meta) != FileKind::Directory {
             return None;
         }
         let lad = std::fs::canonicalize(lad_raw).ok()?;
         let parts: Vec<&str> = match kind {
-            RootKind::LocalAppData(sub) => sub.split('\\').collect(),
+            RootKind::LocalAppData(sub) | RootKind::RoamingAppData(sub) => {
+                sub.split('\\').collect()
+            }
             RootKind::UserTemp => {
                 let temp = std::fs::canonicalize(self.temp.as_ref()?).ok()?;
                 let expected = lad.join("Temp");
@@ -63,6 +69,7 @@ impl Roots {
         match kind {
             RootKind::UserTemp => "%TEMP%".into(),
             RootKind::LocalAppData(sub) => format!("%LOCALAPPDATA%\\{sub}"),
+            RootKind::RoamingAppData(sub) => format!("%APPDATA%\\{sub}"),
         }
     }
 }

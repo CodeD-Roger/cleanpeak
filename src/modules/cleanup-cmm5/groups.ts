@@ -77,7 +77,7 @@ export const CLEANUP_GROUPS: readonly CleanupGroup[] = [
     category: "system_junk",
     labelKey: "cc5.group.system_junk_app_caches",
     descriptionKey: "cc5.group.system_junk_app_caches.desc",
-    backendRuleIds: ["d3d_shader_cache", "nvidia_shader_cache", "nvidia_gl_cache", "amd_shader_cache", "npm_cache", "pip_cache"],
+    backendRuleIds: ["d3d_shader_cache", "nvidia_shader_cache", "nvidia_gl_cache", "amd_shader_cache", "discord_cache", "slack_cache", "teams_cache", "teams_classic_cache", "vscode_cache", "spotify_cache", "steam_web_cache", "adobe_media_cache", "npm_cache", "yarn_cache", "pip_cache", "nuget_cache", "go_cache"],
   },
   {
     // Ajout Windows : CMM range les caches de navigateurs dans « User Cache ».
@@ -85,7 +85,15 @@ export const CLEANUP_GROUPS: readonly CleanupGroup[] = [
     category: "system_junk",
     labelKey: "cc5.group.system_junk_browser_caches",
     descriptionKey: "cc5.group.system_junk_browser_caches.desc",
-    backendRuleIds: ["chrome_cache", "edge_cache", "brave_cache", "firefox_cache"],
+    backendRuleIds: ["chrome_cache", "edge_cache", "brave_cache", "firefox_cache", "vivaldi_cache", "opera_cache"],
+  },
+  {
+    // Ajout Windows : CMM les range dans Protection > Vie privée. Jamais cochées d'avance.
+    id: "system_junk_browser_traces",
+    category: "system_junk",
+    labelKey: "cc5.group.system_junk_browser_traces",
+    descriptionKey: "cc5.group.system_junk_browser_traces.desc",
+    backendRuleIds: ["chrome_history", "chrome_cookies", "edge_history", "edge_cookies", "brave_history", "brave_cookies", "firefox_cookies"],
   },
   {
     id: "system_junk_log_files",

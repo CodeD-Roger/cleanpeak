@@ -2,7 +2,7 @@
 // CONTRACT_VERSION = 1.
 
 export type Risk = "low" | "medium";
-export type Category = "temp_files" | "app_caches" | "crash_reports" | "browser_caches" | "logs";
+export type Category = "temp_files" | "app_caches" | "crash_reports" | "browser_caches" | "browser_traces" | "logs";
 
 export type SkipReason =
   | "too_recent"

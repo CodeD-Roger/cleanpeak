@@ -42,6 +42,7 @@ fn old_file(p: &Path, bytes: usize, days: u64) {
 
 fn engine(e: &Env) -> Engine {
     let roots = Roots {
+        roaming_app_data: None,
         local_app_data: Some(e.lad.clone()),
         temp: Some(e.temp.clone()),
     };
@@ -301,6 +302,7 @@ fn mutation_disabled_engine_refuses() {
     let e = env();
     old_file(&e.temp.join("a.tmp"), 10, 30);
     let roots = Roots {
+        roaming_app_data: None,
         local_app_data: Some(e.lad.clone()),
         temp: Some(e.temp.clone()),
     };
@@ -324,6 +326,7 @@ fn temp_outside_local_app_data_is_unsupported() {
     let outside = e._dir.path().join("elsewhere");
     old_file(&outside.join("a.tmp"), 10, 30);
     let roots = Roots {
+        roaming_app_data: None,
         local_app_data: Some(e.lad.clone()),
         temp: Some(outside.clone()),
     };
@@ -341,6 +344,7 @@ fn data_dir_is_never_scanned() {
     let e = env();
     // Données de CleanPeak placées (à tort) sous %TEMP%.
     let roots = Roots {
+        roaming_app_data: None,
         local_app_data: Some(e.lad.clone()),
         temp: Some(e.temp.clone()),
     };
@@ -628,6 +632,7 @@ fn temp_must_be_exactly_local_app_data_temp() {
     let other = e.lad.join("Packages/SomeApp/LocalState");
     old_file(&other.join("state.db"), 10, 60);
     let roots = Roots {
+        roaming_app_data: None,
         local_app_data: Some(e.lad.clone()),
         temp: Some(other),
     };
@@ -641,6 +646,7 @@ fn second_instance_is_refused() {
     let e = env();
     let _first = engine(&e);
     let roots = Roots {
+        roaming_app_data: None,
         local_app_data: Some(e.lad.clone()),
         temp: Some(e.temp.clone()),
     };
@@ -1237,9 +1243,12 @@ fn browser_cache_is_cleaned_only_when_closed_and_never_the_profile() {
     let s = Settings::default();
     let eng = engine(&e); // vérification absente = navigateur supposé ouvert
     let r = scan(&eng, &s);
-    assert_eq!(r.candidates.len(), 1);
+    // Le profil n'est atteint que par la règle « cookies », distincte et jamais cochée d'avance.
+    let rules: Vec<&str> = r.candidates.iter().map(|c| c.rule_id.as_str()).collect();
+    assert_eq!(rules, ["chrome_cache", "chrome_cookies"]);
+    let cache = |r: &cleanpeak_core::model::ScanReport| vec![r.candidates[0].id.clone()];
     let out = eng
-        .clean(&r.session_id, &ids(&r), &s, DeletionMode::Permanent)
+        .clean(&r.session_id, &cache(&r), &s, DeletionMode::Permanent)
         .unwrap();
     assert_eq!(out.moved, 0);
     assert_eq!(out.skipped[0].reason, SkipReason::AppRunning);
@@ -1247,7 +1256,7 @@ fn browser_cache_is_cleaned_only_when_closed_and_never_the_profile() {
     let eng = engine(&e).with_app_check(|_| false);
     let r = scan(&eng, &s);
     let out = eng
-        .clean(&r.session_id, &ids(&r), &s, DeletionMode::Permanent)
+        .clean(&r.session_id, &cache(&r), &s, DeletionMode::Permanent)
         .unwrap();
     assert_eq!(out.moved, 1);
     assert!(profile.join("Login Data").exists());
