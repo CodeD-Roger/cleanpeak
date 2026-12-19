@@ -305,7 +305,7 @@
   scrollbar-color: #ffffff40 transparent;
 }
 .sl-list li > button,
-.sl-own {
+.sl-file {
   width: 100%;
   min-height: calc(46 * var(--u));
   display: flex;
@@ -342,6 +342,43 @@
   font-weight: 600;
   color: #ffffffc4;
   font-variant-numeric: tabular-nums;
+}
+.sl-file input {
+  flex: none;
+  width: calc(17 * var(--u));
+  height: calc(17 * var(--u));
+  margin: 0;
+  accent-color: var(--accent);
+}
+.sl-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  margin: 0 calc(8 * var(--u)) calc(6 * var(--u));
+  padding: calc(6 * var(--u)) calc(8 * var(--u));
+  border: 0;
+  border-radius: calc(8 * var(--u));
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: calc(14 * var(--u));
+  cursor: pointer;
+}
+.sl-back:hover {
+  background: #ffffff14;
+}
+.sl-back svg {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+.sl-list .tr-bar {
+  gap: calc(10 * var(--u));
+  margin: calc(10 * var(--u)) calc(8 * var(--u)) 0;
+  font-size: calc(13.5 * var(--u));
+}
+.sl-list .tr-bar .muted {
+  color: #ffffffc4;
 }
 .sl-main {
   min-width: 0;

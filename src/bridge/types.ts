@@ -357,6 +357,13 @@ export interface FileView {
   removable: boolean;
 }
 
+export interface FolderFiles {
+  files: FileView[];
+  /** Site d'origine de chaque téléchargement, quand Windows l'a noté ; même ordre que `files`. */
+  sources: (string | null)[];
+  partial: boolean;
+}
+
 export interface DuplicateReport {
   scan_id: string;
   root_display: string;

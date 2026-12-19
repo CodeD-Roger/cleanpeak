@@ -5,6 +5,7 @@
 import type {
   VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
+  FolderFiles,
   AppUpdates,
   AppUpgrade,
   AppPermission,
@@ -133,6 +134,8 @@ export const api = {
   onStorageProgress: (cb: (p: [number, number]) => void) =>
     listen<[number, number]>("storage-progress", cb),
   storageLevel: (id: number) => call<StorageLevel>("storage_level", { id }),
+  /** `id` nul : dossier Téléchargements (`null` s'il est hors de l'analyse). */
+  storageFolderFiles: (scanId: string, id: number | null) => call<FolderFiles | null>("storage_folder_files", { scanId, id }),
   storageTopFiles: () => call<FileView[]>("storage_top_files"),
   /** Doublons exacts, en lecture seule ; s'arrête avec `storageCancel`. */
   duplicatesScan: (target: "home" | "pick" | "picked") => call<DuplicateReport | null>("duplicates_scan", { target }),

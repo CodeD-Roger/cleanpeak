@@ -752,6 +752,73 @@ fn storage_top_files(state: State<AppState>) -> Res<Vec<FileView>> {
     Ok(files)
 }
 
+#[derive(Serialize)]
+struct FolderFiles {
+    files: Vec<FileView>,
+    /// Site d'où vient chaque téléchargement, quand Windows l'a noté ; même ordre que `files`.
+    sources: Vec<Option<String>>,
+    partial: bool,
+}
+
+/// Fichiers d'un dossier de l'analyse. `id` absent : le dossier Téléchargements et ses sous-dossiers
+/// (`null` s'il est hors de l'analyse).
+#[tauri::command]
+async fn storage_folder_files(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scan_id: String,
+    id: Option<u32>,
+) -> Res<Option<FolderFiles>> {
+    let s = state.0.clone();
+    blocking(move || {
+        let mut g = s.storage.lock().unwrap_or_else(|e| e.into_inner());
+        let t = g
+            .as_mut()
+            .filter(|t| t.summary.scan_id == scan_id)
+            .ok_or_else(|| {
+                err(
+                    "plan_invalid",
+                    "cette analyse n'est plus à jour : relancez-la",
+                )
+            })?;
+        let deep = id.is_none();
+        let id = match id {
+            Some(id) => id,
+            None => {
+                let dir = app
+                    .path()
+                    .download_dir()
+                    .map_err(|e| err("no_downloads", e.to_string()))?;
+                match t.node_at(&dir) {
+                    Some(id) => id,
+                    None => return Ok(None),
+                }
+            }
+        };
+        let (mut files, partial) = t
+            .folder_files(id, deep)
+            .ok_or_else(|| err("invalid", "dossier inconnu"))?;
+        let engine = s.engine.as_ref().ok();
+        let mut sources = vec![];
+        for f in &mut files {
+            let path = t.file_path(f.id);
+            f.removable = path
+                .as_ref()
+                .is_some_and(|p| engine.is_some_and(|e| e.personal_allowed(p)));
+            sources.push(
+                path.filter(|_| deep)
+                    .and_then(|p| cleanpeak_platform::origin::host(&p)),
+            );
+        }
+        Ok(Some(FolderFiles {
+            files,
+            sources,
+            partial,
+        }))
+    })
+    .await
+}
+
 /// Doublons exacts (contenu identique), en lecture seule. Même verrou et même arrêt que l'analyse
 /// du stockage : une seule lecture intensive du disque à la fois.
 #[tauri::command]
@@ -1752,6 +1819,7 @@ pub fn run() {
             storage_cancel,
             storage_level,
             storage_top_files,
+            storage_folder_files,
             storage_reveal,
             duplicates_scan,
             duplicates_reveal,

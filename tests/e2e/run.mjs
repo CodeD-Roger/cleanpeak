@@ -333,6 +333,24 @@ async function common() {
       document.querySelector("[data-analysed-at]")?.dataset.analysedAt === window.__lensDate`), "nouvelle analyse ou sous-dossier oublié");
     await shot("telescope-repris");
   });
+  await test("Télescope : un fichier du dossier ouvert part à la Corbeille, les autres restent", async () => {
+    const dir = path.join(os.homedir(), `Tri ${tag}`);
+    fs.mkdirSync(dir);
+    for (const n of ["a-jeter.bin", "a-garder.bin"]) fs.writeFileSync(path.join(dir, n), Buffer.alloc(200_000, 1));
+    const sum = await invoke("storage_scan", { target: "home" });
+    const node = (await invoke("storage_level", { id: 0 })).children.find((c) => c.name === `Tri ${tag}`);
+    const l = await invoke("storage_folder_files", { scanId: sum.scan_id, id: node.id });
+    assert(l.files.length === 2 && !l.partial, JSON.stringify(l));
+    const out = l.files.find((f) => f.name === "a-jeter.bin");
+    if (WIN) {
+      assert(out.removable, "non retirable");
+      const r = await invoke("personal_trash", { source: "largest", scanId: sum.scan_id, ids: [out.id] });
+      assert(r.gone.length === 1 && r.outcome.moved === 1, JSON.stringify(r));
+      assert(!fs.existsSync(path.join(dir, out.name)) && fs.existsSync(path.join(dir, "a-garder.bin")), "mauvais fichier");
+    }
+    await refused("storage_folder_files", { scanId: "autre", id: node.id }, "plan_invalid");
+    await refused("storage_folder_files", { scanId: sum.scan_id, id: 4_000_000_000 }, "invalid");
+  });
   await test("Stockage : arrêt pendant l'analyse, puis nouvelle analyse possible", async () => {
     await js("window.__p = window.__TAURI_INTERNALS__.invoke('storage_scan', { target: 'home' }).then(v => window.__r = v, e => window.__r = { err: e })");
     await invoke("storage_cancel");

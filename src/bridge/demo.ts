@@ -278,6 +278,16 @@ export const demo = {
         return r(undefined);
       case "storage_level":
         return r(storageLevels[Number(_args?.id ?? 0)] ?? storageLevels[0]);
+      case "storage_folder_files":
+        return r({
+          partial: false,
+          sources: ["exemple.fr", "exemple.fr", null],
+          files: [
+            { id: 1000, name: "installeur-jeu.iso", folder: "Downloads", size: 4.4 * 2 ** 30, modified: now() - 120 * DAY, removable: true },
+            { id: 1001, name: "notice.pdf", folder: "Downloads", size: 18 * 2 ** 20, modified: now() - 12 * DAY, removable: true },
+            { id: 1002, name: "photos.zip", folder: "Downloads", size: 640 * 2 ** 20, modified: now() - 60 * DAY, removable: true },
+          ],
+        });
       case "storage_top_files":
         return r([
           { id: 0, name: "vacances-2025.mp4", folder: "Videos", size: 9.2 * 2 ** 30, modified: now() - 300 * DAY, removable: true },

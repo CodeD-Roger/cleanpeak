@@ -31,6 +31,7 @@
     "allow-storage-cancel",
     "allow-storage-level",
     "allow-storage-top-files",
+    "allow-storage-folder-files",
     "allow-storage-reveal",
     "allow-duplicates-scan",
     "allow-duplicates-reveal",

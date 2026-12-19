@@ -1,5 +1,5 @@
-import type { ClutterDups } from "../../app/analyses";
-import type { FileView, StorageLevel } from "../../bridge/types";
+import type { ClutterDups, Tree } from "../../app/analyses";
+import type { FileView, FolderFiles, StorageLevel } from "../../bridge/types";
 import { withoutFiles } from "../ClutterManager";
 
 const path = (f: FileView) => JSON.stringify([f.folder, f.name]);
@@ -34,18 +34,32 @@ export function adjustedLevel(level: StorageLevel, gone: FileView[]): StorageLev
 }
 
 /** Les deux listes ont des index distincts, même pour le même fichier. */
-export function afterTrash(data: ClutterDups, source: "largest" | "duplicates", ids: number[]): ClutterDups {
+export function afterTrash(data: ClutterDups, source: "largest" | "duplicates" | "downloads", ids: number[]): ClutterDups {
   const duplicates = data.dups?.groups.flatMap(g => g.files) ?? [];
   const selected = new Set(ids);
-  const gone = (source === "largest" ? data.files : duplicates).filter(f => selected.has(f.id));
+  const gone = (source === "largest" ? data.files : source === "downloads" ? (data.downloads?.files ?? []) : duplicates).filter(f => selected.has(f.id));
+  return afterGone(data, gone);
+}
+
+const keep = (f: FolderFiles, names: Set<string>): FolderFiles => {
+  const on = f.files.map(x => !names.has(path(x)));
+  return { ...f, files: f.files.filter((_, i) => on[i]), sources: f.sources.filter((_, i) => on[i]) };
+};
+
+/** Retire des fichiers partis de toutes les listes ; chaque liste a ses propres numéros, le chemin relie. */
+export function afterGone<T extends Tree>(data: T, gone: FileView[]): T {
   const names = new Set(gone.map(path));
-  const summary = { ...data.summary,
-    files: Math.max(0, data.summary.files - gone.length),
-    total_bytes: Math.max(0, data.summary.total_bytes - gone.reduce((total, f) => total + f.size, 0)),
-  };
+  const all = data as T & Partial<ClutterDups>;
+  const duplicates = all.dups?.groups.flatMap(g => g.files) ?? [];
   return {
-    summary, level: data.level, gone: [...(data.gone ?? []), ...gone],
+    ...data,
+    summary: { ...data.summary,
+      files: Math.max(0, data.summary.files - gone.length),
+      total_bytes: Math.max(0, data.summary.total_bytes - gone.reduce((total, f) => total + f.size, 0)),
+    },
+    gone: [...(data.gone ?? []), ...gone],
     files: data.files.filter(f => !names.has(path(f))),
-    dups: data.dups && withoutFiles(data.dups, duplicates.filter(f => names.has(path(f))).map(f => f.id)),
+    ...(all.dups ? { dups: withoutFiles(all.dups, duplicates.filter(f => names.has(path(f))).map(f => f.id)) } : {}),
+    ...(all.downloads ? { downloads: keep(all.downloads, names) } : {}),
   };
 }

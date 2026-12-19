@@ -41,7 +41,13 @@ export function useTrash(source: "largest" | "duplicates", scanId: string | unde
       .catch(setError)
       .finally(() => setBusy(false));
   };
-  return { enabled: info.capabilities.cleanup && !demo, picked, setPicked, toggle, chosen, ask, setAsk, busy, error, done, run };
+  /** Autre liste affichée : sélection et bilan de la précédente oubliés. */
+  const reset = () => {
+    setPicked(new Set());
+    setDone(null);
+    setError(null);
+  };
+  return { reset, enabled: info.capabilities.cleanup && !demo, picked, setPicked, toggle, chosen, ask, setAsk, busy, error, done, run };
 }
 
 type Trash = ReturnType<typeof useTrash>;

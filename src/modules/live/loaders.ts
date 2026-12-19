@@ -84,12 +84,16 @@ export function clutter(a: Analyses, target: FolderTarget, t: T, locale: "fr" | 
     if (!d) return null;
     const partial = { ...d, summary: { ...d.summary, cancelled: true }, dups: null };
     if (stopped || d.summary.cancelled) return partial;
-    show({ ...d, dups: null });
+    const downloads = await api.storageFolderFiles(d.summary.scan_id, null).then(
+      (f) => ({ downloads: f, downloadsError: null }),
+      (e: unknown) => ({ downloads: null, downloadsError: message(e) }),
+    );
+    show({ ...d, dups: null, ...downloads });
     const un = await api.onDuplicatesProgress(([, bytes]) => progress(t("dup.progress", { size: formatBytes(bytes, locale) })));
     try {
-      if (stopped) return partial;
+      if (stopped) return { ...partial, ...downloads };
       progress(t("dup.progress", { size: formatBytes(0, locale) }));
-      return { ...d, dups: await api.duplicatesScan(a.target) };
+      return { ...d, ...downloads, dups: await api.duplicatesScan(a.target) };
     } finally {
       un();
     }

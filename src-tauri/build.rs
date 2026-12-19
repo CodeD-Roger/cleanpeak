@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "storage_cancel",
     "storage_level",
     "storage_top_files",
+    "storage_folder_files",
     "storage_reveal",
     "duplicates_scan",
     "duplicates_reveal",

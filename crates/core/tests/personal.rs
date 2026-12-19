@@ -249,3 +249,56 @@ fn apercu_refuse_un_doublon_remplace() {
     put(&f.path, 2, SIZE);
     assert_eq!(open().unwrap_err(), SkipReason::Changed);
 }
+
+#[test]
+fn folder_files_are_listed_fresh_and_ids_never_reused() {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().join("r");
+    std::fs::create_dir_all(root.join("d/sous")).unwrap();
+    for (f, n) in [("a", 3), ("d/b", 10), ("d/c", 20), ("d/sous/e", 30)] {
+        std::fs::write(root.join(f), vec![1u8; n]).unwrap();
+    }
+    let mut tree = cleanpeak_core::storage::analyze(
+        &root,
+        &std::sync::atomic::AtomicBool::new(false),
+        &mut |_, _| {},
+    )
+    .unwrap();
+    let d = tree.node_at(&root.join("d")).unwrap();
+    assert_eq!(tree.node_at(t.path()), None);
+    let (one, partial) = tree.folder_files(d, false).unwrap();
+    let names = |l: &[cleanpeak_core::storage::FileView]| {
+        l.iter().map(|f| f.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        (names(&one), partial),
+        (vec!["c".into(), "b".into()], false)
+    );
+    assert_eq!(tree.file_path(one[0].id).unwrap().file_name().unwrap(), "c");
+    std::fs::remove_file(root.join("d/c")).unwrap();
+    let (two, _) = tree.folder_files(d, true).unwrap();
+    assert_eq!(names(&two), ["e", "b"]);
+    assert!(two.iter().all(|f| one.iter().all(|o| o.id != f.id)));
+    assert!(tree.personal(two[0].id).is_some());
+    assert!(tree.folder_files(9999, false).is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_replaced_by_a_link_is_not_followed() {
+    let t = tempfile::tempdir().unwrap();
+    let (root, other) = (t.path().join("r"), t.path().join("ailleurs"));
+    std::fs::create_dir_all(root.join("d")).unwrap();
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("secret"), "x").unwrap();
+    let mut tree = cleanpeak_core::storage::analyze(
+        &root,
+        &std::sync::atomic::AtomicBool::new(false),
+        &mut |_, _| {},
+    )
+    .unwrap();
+    std::fs::remove_dir(root.join("d")).unwrap();
+    std::os::unix::fs::symlink(&other, root.join("d")).unwrap();
+    let (files, partial) = tree.folder_files(1, false).unwrap();
+    assert!(files.is_empty() && partial);
+}

@@ -10,6 +10,7 @@ pub mod closing;
 pub mod defender;
 pub mod hardening;
 pub mod maintenance;
+pub mod origin;
 pub mod panels;
 pub mod privacy;
 pub mod recycle;

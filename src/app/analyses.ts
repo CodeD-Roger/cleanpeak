@@ -1,6 +1,6 @@
 import { api } from "../bridge/api";
 import { useSyncExternalStore } from "react";
-import type { AppUpdates, DefenderScan, DuplicateReport, FileView, HistoryPage, InstalledApp, QuarantineList, SecurityStatus, StartupEntry, StorageLevel, StorageSummary, SystemSnapshot } from "../bridge/types";
+import type { AppUpdates, FolderFiles, DefenderScan, DuplicateReport, FileView, HistoryPage, InstalledApp, QuarantineList, SecurityStatus, StartupEntry, StorageLevel, StorageSummary, SystemSnapshot } from "../bridge/types";
 import type { Removed } from "../modules/AppsManager";
 import type { PerformanceData } from "../modules/PerformanceManager";
 import type { ProtectionData } from "../modules/moonlock/facts";
@@ -106,7 +106,7 @@ export function useAnalysis<T>(entry: Analysis<T>) {
 }
 
 export type Tree = { gone?: FileView[]; summary: StorageSummary; files: FileView[]; level: StorageLevel };
-export type ClutterDups = Tree & { dups: DuplicateReport | null };
+export type ClutterDups = Tree & { dups: DuplicateReport | null; downloads?: FolderFiles | null; /** Téléchargements illisibles : dit à l'écran. */ downloadsError?: string | null };
 export type AppsData = { apps: InstalledApp[]; removed: Removed[]; /** Applications du Store illisibles : dit à l'écran. */ storeError?: string | null };
 
 export class Analyses {

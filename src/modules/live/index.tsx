@@ -14,7 +14,7 @@ import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
 import { AppsManager, hasLeftovers, LeftoversManager, UpdatesManager } from "../AppsManager";
 import { useFolder } from "./folder";
-import { adjustedLevel, afterTrash } from "./storageChanges";
+import { adjustedLevel, afterGone, afterTrash } from "./storageChanges";
 import { ClutterManager } from "../ClutterManager";
 import { maintenanceJob, PerformanceManager, recommended, type PerformanceData } from "../PerformanceManager";
 import { Storage } from "../Storage";
@@ -240,7 +240,7 @@ export function ClutterLive() {
   const { target, menu } = useFolder();
   const current = useAnalysis(analyses.myclutter);
   const { load, stop } = clutter(analyses, target, t, locale, current.s === "results");
-  const gone = (source: "largest" | "duplicates", ids: number[]) => {
+  const gone = (source: "largest" | "duplicates" | "downloads", ids: number[]) => {
     if (!ids.length || current.s !== "results" || current.data !== analyses.myclutter.data) return;
     const next = afterTrash(current.data, source, ids);
     analyses.myclutter.update(() => next);
@@ -273,6 +273,7 @@ export function ClutterLive() {
           scanId={d.summary.scan_id}
           files={d.files}
           dups={d.dups}
+          downloads={d.downloads}
           active={key}
           onActive={ctl.show}
           run={ctl.run}
@@ -306,6 +307,15 @@ export function ClutterLive() {
                 actions: [{ label: t("cm.card.review"), onClick: () => review("dups") }],
               }
             : null,
+          d.downloads && d.downloads.files.length > 0
+            ? {
+                id: "downloads",
+                title: t("cm.live.mc.downloads", { size: formatBytes(sum(d.downloads.files.map((f) => f.size)), locale) }),
+                text: t("cm.live.mc.downloadsText"),
+                icons: [art("downloads")],
+                actions: [{ label: t("cm.card.review"), onClick: () => review("downloads") }],
+              }
+            : null,
           card("old", ["large-old-files"]),
           card("archives", ["downloads"]) ?? card("videos", ["similar-files"]),
         ];
@@ -315,7 +325,7 @@ export function ClutterLive() {
             title={t(analyses.target === "picked" ? "cm.live.mc.picked" : "cm.live.mc.title", { folder: s.root_display.split(/[\\/]/).pop() || s.root_display, count: formatNumber(s.files, locale), size: formatBytes(s.total_bytes, locale) })}
             action={{ label: t("cm.live.mc.review"), onClick: () => review("all") }}
             cards={cards.filter((c) => c !== null)}
-            note={s.cancelled ? t("storage.cancelled") : d.dups?.cancelled ? t("dup.cancelled") : s.truncated || d.dups?.truncated ? t("storage.truncated") : d.dups?.total_groups === 0 ? t("dup.none") : null}
+            note={s.cancelled ? t("storage.cancelled") : d.downloadsError ? t("cm.mc.downloadsError", { message: d.downloadsError }) : d.dups?.cancelled ? t("dup.cancelled") : s.truncated || d.dups?.truncated ? t("storage.truncated") : d.dups?.total_groups === 0 ? t("dup.none") : null}
           />
         );
       }}
@@ -339,7 +349,19 @@ export function SpaceLensLive() {
       intro={menu}
       load={tree(analyses, target, t, locale)}
       stop={api.storageCancel}
-      results={(d) => <SpaceLens gone={d.gone} summary={d.summary} first={d.level} />}
+      results={(d) => (
+        <SpaceLens
+          gone={d.gone}
+          summary={d.summary}
+          first={d.level}
+          onGone={(files) => {
+            const id = d.summary.scan_id;
+            analyses.spacelens.update((x) => (x.summary.scan_id === id ? afterGone(x, files) : x));
+            analyses.myclutter.update((x) => (x.summary.scan_id === id ? afterGone(x, files) : x));
+            analyses.refreshHistory(true);
+          }}
+        />
+      )}
     />
   );
 }
