@@ -36,6 +36,7 @@ import { createCareController, type CareController, type CareState } from "./con
 import { HeroImage, type HeroModule } from "../components/HeroImage";
 import { Dialog } from "../components/ui";
 import { BULLET_ICONS } from "../cmm5/modules";
+import { chime } from "../lib/chime";
 import { ModuleIntro } from "../cmm5/ModuleIntro";
 import { ScanButton } from "../cmm5/ScanButton";
 import { ExecRows, type ExecRow } from "../cmm5/Exec";
@@ -394,7 +395,9 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         }
       }
     }
-    setRun({ status: "done", outcome, acts: results });
+    const end = { outcome, acts: results };
+    chime(allDone(end));
+    setRun({ status: "done", ...end });
   };
 
   const onRun = async () => {

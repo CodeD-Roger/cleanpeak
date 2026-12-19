@@ -24,6 +24,7 @@
 // de nettoyage ou de lecture des Réglages affichée).
 
 import { outcomeComplete, scanHealth } from "../../app/scanHealth";
+import { chime } from "../../lib/chime";
 import { ExecCard } from "../../cmm5/Exec";
 import { Manager, byFolder, type ManagerProps } from "../../cmm5/Manager";
 import { ModuleIntro } from "../../cmm5/ModuleIntro";
@@ -277,6 +278,16 @@ export function CleanupView(_props: CleanupViewProps = {}) {
             : null,
     badgeProgress: phase === "scanning" && prog !== null ? Math.round(prog * 20) / 20 : null,
   });
+
+  // Son de fin : seulement au passage nettoyage → terminé, jamais au retour sur un bilan déjà vu.
+  const before = useRef(phase);
+  useEffect(() => {
+    if (before.current === "cleaning" && phase === "done") {
+      const o = controller.current?.outcome;
+      chime(!o || outcomeComplete(o));
+    }
+    before.current = phase;
+  }, [phase]);
 
   const closeApps = useCloseApps();
   const onPrimary = async () => {

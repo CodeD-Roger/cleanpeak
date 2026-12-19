@@ -1191,7 +1191,10 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - « Ignorer » depuis les résultats de Nettoyage (`candidate_ignore`, 200 fichiers au plus, va dans les exclusions de Réglages).
 - Images similaires (`core/src/similar.rs`, 6 000 images les plus récentes au plus, JPEG/PNG/WebP/BMP, pas le HEIC) : même résultat et mêmes
   garde-fous que les doublons ; commandes `duplicates_*` avec `similar: true`.
-- Reste : sauvegardes iOS, broyeur, sons. Cloud bloqué (comptes développeur).
+- Rappels et alertes (`platform/src/watch.rs`) : disque en panne, protection coupée, disque système plein, Corbeille > 5 Go, pas d'analyse depuis une
+  semaine ; sons de fin (`src/lib/chime.ts`, Réglages → Général).
+- Reste : sauvegardes iOS (suppression irréversible de milliers de fichiers : à essayer sur un vrai PC d'abord), broyeur, clic droit de l'Explorateur.
+- Deux CI en parallèle : pousser le même commit sur une seconde branche (`parite-b`), le groupe `concurrency` est par branche. Cloud bloqué (comptes développeur).
 - Ajouter une commande IPC = `lib.rs` (fonction + `generate_handler!`), `build.rs`, `capabilities/default.json`, `api.ts`, `types.ts`, `demo.ts`,
   `fr.ts` + `en.ts`, scénario dans `tests/e2e/run.mjs`.
 - Piège : relancer la CI sur la même branche ANNULE le run en cours (`concurrency`).

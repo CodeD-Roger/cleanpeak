@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { HeroModule } from "../components/HeroImage";
 import { useI18n } from "../i18n";
+import { chime } from "../lib/chime";
 import { ExecCard, type ExecRow, type RowState } from "./Exec";
 
 export interface JobResult {
@@ -45,6 +46,7 @@ export function JobCard({ hero, job, onEnd, onClose }: { hero: HeroModule; job: 
     started.current = true;
     const end = (r: JobResult) => {
       setResult(r);
+      chime(r.ok);
       onEnd(r.ok);
     };
     job

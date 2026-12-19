@@ -12,12 +12,21 @@ pub enum Alert {
     DriveFailing,
     ProtectionOff,
     DiskFull,
+    /// La Corbeille occupe plusieurs gigaoctets.
+    BinFull,
+    /// Aucune analyse depuis une semaine.
+    Reminder,
 }
+
+const WEEK: i64 = 7 * REPEAT_SECS;
+const BIG_BIN: u64 = 5 << 30;
 
 pub fn alerts(
     snap: Option<&SystemSnapshot>,
     security: Option<&SecurityStatus>,
     hardware: Option<&Hardware>,
+    bin_bytes: Option<u64>,
+    since_scan: Option<i64>,
 ) -> Vec<Alert> {
     let mut out = vec![];
     if hardware.is_some_and(|h| h.drives.iter().any(|d| d.health == DriveHealth::Unhealthy)) {
@@ -41,6 +50,12 @@ pub fn alerts(
     if snap.is_some_and(full) {
         out.push(Alert::DiskFull);
     }
+    if bin_bytes.is_some_and(|b| b >= BIG_BIN) {
+        out.push(Alert::BinFull);
+    }
+    if since_scan.is_some_and(|s| s >= WEEK) {
+        out.push(Alert::Reminder);
+    }
     out
 }
 
@@ -50,13 +65,20 @@ pub fn due(found: &[Alert], shown: &mut HashMap<Alert, i64>, now: i64) -> Vec<Al
     let out: Vec<Alert> = found
         .iter()
         .copied()
-        .filter(|a| shown.get(a).is_none_or(|at| now - at >= REPEAT_SECS))
+        .filter(|a| shown.get(a).is_none_or(|at| now - at >= a.repeat()))
         .collect();
     shown.extend(out.iter().map(|a| (*a, now)));
     out
 }
 
 impl Alert {
+    fn repeat(self) -> i64 {
+        match self {
+            Alert::BinFull | Alert::Reminder => WEEK,
+            _ => REPEAT_SECS,
+        }
+    }
+
     /// Titre et texte, en français ou en anglais.
     pub fn text(self, french: bool) -> (&'static str, &'static str) {
         match (self, french) {
@@ -84,6 +106,19 @@ impl Alert {
                 "The system drive is almost full",
                 "Run a Smart Care to free up space.",
             ),
+            (Alert::BinFull, true) => (
+                "Votre Corbeille déborde",
+                "Elle occupe plus de 5 Go. Videz-la depuis Nettoyage.",
+            ),
+            (Alert::BinFull, false) => (
+                "Your Recycle Bin is overflowing",
+                "It takes up more than 5 GB. Empty it from Cleanup.",
+            ),
+            (Alert::Reminder, true) => (
+                "C'est l'heure de l'entretien",
+                "Aucune analyse depuis plus d'une semaine.",
+            ),
+            (Alert::Reminder, false) => ("Time for some care", "No scan for more than a week."),
         }
     }
 }
@@ -119,8 +154,8 @@ mod tests {
 
     #[test]
     fn jamais_d_alerte_sans_certitude() {
-        let off = |s: &SecurityStatus| !alerts(None, Some(s), None).is_empty();
-        assert!(alerts(None, None, None).is_empty());
+        let off = |s: &SecurityStatus| !alerts(None, Some(s), None, None, None).is_empty();
+        assert!(alerts(None, None, None, None, None).is_empty());
         assert!(off(&security(&[Some(false)], Some(false))));
         assert!(off(&security(&[], Some(false))));
         assert!(!off(&security(&[], None)));
@@ -136,10 +171,10 @@ mod tests {
             errors: vec![],
         };
         assert_eq!(
-            alerts(None, None, Some(&hw(DriveHealth::Unhealthy))),
+            alerts(None, None, Some(&hw(DriveHealth::Unhealthy)), None, None),
             [Alert::DriveFailing]
         );
-        assert!(alerts(None, None, Some(&hw(DriveHealth::Unknown))).is_empty());
+        assert!(alerts(None, None, Some(&hw(DriveHealth::Unknown)), None, None).is_empty());
     }
 
     #[test]
@@ -151,5 +186,12 @@ mod tests {
         assert_eq!(due(&f, &mut shown, REPEAT_SECS), f);
         assert!(due(&[], &mut shown, REPEAT_SECS + 1).is_empty());
         assert_eq!(due(&f, &mut shown, REPEAT_SECS + 2), f);
+
+        let found = alerts(None, None, None, Some(BIG_BIN), Some(WEEK));
+        assert_eq!(found, [Alert::BinFull, Alert::Reminder]);
+        assert!(alerts(None, None, None, Some(BIG_BIN - 1), Some(WEEK - 1)).is_empty());
+        let mut shown = HashMap::from([(Alert::Reminder, 0)]);
+        assert_eq!(due(&found, &mut shown, 10), [Alert::BinFull]);
+        assert_eq!(due(&found, &mut shown, WEEK), [Alert::Reminder]);
     }
 }

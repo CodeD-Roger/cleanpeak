@@ -1814,7 +1814,9 @@ fn spawn_watch(app: AppHandle, s: Arc<Inner>) {
     use cleanpeak_platform::{hardware, security, watch};
     use tauri_plugin_notification::NotificationExt;
     std::thread::spawn(move || {
-        let mut shown = std::collections::HashMap::new();
+        // L'application vient d'être ouverte : le rappel d'entretien attend une semaine.
+        let start = cleanpeak_core::model::now_secs();
+        let mut shown = std::collections::HashMap::from([(watch::Alert::Reminder, start)]);
         std::thread::sleep(std::time::Duration::from_secs(180));
         loop {
             let (on, locale) = {
@@ -1824,10 +1826,19 @@ fn spawn_watch(app: AppHandle, s: Arc<Inner>) {
             if on {
                 let snap = s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample();
                 let (sec, hw) = (security::status().ok(), hardware::status().ok());
-                let found = watch::alerts(Some(&snap), sec.as_ref(), hw.as_ref());
+                let bin = cleanpeak_platform::recycle::status().ok().map(|b| b.bytes);
+                let now = cleanpeak_core::model::now_secs();
+                let since_scan = s.engine().ok().and_then(|e| {
+                    let (l, _) = e.history().recent(200).ok()?;
+                    l.iter()
+                        .filter(|x| x.kind == cleanpeak_core::history::OpKind::Scan)
+                        .map(|x| now - x.at)
+                        .min()
+                });
+                let found = watch::alerts(Some(&snap), sec.as_ref(), hw.as_ref(), bin, since_scan);
                 let locale = locale.or_else(cleanpeak_platform::system::locale);
                 let french = locale.is_none_or(|l| l.to_lowercase().starts_with("fr"));
-                for a in watch::due(&found, &mut shown, cleanpeak_core::model::now_secs()) {
+                for a in watch::due(&found, &mut shown, now) {
                     let (title, body) = a.text(french);
                     if let Err(e) = app.notification().builder().title(title).body(body).show() {
                         eprintln!("cleanpeak: alerte non affichée : {e}");
