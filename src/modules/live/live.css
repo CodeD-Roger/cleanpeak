@@ -348,7 +348,12 @@
   width: calc(17 * var(--u));
   height: calc(17 * var(--u));
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: #b79bff;
+}
+.sl-list .tr-bar .btn.primary {
+  border-color: transparent;
+  background: #fff;
+  color: #2b1554;
 }
 .sl-back {
   align-self: flex-start;
