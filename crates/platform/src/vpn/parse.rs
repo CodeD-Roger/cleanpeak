@@ -5,6 +5,9 @@ use serde::Serialize;
 pub struct Location {
     pub id: String,
     pub label: String,
+    pub children: bool,
+    #[serde(skip)]
+    pub city: Option<String>,
     #[serde(skip)]
     pub value: String,
 }
@@ -75,7 +78,13 @@ fn push(rows: &mut Vec<Location>, label: String, value: String) {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        rows.push(Location { id, label, value });
+        rows.push(Location {
+            id,
+            label,
+            value,
+            children: false,
+            city: None,
+        });
     }
 }
 pub fn select(rows: Vec<Location>, key: &str) -> Result<Location> {
@@ -154,7 +163,11 @@ pub fn parse_locations(id: &str, text: &str) -> Vec<Location> {
             "proton" => {
                 if let Some(code) = l.split_whitespace().last() {
                     if code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase()) {
-                        push(&mut rows, l.into(), code.into());
+                        push(
+                            &mut rows,
+                            l[..l.len() - code.len()].trim().into(),
+                            code.into(),
+                        );
                     }
                 }
             }
@@ -164,9 +177,9 @@ pub fn parse_locations(id: &str, text: &str) -> Vec<Location> {
                     push(&mut rows, fields[2..].join(" "), fields[1].into());
                 }
             }
-            "system" if cfg!(target_os = "macos") => {
+            "system-macos" => {
                 // scutil fournit UUID et nom entre guillemets. Jamais de profil PPP non VPN.
-                if !l.contains("[VPN:") {
+                if !(l.contains("[VPN:") || l.contains("[VPN]") || l.contains("[PPP:L2TP]")) {
                     continue;
                 }
                 if let Some(uuid) = l.split_whitespace().find(|s| uuid(s)) {
@@ -190,6 +203,47 @@ pub fn parse_locations(id: &str, text: &str) -> Vec<Location> {
     }
     rows
 }
+pub fn parse_cities(id: &str, text: &str, country: &Location) -> Vec<Location> {
+    let mut cities = if id == "nord" {
+        parse_locations("nord", text)
+    } else {
+        vec![]
+    };
+    if id == "proton" {
+        let mut width = None;
+        let mut header = false;
+        for line in text.lines() {
+            if line.trim_start().starts_with("City") && line.contains("Features") {
+                header = true;
+                continue;
+            }
+            if header && width.is_none() {
+                let size = line.chars().take_while(|c| *c == '-').count();
+                if size > 0 {
+                    width = Some(size);
+                }
+                continue;
+            }
+            if let Some(size) = width {
+                let name: String = line.chars().take(size).collect();
+                let name = name.trim();
+                if !name.is_empty() {
+                    push(&mut cities, name.into(), name.into());
+                }
+            }
+        }
+    }
+    cities
+        .into_iter()
+        .map(|mut c| {
+            c.id = format!("{}.{}", country.id, c.id);
+            c.label = format!("{}, {}", country.label, c.label);
+            c.city = Some(c.value);
+            c.value = country.value.clone();
+            c
+        })
+        .collect()
+}
 fn uuid(s: &str) -> bool {
     s.len() == 36
         && s.bytes().enumerate().all(|(i, c)| {
@@ -201,20 +255,26 @@ fn uuid(s: &str) -> bool {
         })
 }
 #[cfg(any(target_os = "linux", test))]
-pub fn network_state(text: &str, uuid: &str) -> Status {
-    for l in text.lines() {
-        if let Some((id, s)) = l.split_once(':') {
-            if id == uuid {
-                return state(match s {
-                    "activated" => "connected",
-                    "activating" => "connecting",
-                    "deactivating" => "disconnecting",
-                    _ => "unknown",
-                });
-            }
+pub fn network_state(text: &str, target: &str) -> Status {
+    let mut result = state("disconnected");
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let Some((id, value)) = line.split_once(':') else {
+            return Status::unknown();
+        };
+        if !uuid(id) {
+            return Status::unknown();
+        }
+        if id == target {
+            result = state(match value {
+                "activated" => "connected",
+                "activating" => "connecting",
+                "deactivating" => "disconnecting",
+                "deactivated" => "disconnected",
+                _ => "unknown",
+            });
         }
     }
-    state("disconnected")
+    result
 }
 #[cfg(test)]
 mod tests {
@@ -260,15 +320,37 @@ mod tests {
             "system",
             &format!("{id}:vpn:Paris\\: maison\n{id}:ethernet:prod"),
         );
-        if cfg!(target_os = "linux") {
-            assert_eq!(rows.len(), 1);
-            assert_eq!(rows[0].label, "Paris: maison");
-        }
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].label, "Paris: maison");
         assert_eq!(
             network_state(&format!("{id}:activated"), id).state,
             "connected"
         );
         assert_eq!(network_state("", id).state, "disconnected");
+        assert_eq!(network_state("Erreur de service", id).state, "unknown");
+        assert_eq!(network_state("not-a-uuid:activated", id).state, "unknown");
+    }
+    #[test]
+    fn villes_proton_et_nord_liees_au_pays() {
+        let country = parse_locations("proton", "France  FR").pop().unwrap();
+        let cities=parse_cities("proton","Cities in France:\nCity        Features\n----------  ----------------\nParis       P2P\nMarseille   Streaming\n",&country);
+        assert_eq!(cities.len(), 2);
+        assert_eq!(cities[0].city.as_deref(), Some("Paris"));
+        assert_eq!(cities[0].value, "FR");
+        assert_eq!(cities[0].label, "France, Paris");
+        assert!(cities[0].id.starts_with(&format!("{}.", country.id)));
+        let nord = parse_cities("nord", "Paris Marseille", &country);
+        assert_eq!(nord.len(), 2);
+        assert!(parse_cities("proton", "service indisponible", &country).is_empty());
+        assert!(select(cities, &nord[1].id).is_ok());
+    }
+    #[test]
+    fn profils_apple_vpn_seulement() {
+        let text="* (Disconnected) 12345678-1234-1234-1234-123456789abc VPN \"Bureau\" [VPN:com.apple.ikev2]\n* (Disconnected) 12345678-1234-1234-1234-123456789abd PPP \"Maison\" [PPP:L2TP]\n* (Disconnected) 12345678-1234-1234-1234-123456789abe PPP \"Modem\" [PPP:Serial]";
+        let rows = parse_locations("system-macos", text);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].label, "Bureau");
+        assert_eq!(rows[1].label, "Maison");
     }
     #[test]
     fn arguments_dangereux_refuses() {

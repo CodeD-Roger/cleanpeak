@@ -60,6 +60,9 @@ pub fn profiles() -> Result<Vec<Location>> {
         if data.dwType == RASET_Vpn {
             let name = text(&e.szEntryName);
             if let Some(p) = profile(name.clone(), name) {
+                if rows.iter().any(|r: &Location| r.id == p.id) {
+                    return Err("Plusieurs profils Windows portent le même nom. Renomme-les dans les paramètres VPN.".into());
+                }
                 rows.push(p)
             }
         }

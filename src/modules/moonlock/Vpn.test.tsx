@@ -7,7 +7,7 @@ const mock = vi.hoisted(() => ({
 vi.mock("../../bridge/api", () => ({ api: mock }));
 vi.mock("../../app/store", () => ({ useStore: () => ({ demo: false }) }));
 import { Vpn } from "./Vpn";
-const provider: VpnProvider = { id: "mullvad", name: "Mullvad", profiles: false, level: "control", can_open: true };
+const provider: VpnProvider = { id: "mullvad", name: "Mullvad", profiles: false, level: "control", can_open: true, default_optimal: false };
 beforeEach(() => {
   vi.resetAllMocks(); localStorage.clear();
   mock.vpnList.mockResolvedValue([provider]);
@@ -55,4 +55,28 @@ it("une absence de fournisseur ne lit ni état ni emplacement", async () => {
   await screen.findByText(/Aucun VPN installé détecté/);
   expect(mock.vpnStatus).not.toHaveBeenCalled();
   expect(mock.vpnLocations).not.toHaveBeenCalled();
+});
+it("la ville vient de la liste du pays et seule sa référence opaque est transmise", async () => {
+  const originalShow = HTMLDialogElement.prototype.showModal;
+  const originalClose = HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  try {
+    mock.vpnList.mockResolvedValue([{ ...provider, id: "proton", name: "Proton VPN" }]);
+    mock.vpnLocations.mockImplementation((_id: string, parent?: string) => Promise.resolve(parent ? [{ id: "4652.5061726973", label: "France, Paris" }] : [{ id: "4652", label: "France", children: true }]));
+    render(<Vpn />);
+    await waitFor(() => expect((screen.getByRole("button", { name: /Emplacement de l’application/ }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: /Emplacement de l’application/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Villes de France" }));
+    fireEvent.click(await screen.findByLabelText("France, Paris"));
+    expect(mock.vpnLocations).toHaveBeenCalledWith("proton", "4652");
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Démarrer" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Démarrer" }));
+    await waitFor(() => expect(mock.vpnConnect).toHaveBeenCalledWith("proton", "4652.5061726973"));
+  } finally {
+    cleanup();
+    HTMLDialogElement.prototype.showModal = originalShow;
+    HTMLDialogElement.prototype.close = originalClose;
+  }
 });

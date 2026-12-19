@@ -53,6 +53,9 @@ export function Vpn() {
   const [providers, setProviders] = useState<VpnProvider[] | null>(null);
   const [id, setId] = useState<VpnProviderId | "">("");
   const [locations, setLocations] = useState<VpnLocation[] | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [cityBusy, setCityBusy] = useState<string | null>(null);
+  const [cityError, setCityError] = useState<string | null>(null);
   const [location, setLocation] = useState<string>();
   const [status, setStatus] = useState(unknown);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +69,7 @@ export function Vpn() {
   const pendingRef = useRef<{ target: string; deadline: number } | null>(null);
   const [now, setNow] = useState(Date.now());
   const provider = providers?.find(p => p.id === id);
+  const defaultLabel = provider?.default_optimal ? txt("Emplacement optimal", "Optimal location") : txt("Emplacement de l’application", "App location");
   const generation = useRef(0);
   const selected = locations?.find(l => l.id === location);
   useEffect(() => {
@@ -81,7 +85,7 @@ export function Vpn() {
   }, []);
   useEffect(() => {
     let alive = true;
-    setLocations(null); setLocation(undefined); setLocationError(null);
+    setLocations(null); setLocation(undefined); setLocationError(null); setExpanded(new Set()); setCityBusy(null); setCityError(null);
     if (provider?.level === "control") api.vpnLocations(provider.id).then(rows => { if (alive) setLocations(rows); }, e => { if (alive) setLocationError(message(e)); });
     return () => { alive = false; };
   }, [provider]);
@@ -117,6 +121,20 @@ export function Vpn() {
     setId(p.id); setSheet(null); setError(null);
     try { localStorage.setItem("cleanpeak.vpn.provider", p.id); } catch (e) { setError(message(e)); }
   };
+  const browseCities = async (country: VpnLocation) => {
+    if (!provider || cityBusy) return;
+    if (expanded.has(country.id)) { setExpanded(old => new Set([...old].filter(id => id !== country.id))); return; }
+    if (locations?.some(l => l.id.startsWith(country.id + "."))) { setExpanded(old => new Set(old).add(country.id)); return; }
+    const g = generation.current;
+    setCityBusy(country.id); setCityError(null);
+    try {
+      const rows = await api.vpnLocations(provider.id, country.id);
+      if (g !== generation.current) return;
+      setLocations(old => old?.flatMap(row => row.id === country.id ? [row, ...rows] : [row]) ?? rows);
+      setExpanded(old => new Set(old).add(country.id));
+    } catch (e) { if (g === generation.current) setCityError(message(e)); }
+    finally { if (g === generation.current) setCityBusy(null); }
+  };
   const action = async (opening = false) => {
     if (!provider || busy) return;
     const g = generation.current;
@@ -147,7 +165,7 @@ export function Vpn() {
       {transition && <progress aria-label={txt("Connexion au VPN", "VPN connection")}/>}
       {selected && <p className="vpn-requested">{txt("Emplacement demandé", "Requested location")} · {selected.label}</p>}
       {provider?.level === "control" && <button className="vpn-location" type="button" disabled={!locations?.length || busy || transition || connected} onClick={() => { setDraft(location); setQuery(""); setSheet("locations"); }}>
-        <span aria-hidden="true">◎</span> {selected?.label ?? (provider.profiles ? txt("Choisir un profil VPN", "Choose a VPN profile") : txt("Emplacement de l’application", "App location"))} <span aria-hidden="true">⌄</span>
+        <span aria-hidden="true">◎</span> {selected?.label ?? (provider.profiles ? txt("Choisir un profil VPN", "Choose a VPN profile") : defaultLabel)} <span aria-hidden="true">⌄</span>
       </button>}
       {provider?.error && <p className="vpn-error" role="alert">{provider.error}</p>}
       {provider?.level === "control" && provider.can_open && <button className="vpn-open" type="button" disabled={demo || busy} onClick={() => void action(true)}>{txt(`Ouvrir ${provider.name}`, `Open ${provider.name}`)}</button>}
@@ -166,9 +184,13 @@ export function Vpn() {
     {sheet === "locations" && <Sheet title={txt("Sélecteur d’emplacement", "Location selector")} close={() => setSheet(null)}>
       <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={txt("Rechercher", "Search")} aria-label={txt("Rechercher un emplacement", "Search locations")}/>
       <div className="vpn-options" role="radiogroup" aria-label={txt("Emplacement", "Location")}>
-        {!provider?.profiles && <label><input type="radio" name="vpn-location" checked={draft === undefined} onChange={() => setDraft(undefined)}/>{txt("Emplacement de l’application", "App location")}</label>}
-        {locations?.filter(l => l.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(l => <label key={l.id}><input type="radio" name="vpn-location" checked={draft === l.id} onChange={() => setDraft(l.id)}/>{l.label}</label>)}
+        {!provider?.profiles && <label><input type="radio" name="vpn-location" checked={draft === undefined} onChange={() => setDraft(undefined)}/>{defaultLabel}</label>}
+        {locations?.filter(l => (!l.id.includes(".") || expanded.has(l.id.split(".")[0])) && l.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(l => <div className={`vpn-location-row${l.id.includes(".") ? " vpn-city" : ""}`} key={l.id}>
+          <label><input type="radio" name="vpn-location" checked={draft === l.id} onChange={() => setDraft(l.id)}/>{l.label}</label>
+          {l.children && <button type="button" aria-label={txt(`Villes de ${l.label}`, `Cities in ${l.label}`)} aria-expanded={expanded.has(l.id)} disabled={cityBusy !== null} onClick={() => void browseCities(l)}>{cityBusy === l.id ? "…" : expanded.has(l.id) ? "−" : txt("Villes", "Cities")}</button>}
+        </div>)}
       </div>
+      {cityError && <p role="alert">{cityError}</p>}
       <footer><button type="button" disabled={provider?.profiles && !draft} onClick={() => { setLocation(draft); setSheet(null); }}>{txt("Enregistrer", "Save")}</button></footer>
     </Sheet>}
   </section>;

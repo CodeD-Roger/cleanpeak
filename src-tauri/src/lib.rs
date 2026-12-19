@@ -1164,8 +1164,14 @@ async fn vpn_list() -> Res<Vec<cleanpeak_platform::vpn::Provider>> {
 }
 
 #[tauri::command]
-async fn vpn_locations(id: String) -> Res<Vec<cleanpeak_platform::vpn::Location>> {
-    blocking(move || cleanpeak_platform::vpn::locations(&id).map_err(|e| err("vpn", e))).await
+async fn vpn_locations(
+    id: String,
+    parent: Option<String>,
+) -> Res<Vec<cleanpeak_platform::vpn::Location>> {
+    blocking(move || {
+        cleanpeak_platform::vpn::locations(&id, parent.as_deref()).map_err(|e| err("vpn", e))
+    })
+    .await
 }
 
 #[tauri::command]

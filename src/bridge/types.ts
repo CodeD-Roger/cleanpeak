@@ -476,6 +476,6 @@ export interface BrowserStatus {
 }
 
 export type VpnProviderId = "mullvad" | "proton" | "nord" | "cyberghost" | "surfshark" | "express" | "pia" | "windscribe" | "ivpn" | "wireguard" | "openvpn" | "system";
-export interface VpnProvider { id: VpnProviderId; name: string; level: "control" | "open" | "absent"; profiles: boolean; can_open: boolean; error?: string | null }
-export interface VpnLocation { id: string; label: string }
+export interface VpnProvider { id: VpnProviderId; name: string; level: "control" | "open" | "absent"; profiles: boolean; can_open: boolean; default_optimal: boolean; error?: string | null }
+export interface VpnLocation { id: string; label: string; children?: boolean }
 export interface VpnStatus { state: "unknown" | "disconnected" | "connecting" | "disconnecting" | "connected"; observed_since: number | null }

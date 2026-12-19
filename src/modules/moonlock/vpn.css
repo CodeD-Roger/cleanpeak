@@ -39,3 +39,7 @@
 .vpn-on .vpn-blue-glass { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .vpn-blue-glass { transition: none; } }
 .vpn-copy { max-height: calc(100% - 573 * var(--u)); overflow-y: auto; scrollbar-width: thin; }
+.vpn-location-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #dfe4ed; padding: 11px 9px; font-size: 13px; }
+.vpn-location-row label { display: flex; align-items: center; gap: 12px; flex: 1; cursor: pointer; }
+.vpn-location-row button { border: 0; background: #e6ebf7; border-radius: 5px; padding: 5px 9px; color: #435b9c; font: inherit; font-size: 11px; cursor: pointer; }
+.vpn-city { padding-left: 29px; background: #eef2fa; }

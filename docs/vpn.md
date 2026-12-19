@@ -18,8 +18,9 @@ Une sortie inconnue reste inconnue. Le minuteur mesure la durée depuis la premi
 et se réinitialise après une interruption de lecture de plus de huit secondes. L'application ne mesure
 ni l'IP publique ni la géolocalisation et ne promet donc pas que tout le trafic est masqué.
 
-L'emplacement par défaut conserve celui du fournisseur. Il ne porte pas le nom « optimal » car ce choix
-n'est pas garanti par toutes les commandes. Les charges, drapeaux et villes absents de la réponse ne sont
+L'emplacement par défaut utilise le choix optimal documenté pour ExpressVPN (connect smart), IVPN
+(connect -fastest) et Windscribe (connect best). Pour les autres, il conserve celui du fournisseur et
+porte le nom « Emplacement de l’application ». Les charges, drapeaux et villes absents de la réponse ne sont
 pas inventés. Le sélecteur Windscribe reste dans son application graphique, car sa commande locations
 ouvre cette fenêtre au lieu de renvoyer une liste. Une connexion existante doit être arrêtée avant de
 changer d'emplacement dans CleanMyMac. Le fournisseur assure lui-même les permissions système.
@@ -34,8 +35,8 @@ n'a pas pu être validé. Cette matrice décrit les adaptateurs, sans prétendre
 | Fournisseur | Windows | macOS | Linux | Commandes et documentation |
 | --- | --- | --- | --- | --- |
 | Mullvad | P | P | P | [CLI officielle](https://mullvad.net/en/help/how-use-mullvad-cli), connect, disconnect, status, relay list, relay set location pays ville |
-| Proton VPN | D | D | P | [CLI Linux](https://protonvpn.com/support/use-linux-cli), connect --country, disconnect. [Code officiel stable](https://github.com/ProtonVPN/proton-vpn-cli/tree/stable/proton/vpn/cli/commands), status et countries list. [Client macOS](https://protonvpn.com/support/protonvpn-mac-vpn-application) |
-| NordVPN | D | D | P | [Windows](https://support.nordvpn.com/hc/en-us/articles/19919384880145-Connect-to-NordVPN-Windows-with-Command-Prompt), -c/-d existent mais pas d'état documenté exploité ici. [Linux](https://support.nordvpn.com/hc/en-us/articles/20196094470929-How-to-install-the-NordVPN-app-on-Linux-distributions), connect, disconnect, status, countries |
+| Proton VPN | D | D | P | [CLI Linux](https://protonvpn.com/support/use-linux-cli), connect --country, disconnect. [Code officiel stable](https://github.com/ProtonVPN/proton-vpn-cli/tree/stable/proton/vpn/cli/commands), status, countries list, cities list et connect --country --city. [Client macOS](https://protonvpn.com/support/protonvpn-mac-vpn-application) |
+| NordVPN | D | D | P | [Windows](https://support.nordvpn.com/hc/en-us/articles/19919384880145-Connect-to-NordVPN-Windows-with-Command-Prompt), -c/-d existent mais pas d'état documenté exploité ici. [Linux](https://support.nordvpn.com/hc/en-us/articles/20196094470929-How-to-install-the-NordVPN-app-on-Linux-distributions), connect, disconnect, status, countries, cities pays et connect pays ville, confirmés dans le [code officiel](https://github.com/NordSecurity/nordvpn-linux/tree/main/cli) |
 | CyberGhost | D | D | D | [FAQ CLI Linux](https://support.cyberghostvpn.com/hc/en-us/articles/360020835894-CyberGhost-VPN-CLI-App-Linux-FAQ), --status, --traffic --country-code, --connect, --disconnect documentés. Pilotage non intégré car les mutations exigent root. [Plateformes](https://support.cyberghostvpn.com/hc/en-us/articles/213898525-What-Devices-and-Platforms-Do-You-Support) |
 | Surfshark | D | D | D | [Présentation officielle des capacités CLI](https://surfshark.com/blog/surfshark-vs-pia), absence d'automatisation équivalente à piactl. [Application Linux](https://support.surfshark.com/hc/en-us/articles/360021674059-How-to-fix-unable-to-connect-issues-on-Linux) |
 | ExpressVPN | P | P | P | [Windows](https://www.expressvpn.com/support/vpn-setup/how-to-use-expressvpn-cli-windows/), [macOS](https://www.expressvpn.com/support/vpn-setup/app-for-macos-cli/), [Linux](https://www.expressvpn.com/support/vpn-setup/app-for-linux-cli/). expressvpnctl connect, disconnect, status, get regions. GUI ou mode arrière-plan configuré par l'utilisateur requis, droits administrateur selon version |

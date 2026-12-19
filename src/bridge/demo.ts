@@ -306,7 +306,7 @@ export const demo = {
       case "vpn_list":
         return r(["Mullvad", "Proton VPN", "NordVPN", "CyberGhost", "Surfshark", "ExpressVPN", "Private Internet Access", "Windscribe", "IVPN", "WireGuard", "OpenVPN", "VPN du système"].map((name, i) => ({
           id: ["mullvad", "proton", "nord", "cyberghost", "surfshark", "express", "pia", "windscribe", "ivpn", "wireguard", "openvpn", "system"][i],
-          name, level: "absent", profiles: i === 11, can_open: false,
+          name, level: "absent", profiles: i === 11, can_open: false, default_optimal: false,
         })));
       case "vpn_locations": return r([]);
       case "vpn_status": return r({ state: "unknown", observed_since: null });

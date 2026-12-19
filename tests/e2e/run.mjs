@@ -248,6 +248,7 @@ async function common() {
         await refused("vpn_disconnect", { id: p.id });
         await refused("vpn_open", { id: p.id });
       }
+      await refused("vpn_locations", { id: p.id, parent: "pays-inconnu" });
       await refused("vpn_connect", { id: p.id, location: "emplacement-inconnu" });
       await refused("vpn_disconnect", { id: p.id, location: "emplacement-inconnu" });
     }

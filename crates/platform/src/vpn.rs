@@ -12,7 +12,7 @@ mod parse;
 mod ras;
 #[cfg(target_os = "linux")]
 use parse::network_state;
-use parse::{parse_locations, parse_status, select};
+use parse::{parse_cities, parse_locations, parse_status, select};
 pub use parse::{Location, Status};
 type Result<T> = std::result::Result<T, String>;
 
@@ -57,6 +57,7 @@ pub struct Provider {
     profiles: bool,
     can_open: bool,
     error: Option<String>,
+    default_optimal: bool,
 }
 struct Tool {
     spec: &'static Spec,
@@ -202,6 +203,7 @@ pub fn list() -> Result<Vec<Provider>> {
                 profiles,
                 can_open: t.app.is_some(),
                 error,
+                default_optimal: matches!(s.id, "express" | "ivpn" | "windscribe"),
             })
         })
         .collect()
@@ -313,9 +315,35 @@ impl Tool {
             "windscribe" => return Ok(vec![]),
             _ => return Err("Sélection indisponible".into()),
         };
-        let rows = parse_locations(id, &self.run(args)?);
+        let parser = if id == "system" && OS == 1 {
+            "system-macos"
+        } else {
+            id
+        };
+        let mut rows = parse_locations(parser, &self.run(args)?);
+        if matches!(id, "nord" | "proton") {
+            for row in &mut rows {
+                row.children = true;
+            }
+        }
         if rows.is_empty() && id != "system" {
             return Err("Liste d’emplacements illisible ou vide".into());
+        }
+        Ok(rows)
+    }
+    fn cities(&self, parent: &str) -> Result<Vec<Location>> {
+        if !matches!(self.spec.id, "nord" | "proton") {
+            return Err("Sélection de villes indisponible".into());
+        }
+        let country = select(self.locations()?, parent)?;
+        let args = if self.spec.id == "nord" {
+            vec!["cities", &country.value]
+        } else {
+            vec!["cities", "list", &country.value]
+        };
+        let rows = parse_cities(self.spec.id, &self.run(&args)?, &country);
+        if rows.is_empty() {
+            return Err("Liste de villes vide ou illisible".into());
         }
         Ok(rows)
     }
@@ -325,17 +353,30 @@ impl Tool {
             Some(key)
                 if !key.is_empty()
                     && key.len() <= 512
-                    && key.bytes().all(|b| b.is_ascii_hexdigit()) =>
+                    && key.bytes().all(|b| b.is_ascii_hexdigit() || b == b'.') =>
             {
-                select(self.locations()?, key).map(Some)
+                let rows = if let Some((parent, _)) = key.split_once('.') {
+                    self.cities(parent)?
+                } else {
+                    self.locations()?
+                };
+                select(rows, key).map(Some)
             }
             Some(_) => Err("Emplacement inconnu".into()),
             None => Err("Choisis un profil VPN".into()),
         }
     }
 }
-pub fn locations(id: &str) -> Result<Vec<Location>> {
-    tool(id)?.locations()
+pub fn locations(id: &str, parent: Option<&str>) -> Result<Vec<Location>> {
+    let t = tool(id)?;
+    if let Some(key) = parent {
+        if key.is_empty() || key.len() > 512 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Pays inconnu".into());
+        }
+        t.cities(key)
+    } else {
+        t.locations()
+    }
 }
 fn read_status(id: &str, location: Option<&str>) -> Result<Status> {
     let t = tool(id)?;
@@ -403,7 +444,24 @@ pub fn change(id: &str, location: Option<&str>, connect: bool) -> Result<()> {
                 t.execute(&["connect"])?;
             }
             ("proton", Some(v)) => {
-                t.execute(&["connect", "--country", v])?;
+                if let Some(city) = loc.as_ref().and_then(|l| l.city.as_deref()) {
+                    t.execute(&["connect", "--country", v, "--city", city])?;
+                } else {
+                    t.execute(&["connect", "--country", v])?;
+                }
+            }
+            ("nord", Some(v)) => {
+                if let Some(city) = loc.as_ref().and_then(|l| l.city.as_deref()) {
+                    t.execute(&["connect", v, city])?;
+                } else {
+                    t.execute(&["connect", v])?;
+                }
+            }
+            ("express", None) => {
+                t.execute(&["connect", "smart"])?;
+            }
+            ("windscribe", None) => {
+                t.execute(&["connect", "best"])?;
             }
             ("ivpn", None) => {
                 t.execute(&["connect", "-fastest"])?;
