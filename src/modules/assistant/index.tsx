@@ -54,7 +54,7 @@ export function AssistantView({ request }: { request?: { topic: Link } }) {
   });
 
   return (
-    <section className="as" aria-label={t("as.title")}>
+    <section className="as mv-solo" aria-label={t("as.title")}>
       <ChatPanel state={state} readings={readings} ask={ask} retry={id => {
         const previous = subjects.current.get(id);
         if (previous) ask(...previous);

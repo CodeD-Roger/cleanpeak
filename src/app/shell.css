@@ -449,7 +449,7 @@
 .cp-view-out {
   z-index: 2;
   opacity: 0;
-  transition: opacity 20ms linear 290ms;
+  transition: opacity 170ms linear 90ms; /* éteinte avant que la suivante n'apparaisse (310 ms) */
   pointer-events: none;
 }
 /* Pages classiques : la page entière suit le même trajet. */

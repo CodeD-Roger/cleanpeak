@@ -9,6 +9,8 @@
   text-align: center;
   background: linear-gradient(105deg, #10123f 0%, #151a5c 48%, #1c1f86 100%);
 }
+/* Le fond s'efface et revient en fondu : le décor de la page suivante est déjà dessous. */
+.cp-view-in .vpn-stage { animation: mv-fade-in 260ms linear both; }
 .vpn-sky {
   position: absolute;
   inset: 0;
@@ -244,4 +246,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .vpn-sky::after, .vpn-aura, .vpn-blue-glass { transition: none; }
+  .vpn-stage.vpn-stage, .vpn-stage .mv { animation: none; }
 }

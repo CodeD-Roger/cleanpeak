@@ -59,6 +59,10 @@
 .cp-view-in .mv-solo .mv {
   animation: mv-in var(--mv-in-dur) var(--mv-in-ease) calc(var(--mv-in-delay) + var(--mv-i, 0) * var(--mv-step)) both;
 }
+/* Vue sans accueil commun (résultats, Assistant…) : elle attend, elle aussi, que l'ancienne soit partie. */
+.cp-view-fresh:not(.main, .cp-view-out):not(:has(.cm-intro)) {
+  animation: mv-fade-in 200ms linear 270ms both;
+}
 /* Sortie. */
 .sw-out.sw-slide .mv,
 .sw-out.sw-morph .mv,

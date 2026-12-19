@@ -1233,3 +1233,5 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - VPN (`moonlock/Vpn.tsx`, `vpn.css`) : image du ballon inchangée ; barre de verre fournisseur · destination · ouvrir ; bouton bleu de la vidéo ;
   fenêtres au dessin de « Choisir votre IA » ; initiales à la place des logos (marques déposées).
 - Ollama occupé (juste après un téléchargement) passait pour « absent » après 5 s : 20 s (`crates/ai/src/lib.rs::get`).
+- **Passage d'une page à l'autre (19/12)** : une vue gardée en mémoire puis rouverte doit reprendre `enter` et `fresh` (`App.tsx`), sinon elle apparaît d'un
+  coup sous celle qui sort. Toute vue plein cadre hors `Swap` porte `mv-solo`, ses blocs portent `mv`. La sortante est éteinte à 260 ms, l'entrante commence à 270 ms.

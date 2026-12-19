@@ -118,6 +118,8 @@ export function App() {
 /** Filet de démontage d'une vue sortante si `transitionend` ne vient pas. La chorégraphie
  *  (src/peak/motion.css) et la fin de vie de la vue (opacité, shell.css) sont en CSS. */
 const VIEW_FALLBACK_MS = 3000;
+/** Arrivée d'une vue : attente + entrée, marge comprise (motion.css). */
+const VIEW_FRESH_MS = 800;
 
 /** Vues plein cadre modèle (fond dégradé du module) ; les autres sont des pages Windows classiques. */
 const isHero = (r: Route) => r !== "settings" && r !== "recovery" && r !== "monitor";
@@ -190,13 +192,19 @@ function ShellInner() {
   // Les feuilles, les contrôleurs et les cartes d’exécution conservent leur état local.
   // Une fois le fondu terminé, ces vues sont inertes et hors mise en page. Les outils
   // (notamment le moniteur qui sonde le système) restent démontés à la sortie.
-  const [views, setViews] = useState<{ route: Route; enter: boolean; hidden?: boolean }[]>([{ route, enter: false }]);
+  const [views, setViews] = useState<{ route: Route; enter: boolean; fresh?: boolean; hidden?: boolean }[]>([{ route, enter: false }]);
   const active = views.find(v => v.route === route);
-  if (!active) setViews([...views, { route, enter: true }]);
-  else if (active.hidden) setViews(views.map(v => v === active ? { ...v, hidden: false } : v));
+  if (!active) setViews([...views, { route, enter: true, fresh: true }]);
+  else if (active.hidden) setViews(views.map(v => v === active ? { ...v, hidden: false, enter: true, fresh: true } : v));
   const drop = useCallback((r: Route) => setViews(vs => vs.flatMap(v =>
     v.route !== r ? [v] : remembered.has(r) ? [{ ...v, hidden: true }] : [],
   )), []);
+  // « fresh » ne dure que le temps de l'arrivée : ensuite, les écrans du module changent à leur façon.
+  useEffect(() => {
+    if (!views.some(v => v.fresh)) return;
+    const id = window.setTimeout(() => setViews(all => all.map(v => ({ ...v, fresh: false }))), VIEW_FRESH_MS);
+    return () => window.clearTimeout(id);
+  }, [views]);
   useLayoutEffect(() => {
     const leaving = views.filter(v => !v.hidden && v.route !== route);
     if (!leaving.length) return;
@@ -304,7 +312,7 @@ function ShellInner() {
         </nav>
       </header>
       <main className={`cp-main${isHero(route) ? " cp-main-hero" : ""}`}>
-        {views.map(({ route: r, enter, hidden }) => {
+        {views.map(({ route: r, enter, fresh, hidden }) => {
           const hero = isHero(r);
           const leaving = r !== route;
           const accent = isModuleRoute(r) ? M3D_ACCENTS[r as ModuleId] : ACCENTS[r];
@@ -312,7 +320,7 @@ function ShellInner() {
           return (
             <div
               key={r}
-              className={`cp-view${hero ? " cp-view-hero" : " main"}${enter ? " cp-view-in" : ""}${leaving ? " cp-view-out" : ""}`}
+              className={`cp-view${hero ? " cp-view-hero" : " main"}${enter ? " cp-view-in" : ""}${fresh ? " cp-view-fresh" : ""}${leaving ? " cp-view-out" : ""}`}
               inert={leaving}
               style={hidden ? { ...style, display: "none" } : style}
               onTransitionEnd={(e) => {

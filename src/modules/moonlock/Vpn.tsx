@@ -1,5 +1,5 @@
 import { ArrowUpRight, Check, ChevronDown, Globe, MapPin, Search, TriangleAlert, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { api } from "../../bridge/api";
 import type { VpnLocation, VpnProvider, VpnProviderId, VpnStatus } from "../../bridge/types";
 import { useStore } from "../../app/store";
@@ -24,7 +24,7 @@ function Sheet({ title, text, closeLabel, children, close }: { title: string; te
   </dialog>;
 }
 function Balloon() {
-  return <svg className="vpn-balloon" viewBox="0 0 400 320" aria-hidden="true">
+  return <svg className="vpn-balloon mv" viewBox="0 0 400 320" aria-hidden="true">
     <defs>
       <radialGradient id="vpn-glass" cx="33%" cy="20%" r="85%"><stop stopColor="#e6f9ff" stopOpacity=".56"/><stop offset=".22" stopColor="#b7d4e4" stopOpacity=".22"/><stop offset=".62" stopColor="#8dd8fb" stopOpacity=".06"/><stop offset="1" stopColor="#a5d9fa" stopOpacity=".3"/></radialGradient>
       <linearGradient id="vpn-rim" x1="0" y1="0" x2=".2" y2="1"><stop stopColor="#e5e7db" stopOpacity=".9"/><stop offset=".18" stopColor="#a7b3bd" stopOpacity=".65"/><stop offset=".55" stopColor="#6b83a6" stopOpacity=".25"/><stop offset=".85" stopColor="#0a1531"/><stop offset="1" stopColor="#c5d6e5" stopOpacity=".7"/></linearGradient>
@@ -177,15 +177,15 @@ export function Vpn() {
   </button>;
   const needle = query.trim().toLocaleLowerCase();
   const rows = locations?.filter(l => (!l.id.includes(".") || expanded.has(l.id.split(".")[0]!)) && l.label.toLocaleLowerCase().includes(needle)) ?? [];
-  return <section className={`vpn-stage${connected ? " vpn-on" : ""}${transition ? " vpn-moving" : ""}`} aria-label="VPN">
+  return <section className={`vpn-stage mv-solo${connected ? " vpn-on" : ""}${transition ? " vpn-moving" : ""}`} aria-label="VPN">
     <div className="vpn-sky" aria-hidden="true"/>
     <Balloon />
     {alerts.length > 0 && <div className="vpn-alert" role="alert"><TriangleAlert aria-hidden /><div>{alerts.map(a => <p key={a}>{a}</p>)}</div></div>}
-    <div className="vpn-copy">
+    <div className="vpn-copy mv" style={{ "--mv-i": 1 } as CSSProperties}>
       <h1>{connected ? txt("VPN activé", "VPN active") : "VPN"}</h1>
       <p className="vpn-status" role="status">{sentence}</p>
     </div>
-    <div className="vpn-bar">
+    <div className="vpn-bar mv" style={{ "--mv-i": 2 } as CSSProperties}>
       <button className="vpn-provider" type="button" disabled={busy || transition || !providers} onClick={() => setSheet("providers")}>
         {provider ? <Mark name={provider.name}/> : <span className="vpn-mark" aria-hidden="true"><Globe /></span>}
         <span><small>{txt("Fournisseur", "Provider")}</small><b>{provider?.name ?? txt("Choisir un fournisseur", "Choose a provider")}</b></span>
