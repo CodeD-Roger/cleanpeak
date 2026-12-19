@@ -57,6 +57,8 @@ export interface ManagerProps {
   /** Phrase du pied ; à défaut « n éléments sélectionnés | taille ». */
   summary?: ReactNode;
   action?: { label: string; onClick: () => void; disabled?: boolean; reason?: string; danger?: boolean };
+  /** Action sur toutes les lignes cochables, sans passer par les cases ; à droite de « Sélectionner ». */
+  allAction?: { label: (count: number) => string; onClick: (ids: string[]) => void; disabled?: boolean; reason?: string };
   /** « Ignorer » : ne plus jamais proposer ces lignes. Au-delà de `IGNORE_MAX` fichiers, c'est un dossier à exclure. */
   onIgnore?: (l: readonly MItem[]) => void;
   /** Messages au-dessus de la liste (erreur, réserve). */
@@ -220,6 +222,7 @@ export function Manager(p: ManagerProps) {
           {p.text && <p className="mg-text">{p.text}</p>}
           {p.head}
           {selected && all.length > 0 && (
+            <div className="mg-line">
             <label className="mg-menu mg-pick">
               {t("mg.select")}
               <select value={mode} onChange={(e) => pick(e.target.value)}>
@@ -233,6 +236,12 @@ export function Manager(p: ManagerProps) {
                 )}
               </select>
             </label>
+            {p.allAction && (
+              <button type="button" className="mg-all" disabled={p.allAction.disabled} title={p.allAction.disabled ? p.allAction.reason : undefined} onClick={() => p.allAction!.onClick(all.map((i) => i.id))}>
+                {p.allAction.label(all.length)}
+              </button>
+            )}
+            </div>
           )}
           {items.length === 0 ? <p className="mg-empty">{q ? t("mg.nothing", { q }) : p.empty}</p> : <Rows items={items} selected={selected} onSet={setMany} onIgnore={p.onIgnore} open={!!q} />}
         </div>

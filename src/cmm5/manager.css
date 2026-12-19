@@ -218,11 +218,38 @@
 .mg-two .mg-scroll {
   animation: mv-fade-in 160ms linear;
 }
-.mg-scroll > :is(h2, .mg-text, .mg-pick, .mg-empty, .note, .error-note) {
+.mg-scroll > :is(h2, .mg-text, .mg-line, .mg-empty, .note, .error-note) {
   margin-left: calc(13 * var(--u));
 }
-.mg-pick {
+.mg-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(16 * var(--u));
+  min-height: calc(30 * var(--u));
   margin-top: calc(20 * var(--u));
+  /* Aligné sur le bord droit des lignes. */
+  margin-right: calc(14 * var(--u));
+}
+.mg .mg-all {
+  flex: none;
+  height: calc(30 * var(--u));
+  padding: 0 calc(13 * var(--u));
+  border: 0;
+  border-radius: calc(8 * var(--u));
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent);
+  font-size: calc(13.5 * var(--u));
+  font-weight: 650;
+  white-space: nowrap;
+  transition: background-color 140ms linear;
+}
+.mg-all:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.mg-all:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .mg-rows {
   margin-top: calc(10 * var(--u));

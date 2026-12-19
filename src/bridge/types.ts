@@ -257,7 +257,7 @@ export interface AppUpdates {
 }
 export interface AppUpgrade {
   ok: boolean;
-  detail: "completed" | "reboot" | "in_use" | "busy" | "disk_full" | "no_network" | "refused" | "not_applicable" | "failed";
+  detail: "completed" | "reboot" | "in_use" | "busy" | "disk_full" | "no_network" | "refused" | "not_applicable" | "mismatch" | "old_version" | "download" | "unsafe" | "installer" | "reboot_first" | "memory" | "admin" | "policy" | "dependency" | "already" | "pinned" | "failed";
   code: number | null;
 }
 

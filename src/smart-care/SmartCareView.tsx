@@ -40,6 +40,7 @@ import { chime } from "../lib/chime";
 import { ModuleIntro } from "../cmm5/ModuleIntro";
 import { ScanButton } from "../cmm5/ScanButton";
 import { ExecRows, type ExecRow } from "../cmm5/Exec";
+import { remember, upgradeText } from "../modules/updates";
 import { cleanFraction, cleanPlan, groupIcon, planRows, type CleanPlan } from "../modules/cleanup-cmm5/execRows";
 import { labelFor } from "../modules/cleanup-cmm5/labels";
 import iconJunk from "../modules/cleanup-cmm5/assets/system-junk.png";
@@ -383,7 +384,12 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             else analyses.startup.update(change);
           } else {
             const u = await api.appUpdate(x.id);
-            if (!u.ok) throw new Error(t(`cm.up.o.${u.detail}`, { code: u.code === null ? "?" : `0x${(u.code >>> 0).toString(16)}` }));
+            if (!u.ok) {
+              const tried = analyses.updates.snapshot();
+              const known = tried.s === "results" && tried.data.list.find((y) => y.id === x.id);
+              if (known) remember(known, u);
+              throw new Error(upgradeText(t, u));
+            }
             if (u.detail === "reboot") r.problems.push(`${x.name} : ${t("cm.up.o.reboot")}`);
             analyses.updates.update((d) => ({ ...d, list: d.list.filter((y) => y.id !== x.id) }));
           }

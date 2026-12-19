@@ -8,7 +8,7 @@ import { StoreProvider } from "../../app/store";
 import { I18nProvider } from "../../i18n";
 import { activityOf, diskHealth } from "./Activity";
 import { activeAntivirus, filterApps, filterFiles, packBubbles } from "./facts";
-import { LeftoversManager, type Removed } from "../AppsManager";
+import { LeftoversManager, UpdatesManager, type Removed } from "../AppsManager";
 import { ClutterManager, keepOne, withoutFiles } from "../ClutterManager";
 import { JobCard, type Job } from "../../cmm5/job";
 import { securityLevel } from "../Home";
@@ -480,5 +480,30 @@ describe("type d'analyse antivirus", () => {
     expect(readPrefs().options).toEqual({ archives: true, unwanted: true });
     localStorage.setItem("cmm.antivirus", "{");
     expect(readPrefs()).toEqual({ choice: null, options: { archives: true, unwanted: false } });
+  });
+});
+
+describe("Mises à jour d'applications", () => {
+  const app = (id: string, name: string) => ({ id, name, version: "1", available: "2" });
+  const data = { supported: true, unreadable: 0, list: [app("A.Edge", "Edge"), app("B.Epic", "Epic"), app("C.Code", "Code")] };
+  it("« Tout mettre à jour » prend tout, explique chaque échec, puis écarte ce que Windows ne sait pas faire", async () => {
+    localStorage.removeItem("cleanpeak.updates.mismatch");
+    const code = (u: number) => u | 0;
+    const call = vi.spyOn(api, "appUpdate").mockImplementation(async (id) =>
+      id === "A.Edge" ? { ok: false, detail: "mismatch", code: code(0x8a15008e) } : id === "B.Epic" ? { ok: false, detail: "old_version", code: code(0x8a150030) } : { ok: true, detail: "completed", code: 0 },
+    );
+    const show = () => mount(<Host>{(run) => <UpdatesManager data={data} run={run} onUpdated={() => {}} />}</Host>);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Tout mettre à jour (3)" }));
+    await screen.findByText(/^Edge : Windows ne peut pas la mettre à jour/);
+    screen.getByText(/^Epic : l'ancienne version n'a pas pu être retirée/);
+    expect(document.body.textContent).not.toMatch(/0x8a15/i);
+    expect(call.mock.calls.map((c) => c[0])).toEqual(["A.Edge", "B.Epic", "C.Code"]);
+    cleanup();
+    show();
+    await screen.findByRole("button", { name: "Tout mettre à jour (2)" });
+    expect((screen.getByRole("checkbox", { name: "Choisir Edge" }) as HTMLInputElement).disabled).toBe(true);
+    call.mockRestore();
+    localStorage.removeItem("cleanpeak.updates.mismatch");
   });
 });

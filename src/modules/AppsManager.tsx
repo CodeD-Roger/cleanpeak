@@ -5,7 +5,7 @@ import { expired } from "../app/analyses";
 
 import { useMemo, useState } from "react";
 import { api } from "../bridge/api";
-import type { AppRemoval, AppUpdates, DeletionMode, InstalledApp } from "../bridge/types";
+import type { AppRemoval, AppUpdate, AppUpdates, DeletionMode, InstalledApp } from "../bridge/types";
 import { outcomeComplete } from "../app/scanHealth";
 import { useStore } from "../app/store";
 import { Manager, type MItem } from "../cmm5/Manager";
@@ -15,6 +15,7 @@ import { Dialog, ErrorNote } from "../components/ui";
 import { useI18n } from "../i18n";
 import { formatBytes, formatInstallDate, formatNumber } from "../lib/format";
 import { SkipList } from "./Cleanup";
+import { cannotUpdate, remember, upgradeText } from "./updates";
 import { filterApps, type AppFilter } from "./live/facts";
 
 export interface Removed {
@@ -165,7 +166,7 @@ export function UpdatesManager({ data, run, onUpdated }: { data: AppUpdates; run
   const { demo } = useStore();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const chosen = data.list.filter((u) => picked.has(u.id));
-  const update = () =>
+  const update = (chosen: AppUpdate[]) =>
     run({
       title: t("cm.up.run"),
       text: t("cm.up.runText"),
@@ -189,7 +190,10 @@ export function UpdatesManager({ data, run, onUpdated }: { data: AppUpdates; run
               done++;
               reboot ||= r.detail === "reboot";
               onUpdated(u.id);
-            } else problems.push(`${u.name} : ${t(`cm.up.o.${r.detail}`, { code: r.code === null ? "?" : `0x${(r.code >>> 0).toString(16)}` })}`);
+            } else {
+              remember(u, r);
+              problems.push(`${u.name} : ${upgradeText(t, r)}`);
+            }
           } catch (e) {
             set(u.id, "fail");
             problems.push(`${u.name} : ${e instanceof Error ? e.message : String(e)}`);
@@ -214,13 +218,19 @@ export function UpdatesManager({ data, run, onUpdated }: { data: AppUpdates; run
     <Manager
       title={t("cm.up.title")}
       text={t("cm.up.text")}
-      items={data.list.map((u) => ({ id: u.id, name: u.name, sub: u.id, icon: icon("updater"), note: `${u.version} → ${u.available}`, label: t("mg.pick", { name: u.name }) }))}
+      items={data.list.map((u) => ({ id: u.id, name: u.name, sub: cannotUpdate(u) ? t("cm.up.blocked") : u.id, blocked: cannotUpdate(u) ? t("cm.up.blocked") : undefined, icon: icon("updater"), note: `${u.version} → ${u.available}`, label: t("mg.pick", { name: u.name }) }))}
       sorts={["name"]}
       selected={picked}
       onSelected={setPicked}
+      allAction={{
+        label: (n) => t("cm.up.all", { count: formatNumber(n, locale) }),
+        onClick: (ids) => update(data.list.filter((u) => ids.includes(u.id))),
+        disabled: demo,
+        reason: t("app.demo"),
+      }}
       empty={t("cm.up.none")}
       head={data.unreadable > 0 ? <ErrorNote error={new Error(t("cm.up.unreadable", { count: data.unreadable }))} /> : undefined}
-      action={{ label: t("cm.up.go"), onClick: update, disabled: demo || chosen.length === 0, reason: demo ? t("app.demo") : undefined }}
+      action={{ label: t("cm.up.go"), onClick: () => update(chosen), disabled: demo || chosen.length === 0, reason: demo ? t("app.demo") : undefined }}
     />
   );
 }

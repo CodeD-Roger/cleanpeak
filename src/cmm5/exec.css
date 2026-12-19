@@ -90,6 +90,14 @@
   line-height: 1.4;
   color: #ffffffd1;
   user-select: text;
+  /* Plusieurs explications à la suite : elles défilent au lieu de sortir de la carte. */
+  max-height: calc(260 * var(--u));
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff50 transparent;
+}
+.cc5-exec-text p {
+  margin: 0 0 calc(8 * var(--u));
 }
 .cc5-exec-body ul {
   margin: calc(22 * var(--u)) 0 0;

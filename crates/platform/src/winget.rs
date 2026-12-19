@@ -115,13 +115,29 @@ pub(crate) fn parse(out: &str) -> Option<(Vec<AppUpdate>, u32)> {
 pub(crate) fn outcome(code: Option<i32>) -> Upgrade {
     let (ok, detail) = match code.map(|c| c as u32) {
         Some(0) => (true, "completed"),
-        Some(0x8A15_0109) => (true, "reboot"),
-        Some(0x8A15_0101 | 0x8A15_0103) => (false, "in_use"),
-        Some(0x8A15_0102) => (false, "busy"),
+        Some(0x8A15_0109 | 0x8A15_010B) => (true, "reboot"),
+        Some(0x8A15_0101 | 0x8A15_0103 | 0x8A15_0111) => (false, "in_use"),
+        Some(0x8A15_0102 | 0x8A15_006D) => (false, "busy"),
+        // Installée d'une autre façon que le paquet proposé : recommencer donnerait le même refus.
+        Some(0x8A15_008E | 0x8A15_0114) => (false, "mismatch"),
+        // winget doit d'abord retirer l'ancienne version, et son désinstalleur a échoué ou manque.
+        Some(0x8A15_002F | 0x8A15_0030 | 0x8A15_0057) => (false, "old_version"),
+        Some(0x8A15_0008 | 0x8A15_002E | 0x8A15_006B | 0x8A15_0086) => (false, "download"),
+        Some(0x8A15_0011 | 0x8A15_002D | 0x8A15_005E | 0x8A15_0060) => (false, "unsafe"),
+        Some(0x8A15_0006 | 0x8A15_0049 | 0x8A15_0052 | 0x8A15_0108 | 0x8A15_0115) => {
+            (false, "installer")
+        }
+        Some(0x8A15_010A) => (false, "reboot_first"),
+        Some(0x8A15_0106) => (false, "memory"),
+        Some(0x8A15_0019) => (false, "admin"),
+        Some(0x8A15_001C | 0x8A15_003A | 0x8A15_010F) => (false, "policy"),
+        Some(0x8A15_0104 | 0x8A15_0110) => (false, "dependency"),
+        Some(0x8A15_004F | 0x8A15_0061 | 0x8A15_010D | 0x8A15_010E) => (false, "already"),
+        Some(0x8A15_0068) => (false, "pinned"),
         Some(0x8A15_0105) => (false, "disk_full"),
         Some(0x8A15_0107) => (false, "no_network"),
         Some(0x8A15_010C) => (false, "refused"),
-        Some(0x8A15_002B) => (false, "not_applicable"),
+        Some(0x8A15_0010 | 0x8A15_002B | 0x8A15_0113) => (false, "not_applicable"),
         _ => (false, "failed"),
     };
     Upgrade { ok, detail, code }
@@ -257,6 +273,9 @@ mod tests {
         }
         assert!(outcome(Some(0)).ok);
         assert_eq!(outcome(Some(0x8A15_0101u32 as i32)).detail, "in_use");
+        // Relevés sur un vrai PC : Microsoft Edge, Epic Online Services.
+        assert_eq!(outcome(Some(0x8A15_008Eu32 as i32)).detail, "mismatch");
+        assert_eq!(outcome(Some(0x8A15_0030u32 as i32)).detail, "old_version");
         assert!(!outcome(None).ok);
     }
 }

@@ -1204,3 +1204,6 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
   mesurée : `overflow: auto` + roue qui tourne au bord droit = barre horizontale qui clignote (saut de 5 px, ~20 fois par seconde). Corrigé
   (`overflow: hidden auto`, `exec.css` et `smart-care.css`). Règle : jamais d'élément qui tourne au bord d'une liste en `overflow: auto`.
 - Parité recomptée le 19/12 sur les 86 lignes de l'audit : environ 70 % (55 % avant).
+- **Mises à jour d'applications (19/12, retour de CodeD-Roger)** : bouton « Tout mettre à jour (n) » (`Manager.allAction`) ; chaque code winget a une phrase
+  (`winget.rs::outcome` → `cm.up.o.*`). Relevés sur son PC : Edge `0x8A15008E` = installée d'une autre façon (`mismatch`, mémorisée par version dans
+  `src/modules/updates.ts`, ligne grisée ensuite) ; Epic Online Services `0x8A150030` = désinstalleur de l'ancienne version en échec (`old_version`).

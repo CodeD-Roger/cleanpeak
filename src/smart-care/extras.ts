@@ -7,6 +7,7 @@ import { useStore } from "../app/store";
 import { useAnalysis, type Phase } from "../app/analyses";
 import { applications, clutter, performanceData, protectionData } from "../modules/live/loaders";
 import { useI18n } from "../i18n";
+import { cannotUpdate } from "../modules/updates";
 import type { AppUpdate, FileView, InstalledApp, SecurityStatus, StartupEntry } from "../bridge/types";
 import type { T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
@@ -72,7 +73,7 @@ export function useCareExtras() {
   const updates = useAnalysis(a.updates);
   const todo: CareTodo = {
     performance: performance.s === "results" ? fixable([...performance.data.entries, ...(performance.data.background ?? [])]) : [],
-    applications: updates.s === "results" ? updates.data.list : [],
+    applications: updates.s === "results" ? updates.data.list.filter((u) => !cannotUpdate(u)) : [],
   };
   return { extras, todo, start, stop };
 }
