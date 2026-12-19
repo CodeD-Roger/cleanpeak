@@ -1133,6 +1133,7 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - **Publiée : v0.2.55** (18/12 23:58 UTC, run 50412725528 vert) : analyse antivirus gardée hors de l'écran (`src/modules/moonlock/antivirus.ts`, `analyses.antivirus`) ; écran ouvert d'un module mémorisé (`Analysis.view`).
 - **Publiée : v0.2.57** (19/12 00:45 UTC) = disque 3D de Nettoyage (refusé par CodeD-Roger : modèle moins beau que l'image, changement visible au clic).
 - **Publiée : v0.2.63** (19/12 01:39 UTC, run 50425441622) = disque FIXE (Codex `disque-3d-v2` : 3D non atteinte au niveau de l'image).
+- **Publiée : v0.2.64** (19/12 01:56 UTC, run 50426981367 vert) = VPN installé + sous-menu Moonlock sous Protection (branche `vpn` fusionnée). À tester par CodeD-Roger : fournisseur reconnu, Démarrer/Arrêter.
 
 ## Disque 3D de Nettoyage (2026-12-19, branche `disque-3d-v2`)
 
