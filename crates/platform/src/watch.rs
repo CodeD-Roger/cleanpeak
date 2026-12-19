@@ -6,10 +6,15 @@ use std::collections::HashMap;
 
 pub const REPEAT_SECS: i64 = 24 * 3600;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Alert {
     /// Un disque annonce une panne.
     DriveFailing,
+    External,
+    Memory,
+    Frozen,
+    Bluetooth,
     ProtectionOff,
     DiskFull,
     /// La Corbeille occupe plusieurs gigaoctets.
@@ -59,13 +64,16 @@ pub fn alerts(
     out
 }
 
-/// Alertes à montrer maintenant. Un problème résolu est oublié : s'il revient, il alerte de nouveau.
+/// Alertes à montrer maintenant. Un relevé manquant ou intermittent ne réarme jamais le délai.
 pub fn due(found: &[Alert], shown: &mut HashMap<Alert, i64>, now: i64) -> Vec<Alert> {
-    shown.retain(|a, _| found.contains(a));
     let out: Vec<Alert> = found
         .iter()
         .copied()
-        .filter(|a| shown.get(a).is_none_or(|at| now - at >= a.repeat()))
+        .filter(|a| {
+            shown
+                .get(a)
+                .is_none_or(|at| now.saturating_sub(*at) >= a.repeat())
+        })
         .collect();
     shown.extend(out.iter().map(|a| (*a, now)));
     out
@@ -74,6 +82,7 @@ pub fn due(found: &[Alert], shown: &mut HashMap<Alert, i64>, now: i64) -> Vec<Al
 impl Alert {
     fn repeat(self) -> i64 {
         match self {
+            Alert::External | Alert::Frozen => 3600,
             Alert::BinFull | Alert::Reminder => WEEK,
             _ => REPEAT_SECS,
         }
@@ -82,6 +91,14 @@ impl Alert {
     /// Titre et texte, en français ou en anglais.
     pub fn text(self, french: bool) -> (&'static str, &'static str) {
         match (self, french) {
+            (Alert::External,true)=>("Disque externe détecté","Ouvrez Protection et choisissez le disque dans l’analyse personnalisée ClamAV."),
+            (Alert::External,false)=>("External drive detected","Open Protection and select the drive in a custom ClamAV scan."),
+            (Alert::Memory,true)=>("Mémoire presque saturée","Ouvrez Surveillance pour vérifier la mémoire avant de fermer les applications inutilisées."),
+            (Alert::Memory,false)=>("Memory nearly full","Check memory in Monitor before closing unused applications."),
+            (Alert::Frozen,true)=>("Une application ne répond plus","Attendez avant de la fermer pour éviter de perdre votre travail."),
+            (Alert::Frozen,false)=>("An application is not responding","Give it time to recover to avoid losing work."),
+            (Alert::Bluetooth,true)=>("Batterie Bluetooth faible","Windows signale 20 % ou moins. Vérifiez vos appareils dans Paramètres → Bluetooth."),
+            (Alert::Bluetooth,false)=>("Low Bluetooth battery","Windows reports 20% or less. Check your devices in Settings → Bluetooth."),
             (Alert::DriveFailing, true) => (
                 "Un disque annonce une panne",
                 "Sauvegardez vos fichiers sans attendre, puis faites remplacer ce disque.",
@@ -123,12 +140,134 @@ impl Alert {
     }
 }
 
+#[derive(Default)]
+pub struct Monitor {
+    drives: Option<u32>,
+    pressure: bool,
+    hung: Option<isize>,
+}
+
+impl Monitor {
+    /// Deux lectures successives pour écarter un pic ou une fenêtre en démarrage.
+    pub fn observe(
+        &mut self,
+        drives: Option<u32>,
+        memory: Option<u32>,
+        hung: Option<isize>,
+    ) -> Vec<Alert> {
+        let mut out = vec![];
+        if let Some(mask) = drives {
+            if self
+                .drives
+                .replace(mask)
+                .is_some_and(|old| mask & !old != 0)
+            {
+                out.push(Alert::External);
+            }
+        }
+        let high = matches!(memory, Some(95..=100));
+        if high && self.pressure {
+            out.push(Alert::Memory);
+        }
+        self.pressure = high;
+        if hung.is_some() && self.hung == hung {
+            out.push(Alert::Frozen);
+        }
+        self.hung = hung;
+        out
+    }
+
+    #[cfg(windows)]
+    pub fn sample(&mut self, muted: &[Alert], slow: bool) -> Vec<Alert> {
+        use windows_sys::Win32::{
+            Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives},
+            System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
+            UI::WindowsAndMessaging::*,
+        };
+        unsafe extern "system" fn visit(w: *mut std::ffi::c_void, data: isize) -> i32 {
+            // SAFETY: EnumWindows appelle ce rappel de façon synchrone.
+            unsafe {
+                if IsWindowVisible(w) != 0 && GetWindowTextLengthW(w) > 0 && IsHungAppWindow(w) != 0
+                {
+                    *(data as *mut isize) = w as isize;
+                    return 0;
+                }
+            }
+            1
+        }
+        let mut mem = MEMORYSTATUSEX {
+            dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        let mut hung = 0isize;
+        // SAFETY: racines fixes terminées par NUL, pointeurs locaux valides pendant les appels.
+        let (drives, load) = unsafe {
+            if !muted.contains(&Alert::Frozen)
+                && EnumWindows(Some(visit), (&mut hung as *mut isize) as isize) == 0
+                && hung == 0
+            {
+                eprintln!("EnumWindows: {}", std::io::Error::last_os_error());
+            }
+            let drives = if muted.contains(&Alert::External) {
+                None
+            } else {
+                let mask = GetLogicalDrives();
+                if mask == 0 {
+                    eprintln!("GetLogicalDrives: {}", std::io::Error::last_os_error());
+                    None
+                } else {
+                    let mut external = 0;
+                    for i in 0..26u8 {
+                        if mask & (1 << i) != 0
+                            && GetDriveTypeW([u16::from(b'A' + i), 58, 92, 0].as_ptr()) == 2
+                        {
+                            external |= 1 << i;
+                        }
+                    }
+                    Some(external)
+                }
+            };
+            let load = if muted.contains(&Alert::Memory) {
+                None
+            } else if GlobalMemoryStatusEx(&mut mem) != 0 {
+                Some(mem.dwMemoryLoad)
+            } else {
+                eprintln!("GlobalMemoryStatusEx: {}", std::io::Error::last_os_error());
+                None
+            };
+            (drives, load)
+        };
+        let mut out = self.observe(drives, load, (hung != 0).then_some(hung));
+        if slow && !muted.contains(&Alert::Bluetooth) {
+            // Propriété facultative, fournie uniquement par certains pilotes Bluetooth.
+            match crate::security::win::run(
+                r#"Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^BTH' } | ForEach-Object { $p=Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName '{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2'; if ($null -ne $p.Data -and $p.Data -is [byte] -and $p.Data -le 20) { 'low' } }"#,
+            ) {
+                Ok(s) if s.lines().any(|v| v.trim() == "low") => out.push(Alert::Bluetooth),
+                Ok(_) => (),
+                Err(e) => eprintln!("Bluetooth: {e}"),
+            }
+        }
+        out
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::hardware::Drive;
     use crate::types::{AntivirusProduct, DefenderStatus};
 
+    #[test]
+    fn deux_mesures_et_nouveau_volume() {
+        let mut m = Monitor::default();
+        assert!(m.observe(Some(1), Some(95), Some(12)).is_empty());
+        assert_eq!(
+            m.observe(Some(3), Some(97), Some(12)),
+            [Alert::External, Alert::Memory, Alert::Frozen]
+        );
+        assert!(m.observe(None, None, None).is_empty());
+        assert!(m.observe(Some(3), Some(99), Some(12)).is_empty());
+    }
     fn security(av: &[Option<bool>], realtime: Option<bool>) -> SecurityStatus {
         SecurityStatus {
             antivirus: av
@@ -178,14 +317,14 @@ mod tests {
     }
 
     #[test]
-    fn une_fois_par_jour_sauf_si_le_probleme_revient() {
+    fn une_fois_par_jour_meme_si_le_probleme_revient() {
         let mut shown = HashMap::new();
         let f = [Alert::DiskFull];
         assert_eq!(due(&f, &mut shown, 0), f);
         assert!(due(&f, &mut shown, 3600).is_empty());
         assert_eq!(due(&f, &mut shown, REPEAT_SECS), f);
         assert!(due(&[], &mut shown, REPEAT_SECS + 1).is_empty());
-        assert_eq!(due(&f, &mut shown, REPEAT_SECS + 2), f);
+        assert!(due(&f, &mut shown, REPEAT_SECS + 2).is_empty());
 
         let found = alerts(None, None, None, Some(BIG_BIN), Some(WEEK));
         assert_eq!(found, [Alert::BinFull, Alert::Reminder]);

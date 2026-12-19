@@ -49,16 +49,16 @@ export async function protectionData(a: Analyses, windows: boolean, restart = fa
   return { security, ...(await clam), permissions: await permissions, recent: await recent, privacyErrors };
 }
 
-export function tree(a: Analyses, target: FolderTarget, t: T, locale: "fr" | "en"): Loader<Tree> {
+export function tree(a: Analyses, target: FolderTarget, t: T, locale: "fr" | "en", explorer = false): Loader<Tree> {
   return async (progress) => {
     // Les numéros de nœuds ne valent que pour le dernier arbre du moteur.
     if (a.myclutter.snapshot().s !== "scanning") a.myclutter.clear();
-    a.target = target;
+    a.target = explorer ? "explorer" : target;
     const un = await api.onStorageProgress(([count, bytes]) =>
       progress(t("storage.progress", { count: formatNumber(count, locale), size: formatBytes(bytes, locale) })),
     );
     try {
-      const summary = await api.storageScan(target);
+      const summary = await api.storageScan(explorer ? "explorer" : target);
       if (!summary) return null;
       const [files, level] = await Promise.all([api.storageTopFiles(), api.storageLevel(summary.root_id)]);
       return { summary, files, level };
@@ -96,12 +96,12 @@ export function clutter(a: Analyses, target: FolderTarget, t: T, locale: "fr" | 
     try {
       if (stopped) return { ...partial, ...downloads };
       progress(t("dup.progress", { size: formatBytes(0, locale) }));
-      const found = { ...d, ...downloads, dups: await api.duplicatesScan(a.target) };
+      const found = { ...d, ...downloads, dups: await api.duplicatesScan(target) };
       if (stopped || found.dups?.cancelled) return found;
       show(found);
       similar = true;
       progress(t("sim.progress", { count: 0 }));
-      return { ...found, similar: await api.duplicatesScan(a.target, true) };
+      return { ...found, similar: await api.duplicatesScan(target, true) };
     } finally {
       un();
     }

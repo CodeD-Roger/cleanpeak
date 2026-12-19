@@ -32,3 +32,10 @@
     StrCpy $UpdateMode $R4
   ${EndIf}
 !macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode != 1
+    DeleteRegKey HKCU "Software\Classes\Directory\shell\CleanPeak.Scan"
+    DeleteRegKey HKCU "Software\Classes\Directory\shell\CleanPeak.Uninstall"
+  ${EndIf}
+!macroend

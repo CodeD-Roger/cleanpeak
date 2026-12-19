@@ -2,6 +2,7 @@
 // démarrage, applications, plus gros fichiers. Lecture seule, en parallèle de l'analyse ; chaque
 // carte a son propre état. Un échec s'affiche comme un échec, jamais comme « rien à signaler ».
 
+import { useIgnored, updateKey, fileKey } from "../modules/ignored";
 import { useCallback, useRef } from "react";
 import { useStore } from "../app/store";
 import { useAnalysis, type Phase } from "../app/analyses";
@@ -41,24 +42,26 @@ function card<D, K extends ExtraId>(on: boolean, phase: Phase<D>, select: (data:
   return data === null ? { s: "stopped" } : { s: "ready", data };
 }
 
-export function useCareExtras() {
+export function useCareExtras(selected: readonly string[] = EXTRAS) {
   const { info: { capabilities: c }, analyses: a } = useStore();
+  const ignored = useIgnored();
   const current = useI18n();
   const i18n = useRef(current);
   i18n.current = current;
   const walking = useRef(false);
   const start = useCallback(() => {
-    if (c.security) a.protection.start(() => protectionData(a, true));
-    if (c.startup) a.performance.start(performanceData(a));
-    if (c.apps) {
+    if (selected.includes("protection") && c.security) a.protection.start(() => protectionData(a, true));
+    if (selected.includes("performance") && c.startup) a.performance.start(performanceData(a));
+    if (selected.includes("applications") && c.apps) {
       a.applications.start(applications);
       // Lues à part : la carte n'attend pas winget, elle se complète quand il répond.
       a.updates.start(api.appUpdates);
     }
+    if (!selected.includes("myclutter")) return;
     const files = clutter(a, "home", i18n.current.t, i18n.current.locale);
     walking.current = a.myclutter.snapshot().s !== "scanning" && a.spacelens.snapshot().s !== "scanning" && !a.myclutter.data;
     a.myclutter.start(files.load, { stop: files.stop });
-  }, [a, c]);
+  }, [a, c, selected]);
   const stop = useCallback(() => {
     if (walking.current) a.myclutter.stop();
     walking.current = false;
@@ -67,15 +70,15 @@ export function useCareExtras() {
     protection: card(c.security, useAnalysis(a.protection), d => d.security),
     performance: card(c.startup, useAnalysis(a.performance), d => d.entries),
     applications: card(c.apps, useAnalysis(a.applications), d => d.apps),
-    myclutter: card(true, useAnalysis(a.myclutter), d => d.summary.cancelled ? null : d.files),
+    myclutter: card(true, useAnalysis(a.myclutter), d => d.summary.cancelled ? null : d.files.filter(f => !ignored.has("myclutter", fileKey(f)))),
   };
   const performance = useAnalysis(a.performance);
   const updates = useAnalysis(a.updates);
   const todo: CareTodo = {
-    performance: performance.s === "results" ? fixable([...performance.data.entries, ...(performance.data.background ?? [])]) : [],
-    applications: updates.s === "results" ? updates.data.list.filter((u) => !cannotUpdate(u)) : [],
+    performance: !ignored.error && selected.includes("performance") && performance.s === "results" ? fixable([...performance.data.entries, ...(performance.data.background ?? [])]).filter(e => !ignored.has("performance", e.id)) : [],
+    applications: !ignored.error && selected.includes("applications") && updates.s === "results" ? updates.data.list.filter((u) => !cannotUpdate(u) && !ignored.has("applications", updateKey(u))) : [],
   };
-  return { extras, todo, start, stop };
+  return { extras, todo, start, stop, updates };
 }
 
 /** Ce qu'« Exécuter » peut faire en plus du nettoyage : uniquement des actions réelles. */

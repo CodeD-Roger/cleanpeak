@@ -30,6 +30,7 @@ export interface LiveModuleProps<T> {
   module: PeakModule;
   entry: Analysis<T>;
   restartBlocked?: boolean;
+  request?: {id:string};
   hero: HeroModule;
   /** Le système sait fournir ces données (`Capabilities`, calculé côté Rust). */
   available: boolean;
@@ -55,7 +56,7 @@ export interface LiveModuleProps<T> {
   detail?: (data: T, key: string, update: (f: (data: T) => T) => void, ctl: DetailControl) => ReactNode;
 }
 
-export function LiveModule<T>({ entry, restartBlocked, module, hero, available, scanTitle, intro, load, stop, alert, results, resultsBg = "results", sceneBg, parent, scene, detail }: LiveModuleProps<T>) {
+export function LiveModule<T>({ entry, request, restartBlocked, module, hero, available, scanTitle, intro, load, stop, alert, results, resultsBg = "results", sceneBg, parent, scene, detail }: LiveModuleProps<T>) {
   const { t } = useI18n();
   const { demo, analyses } = useStore();
   const reduced = useReducedMotion();
@@ -71,6 +72,13 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
   /** Action en cours dont il faut attendre le bilan : pas de retour. */
   const [locked, setLocked] = useState(false);
   const [job, setJob] = useState<{ job: Job; key: string; ended: boolean } | null>(null);
+  const handled = useRef<typeof request>(undefined);
+  useEffect(() => {
+    if (request && request !== handled.current && phase.s === "results" && !job && !locked) {
+      handled.current = request;
+      setReview("explorer:" + request.id);
+    }
+  }, [request, phase.s, job, locked]);
   /** Cartes traitées pendant cette analyse (« OK », vidéo 5 min 34 s). */
   const [treated, setTreated] = useState<ReadonlySet<string>>(new Set());
   const memo = useRef<TreatedStore["memo"]>(new Map());

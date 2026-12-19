@@ -205,6 +205,7 @@ mod tests {
             maker: Some("ASUS".into()),
             model: Some("A".into()),
             limit: LimitSupport::Available,
+            asus_issue: None,
             detail: None,
             capability: Capability::StopOnly,
             controls: Some(Controls::asus()),

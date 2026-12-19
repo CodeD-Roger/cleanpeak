@@ -318,7 +318,7 @@ export interface SecurityStatus {
 }
 
 export type SystemPanel =
-  | "windows_update"
+  | "windows_update" | "asus_support" | "asus_fa506iu"
   | "installed_apps"
   | "startup_apps"
   | "windows_security"
@@ -398,7 +398,11 @@ export interface RuleInfo {
   root_display: string;
 }
 
+export type AlertKind = "external" | "memory" | "frozen" | "bluetooth" | "disk_full" | "bin_full" | "reminder" | "drive_failing" | "protection_off";
+export type ExplorerVerb = "scan" | "uninstall";
 export interface SettingsView {
+  explorer: { Ok: ExplorerVerb[] } | { Err: string };
+  muted: AlertKind[];
   excluded_paths: string[];
   disabled_rules: string[];
   rules: RuleInfo[];
@@ -587,6 +591,7 @@ export interface ChargeControls {
   current: "standard" | "other" | { custom: { start: number; stop: number } } | null;
 }
 export interface BatteryStatus {
+  asus_issue?: "missing" | "fault" | "denied" | "unsupported" | "unknown" | null;
   /** Vide : PC fixe. */
   cells: BatteryCell[];
   maker: string | null;

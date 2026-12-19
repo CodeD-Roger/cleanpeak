@@ -10,6 +10,7 @@ pub mod clamav;
 pub mod cleanup;
 pub mod closing;
 pub mod defender;
+pub mod explorer;
 pub mod hardening;
 pub mod hardware;
 pub mod maintenance;

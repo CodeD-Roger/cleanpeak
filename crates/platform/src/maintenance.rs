@@ -410,13 +410,22 @@ pub(crate) mod win {
     }
 
     pub(crate) fn cleanup(bits: u8) -> io::Result<()> {
+        helper("--system-cleanup", bits.to_string())
+    }
+
+    pub(crate) fn helper(mode: &'static str, token: String) -> io::Result<()> {
+        if !matches!(
+            mode,
+            "--system-cleanup" | "--startup-on" | "--startup-off" | "--app-remnant"
+        ) || token.is_empty()
+            || token.len() > 64
+            || !token.bytes().all(|c| c.is_ascii_hexdigit())
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         std::thread::spawn(move || {
             let dir = system_dir()?;
-            let mut child = elevate(
-                &dir,
-                &std::env::current_exe()?,
-                &["--system-cleanup".into(), bits.to_string()],
-            )?;
+            let mut child = elevate(&dir, &std::env::current_exe()?, &[mode.into(), token])?;
             loop {
                 match child.poll()? {
                     Some(0) => return Ok(()),

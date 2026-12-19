@@ -13,6 +13,7 @@ import { useStore } from "../app/store";
 import { UpdateCard, useUpdate } from "../app/update";
 import { readPrefs, savePrefs, type ScanPrefs } from "./moonlock/ScanType";
 import { WindowsPanels } from "./WindowsPanels";
+import { useIgnored } from "./ignored";
 import "./settings.css";
 
 const TABS = [
@@ -26,10 +27,11 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 export function Settings() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { info, demo, invalidatePlan } = useStore();
   const ap = useAppearance();
   const [s, setS] = useState<SettingsView | null>(null);
+  const ignored = useIgnored();
   const [error, setError] = useState<unknown>(null);
   const { status } = useUpdate();
   // Une mise à jour attend : la pastille de la barre de titre mène droit à son bouton.
@@ -120,6 +122,16 @@ export function Settings() {
             </div>
           </div>
 
+          {s && (info.capabilities.panels || demo) && <>
+            <h2 className="section-title">{t("shell.title")}</h2>
+            {"Err" in s.explorer ? <ErrorNote error={s.explorer.Err} /> : <div className="list">
+              {(["scan","uninstall"] as const).map(v => <label key={v} className="list-row">
+                <input type="checkbox" disabled={demo} checked={"Ok" in s.explorer && s.explorer.Ok.includes(v)}
+                  onChange={e => act(api.explorerSet(v, e.target.checked, locale === "fr"))} />
+                {t("shell." + v)}
+              </label>)}
+            </div>}
+          </>}
           <WindowsPanels />
           <h2 className="section-title">{t("settings.about")}</h2>
           <p className="muted">{t("settings.aboutText", { version: info.version })}</p>
@@ -224,7 +236,7 @@ export function Settings() {
                   <i aria-hidden="true" />
                 </button>
               </div>
-              {s.tray_available && (
+              {s.tray_available && (<>
                 <div className="list-row">
                   <div style={{ minWidth: 0 }}>
                     <div className="list-title">{t("tray.alerts")}</div>
@@ -234,14 +246,33 @@ export function Settings() {
                     <i aria-hidden="true" />
                   </button>
                 </div>
-              )}
+              {(["external", "memory", "frozen", "bluetooth", "disk_full", "bin_full", "reminder", "drive_failing", "protection_off"] as const).map(a =>
+                <label key={a} className="list-row">
+                  <input type="checkbox" disabled={demo || !s.tray || !s.notifications} checked={!s.muted.includes(a)}
+                    onChange={e => act(api.notificationsSet(e.target.checked, a))} />
+                  {t("watch." + a)}
+                </label>)}
+              </>)}
             </div>
           )}
         </>
       )}
       {tab === "exclusions" && (
         <>
-          <h2 className="section-title">{t("settings.exclusions")}</h2>
+          {ignored.error ? <ErrorNote error={ignored.error} /> : null}
+          {(["applications", "performance", "myclutter"] as const).map(area => {
+            const rows = ignored.rows.filter(x => x.area === area);
+            return <section key={area}>
+              <h2 className="section-title">{t("cm.card." + area)}</h2>
+              {!rows.length ? <p className="muted">{t("settings.noExclusions")}</p> : <div className="list">
+                {rows.map(x => <div key={x.key} className="list-row">
+                  <span className="selectable" style={{overflowWrap:"anywhere"}}>{x.label}</span>
+                  <button className="btn small ghost" onClick={() => ignored.remove(x)}>{t("settings.remove")}</button>
+                </div>)}
+              </div>}
+            </section>;
+          })}
+          <h2 className="section-title">{t("cm.card.cleanup")} · {t("settings.exclusions")}</h2>
           <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
             <p className="faint" style={{ margin: 0 }}>{t("settings.exclusionsHint")}</p>
             <button className="btn" onClick={() => changeRules(api.exclusionAdd())}>

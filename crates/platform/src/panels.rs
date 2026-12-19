@@ -12,6 +12,10 @@ fn panel_uri(panel: SystemPanel) -> &'static str {
         SystemPanel::StorageSettings => "ms-settings:storagesense",
         SystemPanel::RecycleBin => "shell:RecycleBinFolder",
         SystemPanel::BatteryUsage => "ms-settings:batterysaver-usagedetails",
+        SystemPanel::AsusSupport => "https://www.asus.com/support/faq/1047338/",
+        SystemPanel::AsusFa506iu => {
+            "https://www.asus.com/us/supportonly/fa506iu/helpdesk_download/"
+        }
         SystemPanel::WindowsUpdate => "ms-settings:windowsupdate",
     }
 }

@@ -2,7 +2,7 @@
 // Hors Tauri (navigateur, tests), un mode démo explicitement étiqueté sert des données
 // fictives et refuse toute mutation : il ne peut rien modifier.
 
-import type { DiskAction, FileTool, ToolReport, AiProvider, AiReply, AiRequest, AiSource, AiStatus, BatteryStatus,
+import type { ExplorerVerb, AlertKind, DiskAction, FileTool, ToolReport, AiProvider, AiReply, AiRequest, AiSource, AiStatus, BatteryStatus,
   VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
   Hardware,
@@ -97,6 +97,9 @@ export async function listen<T>(event: string, cb: (payload: T) => void): Promis
 }
 
 export const api = {
+  explorerSet: (verb: ExplorerVerb, enabled: boolean, french: boolean) => call<void>("explorer_set", {verb, enabled, french}),
+  explorerTake: () => call<[ExplorerVerb, string] | null>("explorer_take"),
+  onExplorer: (cb: () => void) => listen<void>("explorer-request", cb),
   appInfo: () => call<AppInfo>("app_info"),
   setAppearance: (locale: string | null, theme: string | null) =>
     call<void>("set_appearance", { locale, theme }),
@@ -133,7 +136,7 @@ export const api = {
   quarantineReveal: () => call<void>("quarantine_reveal"),
   historyList: () => call<HistoryPage>("history_list"),
   settingsGet: () => call<SettingsView>("settings_get"),
-  notificationsSet: (enabled: boolean) => call<void>("notifications_set", { enabled }),
+  notificationsSet: (enabled: boolean, alert?: AlertKind) => call<void>("notifications_set", { enabled, alert }),
   batteryStatus: () => call<BatteryStatus>("battery_status"),
   toolScan: (tool: FileTool) => call<ToolReport | null>("tool_scan", { tool }),
   toolApply: (session: string, ids: string[], lastAck: boolean) => call<CleanupOutcome>("tool_apply", { session, ids, confirmed: true, lastAck }),
@@ -148,7 +151,7 @@ export const api = {
     call<void>("rule_set_enabled", { ruleId, enabled }),
   /** Sélecteur de dossier de Windows : chemin affichable, `null` si annulé. Le moteur garde le vrai chemin. */
   storagePick: () => call<string | null>("storage_pick"),
-  storageScan: (target: "home" | "pick" | "picked") =>
+  storageScan: (target: "explorer" | "home" | "pick" | "picked") =>
     call<StorageSummary | null>("storage_scan", { target }),
   storageCancel: () => call<void>("storage_cancel"),
   onStorageProgress: (cb: (p: [number, number]) => void) =>

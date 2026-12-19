@@ -17,7 +17,9 @@ use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
 use cleanpeak_platform::battery::{self, Plan};
 use cleanpeak_platform::cleanup::{self as disk_cleanup, Action as DiskAction};
+use cleanpeak_platform::explorer::{self, Verb};
 use cleanpeak_platform::system::Sampler;
+use cleanpeak_platform::watch::Alert;
 use cleanpeak_platform::{clamav, maintenance, privacy};
 use cleanpeak_platform::{
     Capabilities, InstalledApp, PlatformError, RecycleBin, SecurityStatus, StartupEntry,
@@ -80,6 +82,8 @@ struct Prefs {
     /// Alertes de Windows quand l'application est rangée près de l'horloge.
     #[serde(default = "yes")]
     notifications: bool,
+    #[serde(default)]
+    muted: Vec<Alert>,
     /// Anciennes préférences ASUS, lues uniquement pour la migration.
     #[serde(default)]
     charge_limit: Option<u8>,
@@ -107,6 +111,7 @@ impl Default for Prefs {
             auto_purge_since: None,
             tray: false,
             notifications: true,
+            muted: vec![],
             charge_limit: None,
             charge_full_once: false,
             charge_plan: None,
@@ -139,6 +144,8 @@ struct Inner {
     leftovers: Mutex<Vec<LeftoverSearch>>,
     /// Dossier choisi pour l'analyse du stockage ; son chemin ne vient jamais de l'interface.
     storage_picked: Mutex<Option<PathBuf>>,
+    shell_request: Mutex<Option<(Verb, String)>>,
+    shell_root: Mutex<Option<String>>,
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
@@ -758,6 +765,8 @@ struct SettingsView {
     recycle_bin_available: bool,
     tray: bool,
     tray_available: bool,
+    explorer: Result<Vec<Verb>, String>,
+    muted: Vec<Alert>,
     notifications: bool,
 }
 
@@ -808,14 +817,33 @@ fn settings_get(state: State<AppState>) -> Res<SettingsView> {
         recycle_bin_available: cfg!(windows),
         tray: p.tray,
         notifications: p.notifications,
+        muted: p.muted,
+        #[cfg(windows)]
+        explorer: [Verb::Scan, Verb::Uninstall]
+            .into_iter()
+            .try_fold(vec![], |mut list, v| {
+                if explorer::enabled(v).map_err(|e| e.to_string())? {
+                    list.push(v);
+                }
+                Ok(list)
+            }),
+        #[cfg(not(windows))]
+        explorer: Ok(vec![]),
         tray_available: cfg!(not(target_os = "linux")),
     })
 }
 
 #[tauri::command]
-fn notifications_set(state: State<AppState>, enabled: bool) -> Res<()> {
+fn notifications_set(state: State<AppState>, enabled: bool, alert: Option<Alert>) -> Res<()> {
     state.0.update_prefs(|p| {
-        p.notifications = enabled;
+        if let Some(a) = alert {
+            p.muted.retain(|x| *x != a);
+            if !enabled {
+                p.muted.push(a);
+            }
+        } else {
+            p.notifications = enabled;
+        }
         Ok(())
     })
 }
@@ -967,11 +995,72 @@ fn rule_set_enabled(state: State<AppState>, rule_id: String, enabled: bool) -> R
     })
 }
 
+#[tauri::command]
+fn explorer_set(verb: Verb, enabled: bool, french: bool) -> Res<()> {
+    #[cfg(windows)]
+    {
+        explorer::set(verb, enabled, french).map_err(|e| err("platform", e.to_string()))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (verb, enabled, french);
+        Err(err("unsupported", "Windows"))
+    }
+}
+
+#[tauri::command]
+async fn explorer_take(state: State<'_, AppState>) -> Res<Option<(Verb, String)>> {
+    let s = state.0.clone();
+    blocking(move || {
+        let request = s
+            .shell_request
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        let Some((verb, path)) = request else {
+            return Ok(None);
+        };
+        #[cfg(not(windows))]
+        {
+            let _ = (verb, path);
+            Err(err("unsupported", "Windows"))
+        }
+        #[cfg(windows)]
+        {
+            if !explorer::enabled(verb).map_err(|e| err("platform", e.to_string()))? {
+                return Err(err("invalid", "Intégration désactivée"));
+            }
+            let _guards = explorer::guard(&path).map_err(|e| err("invalid", e.to_string()))?;
+            if verb == Verb::Scan {
+                *s.shell_root.lock().unwrap_or_else(|e| e.into_inner()) = Some(path.clone());
+                return Ok(Some((verb, path)));
+            }
+            let ids: Vec<_> = cleanpeak_platform::apps::identities()
+                .map_err(platform_err)?
+                .into_iter()
+                .filter(|(_, a)| {
+                    a.install_location
+                        .as_ref()
+                        .and_then(|d| d.to_str())
+                        .is_some_and(|p| p.trim_end_matches('\\').eq_ignore_ascii_case(&path))
+                })
+                .map(|(id, _)| id)
+                .collect();
+            let [id] = ids.as_slice() else {
+                return Err(err("no_match", "Aucune application unique pour ce dossier"));
+            };
+            Ok(Some((verb, id.clone())))
+        }
+    })
+    .await
+}
+
 // ---------------------------------------------------------------- stockage
 
 #[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
 enum StorageTarget {
+    Explorer,
     Home,
     Pick,
     /// Dossier choisi auparavant par `storage_pick`.
@@ -985,6 +1074,7 @@ fn storage_root(
     target: StorageTarget,
 ) -> Res<Option<PathBuf>> {
     match target {
+        StorageTarget::Explorer => Err(err("invalid", "Explorateur")),
         StorageTarget::Home => cleanpeak_platform::roots::home_dir()
             .map(Some)
             .ok_or_else(|| err("unsupported", "dossier personnel introuvable")),
@@ -1032,7 +1122,24 @@ async fn storage_scan(
     let res = blocking({
         let s = s.clone();
         move || {
-            let Some(root) = storage_root(&app, &s.storage_picked, target)? else {
+            #[cfg(windows)]
+            let _guards;
+            let root = if matches!(target, StorageTarget::Explorer) {
+                let path = s
+                    .shell_root
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .take()
+                    .ok_or_else(|| err("invalid", "Explorateur"))?;
+                #[cfg(windows)]
+                {
+                    _guards = explorer::guard(&path).map_err(|e| err("invalid", e.to_string()))?;
+                }
+                Some(PathBuf::from(path))
+            } else {
+                storage_root(&app, &s.storage_picked, target)?
+            };
+            let Some(root) = root else {
                 return Ok(None);
             };
             let mut last = std::time::Instant::now();
@@ -2238,25 +2345,42 @@ fn spawn_watch(app: AppHandle, s: Arc<Inner>) {
         // L'application vient d'être ouverte : le rappel d'entretien attend une semaine.
         let start = cleanpeak_core::model::now_secs();
         let mut shown = std::collections::HashMap::from([(watch::Alert::Reminder, start)]);
-        std::thread::sleep(std::time::Duration::from_secs(180));
+        #[cfg(windows)]
+        let mut monitor = watch::Monitor::default();
+        let mut next = 0;
+        std::thread::sleep(std::time::Duration::from_secs(15));
         loop {
-            let (on, locale) = {
+            let (on, locale, muted) = {
                 let p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
-                (p.tray && p.notifications, p.locale.clone())
+                (p.tray && p.notifications, p.locale.clone(), p.muted.clone())
             };
             if on {
-                let snap = s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample();
-                let (sec, hw) = (security::status().ok(), hardware::status().ok());
-                let bin = cleanpeak_platform::recycle::status().ok().map(|b| b.bytes);
                 let now = cleanpeak_core::model::now_secs();
-                let since_scan = s.engine().ok().and_then(|e| {
-                    let (l, _) = e.history().recent(200).ok()?;
-                    l.iter()
-                        .filter(|x| x.kind == cleanpeak_core::history::OpKind::Scan)
-                        .map(|x| now - x.at)
-                        .min()
-                });
-                let found = watch::alerts(Some(&snap), sec.as_ref(), hw.as_ref(), bin, since_scan);
+                let mut found = Vec::new();
+                #[cfg(windows)]
+                found.extend(monitor.sample(&muted, now >= next));
+                if now >= next {
+                    next = now + 1800;
+                    let snap = s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample();
+                    let (sec, hw) = (security::status().ok(), hardware::status().ok());
+                    let bin = cleanpeak_platform::recycle::status().ok().map(|b| b.bytes);
+                    let now = cleanpeak_core::model::now_secs();
+                    let since_scan = s.engine().ok().and_then(|e| {
+                        let (l, _) = e.history().recent(200).ok()?;
+                        l.iter()
+                            .filter(|x| x.kind == cleanpeak_core::history::OpKind::Scan)
+                            .map(|x| now - x.at)
+                            .min()
+                    });
+                    found.extend(watch::alerts(
+                        Some(&snap),
+                        sec.as_ref(),
+                        hw.as_ref(),
+                        bin,
+                        since_scan,
+                    ));
+                }
+                found.retain(|a| !muted.contains(a));
                 let locale = locale.or_else(cleanpeak_platform::system::locale);
                 let french = locale.is_none_or(|l| l.to_lowercase().starts_with("fr"));
                 for a in watch::due(&found, &mut shown, now) {
@@ -2266,7 +2390,7 @@ fn spawn_watch(app: AppHandle, s: Arc<Inner>) {
                     }
                 }
             }
-            std::thread::sleep(std::time::Duration::from_secs(1800));
+            std::thread::sleep(std::time::Duration::from_secs(30));
         }
     });
 }
@@ -2311,6 +2435,12 @@ pub fn run() {
         similar: Mutex::new(None),
         leftovers: Mutex::new(vec![]),
         storage_picked: Mutex::new(None),
+        shell_request: Mutex::new(explorer::parse(
+            &std::env::args_os()
+                .map(|x| x.to_string_lossy().into_owned())
+                .collect::<Vec<_>>(),
+        )),
+        shell_root: Mutex::new(None),
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
@@ -2333,7 +2463,17 @@ pub fn run() {
     let builder = tauri::Builder::default();
     // En premier : une seconde ouverture réveille la première et s'arrête là.
     #[cfg(windows)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        if let Some(request) = explorer::parse(&args) {
+            *app.state::<AppState>()
+                .0
+                .shell_request
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(request);
+            if let Err(e) = app.emit_to("main", "explorer-request", ()) {
+                eprintln!("Explorateur : {e}");
+            }
+        }
         tray::show_main(app)
     }));
     builder
@@ -2360,6 +2500,8 @@ pub fn run() {
             history_list,
             settings_get,
             notifications_set,
+            explorer_set,
+            explorer_take,
             hardware_status,
             battery_status,
             battery_limit,

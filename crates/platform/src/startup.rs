@@ -193,6 +193,11 @@ pub fn set_enabled(id: &str, enabled: bool) -> Result<StartupEntry, PlatformErro
 }
 
 #[cfg(windows)]
+pub fn elevated(token: &str, enabled: bool) -> Result<(), PlatformError> {
+    win::elevated(token, enabled)
+}
+
+#[cfg(windows)]
 mod win {
     use super::*;
     use crate::apps::win::{convert, open_read, read_values};
@@ -328,8 +333,92 @@ mod win {
         })
     }
 
+    fn fingerprint(entry: &StartupEntry) -> String {
+        use sha2::{Digest, Sha256};
+        let bytes = Sha256::digest(format!(
+            "{}\0{}\0{:?}",
+            entry.id, entry.command, entry.enabled
+        ));
+        let mut token = String::with_capacity(64);
+        use std::fmt::Write;
+        for byte in bytes {
+            write!(token, "{byte:02x}").expect("String");
+        }
+        token
+    }
+
+    // Le processus élevé ne lit ni HKCU, ni les cibles des raccourcis, ni PowerShell.
+    fn machine() -> Result<Vec<StartupEntry>, PlatformError> {
+        let mut out = vec![];
+        for (src, view, sub) in [
+            (StartupSource::RunMachine, KEY_WOW64_64KEY, "Run"),
+            (StartupSource::RunMachine32, KEY_WOW64_32KEY, "Run32"),
+        ] {
+            out.extend(run_entries(
+                src,
+                &run_values(HKEY_LOCAL_MACHINE, view)?,
+                &approved(HKEY_LOCAL_MACHINE, sub),
+            ));
+        }
+        let dir =
+            crate::roots::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_CommonStartup);
+        out.extend(folder_entries(
+            StartupSource::StartupFolderCommon,
+            &folder_files(dir)?,
+            &approved(HKEY_LOCAL_MACHINE, "StartupFolder"),
+        ));
+        Ok(out)
+    }
+
+    pub(super) fn elevated(token: &str, enabled: bool) -> Result<(), PlatformError> {
+        use windows_sys::Win32::UI::{Shell::IsUserAnAdmin, WindowsAndMessaging::*};
+        let fail = || PlatformError::Failed("entrée commune modifiée ou inconnue".into());
+        if token.len() != 64 || unsafe { IsUserAnAdmin() } == 0 {
+            return Err(fail());
+        }
+        let lookup = || {
+            machine()?
+                .into_iter()
+                .find(|e| fingerprint(e) == token && e.enabled == Some(!enabled))
+                .ok_or_else(fail)
+        };
+        let entry = lookup()?;
+        if entry.name.chars().any(char::is_control) {
+            return Err(fail());
+        }
+        let action = if enabled {
+            "Activer / Enable"
+        } else {
+            "Désactiver / Disable"
+        };
+        let msg: Vec<_> = format!(
+            "{action} · démarrage pour tous / startup for all users\n\n{} \n{}\0",
+            entry.name, entry.command
+        )
+        .encode_utf16()
+        .collect();
+        if unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                msg.as_ptr(),
+                windows_sys::w!("CleanPeak"),
+                MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING,
+            )
+        } != IDYES
+        {
+            return Err(PlatformError::Failed("opération annulée".into()));
+        }
+        write(&lookup()?, enabled)?;
+        if !machine()?
+            .iter()
+            .any(|e| e.id == entry.id && e.command == entry.command && e.enabled == Some(enabled))
+        {
+            return Err(fail());
+        }
+        Ok(())
+    }
+
     pub(super) fn set_enabled(id: &str, enabled: bool) -> Result<StartupEntry, PlatformError> {
-        use winreg::enums::{RegType, KEY_SET_VALUE};
         if id.starts_with("task:") {
             return set_task(id, enabled);
         }
@@ -341,6 +430,40 @@ mod win {
                 .ok_or_else(|| failed("cet élément n'existe plus : actualisez la liste".into()))
         };
         let entry = find()?;
+        if entry.enabled.is_none() {
+            return Err(failed("état inconnu".into()));
+        }
+        if entry.enabled == Some(enabled) {
+            return Ok(entry);
+        }
+        if matches!(
+            entry.source,
+            StartupSource::RunMachine
+                | StartupSource::RunMachine32
+                | StartupSource::StartupFolderCommon
+        ) {
+            crate::maintenance::win::helper(
+                if enabled {
+                    "--startup-on"
+                } else {
+                    "--startup-off"
+                },
+                fingerprint(&entry),
+            )
+            .map_err(|e| failed(format!("Démarrage (UAC) : {e}")))?;
+        } else {
+            write(&entry, enabled)?;
+        }
+        let after = find()?;
+        if after.enabled != Some(enabled) || after.command != entry.command {
+            return Err(failed("modification du démarrage non vérifiée".into()));
+        }
+        Ok(after)
+    }
+
+    fn write(entry: &StartupEntry, enabled: bool) -> Result<(), PlatformError> {
+        use winreg::enums::{RegType, KEY_SET_VALUE};
+        let failed = PlatformError::Failed;
         let (root, sub) = match entry.source {
             StartupSource::RunUser => (HKEY_CURRENT_USER, "Run"),
             StartupSource::RunMachine => (HKEY_LOCAL_MACHINE, "Run"),
@@ -373,13 +496,7 @@ mod win {
                     format!("modification du démarrage impossible : {e}")
                 })
             })?;
-        let after = find()?;
-        if after.enabled != Some(enabled) {
-            return Err(failed(
-                "Windows n'a pas pris en compte la modification".into(),
-            ));
-        }
-        Ok(after)
+        Ok(())
     }
 
     pub(super) fn list() -> Result<Vec<StartupEntry>, PlatformError> {

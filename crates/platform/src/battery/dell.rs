@@ -132,6 +132,7 @@ mod tests {
             maker: Some("Dell Inc.".into()),
             model: Some("D".into()),
             limit: LimitSupport::Available,
+            asus_issue: None,
             detail: None,
             capability: Capability::Native,
             controls: Some(decode(DATA).unwrap()),

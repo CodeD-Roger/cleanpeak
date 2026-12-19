@@ -7,6 +7,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { api, isTauri } from "../bridge/api";
 import type { AppInfo } from "../bridge/types";
 import { I18nProvider, detectLocale, translator, useI18n, type Locale } from "../i18n";
+import { tree, applications } from "../modules/live/loaders";
+import { Dialog } from "../components/ui";
 import { Skeleton } from "../components/ui";
 import { useReducedMotion, useTier } from "../motion-engine";
 import { StoreProvider, useStore, type Route } from "./store";
@@ -166,8 +168,41 @@ function ResultAge({ at }: { at: number }) {
 }
 
 function ShellInner() {
-  const { route, demo, info, go } = useStore();
-  const { t } = useI18n();
+  const { route, demo, info, go, analyses } = useStore();
+  const { t, locale } = useI18n();
+  const [shellError, setShellError] = useState("");
+  const [focusApp, setFocusApp] = useState<{id:string}>();
+  useEffect(() => {
+    if (demo || !info.capabilities.panels) return;
+    let gone = false;
+    let off: (() => void) | undefined;
+    const take = async () => {
+      try {
+        const request = await api.explorerTake();
+        if (!request) return;
+        const [verb, value] = request;
+        if (verb === "scan") {
+          if (analyses.spacelens.snapshot().s === "scanning" || analyses.myclutter.snapshot().s === "scanning") throw new Error(t("ss.busy"));
+          go("spacelens");
+          analyses.spacelens.start(tree(analyses, "picked", t, locale, true), { restart: true, stop: api.storageCancel });
+        } else {
+          const data = await analyses.applications.read(applications);
+          const app = data?.apps.find(a => a.id === value);
+          if (!app || app.uninstall_blocked) throw new Error(app?.uninstall_blocked || t("shell.unknown"));
+          setFocusApp({id:value});
+          go("apps");
+        }
+      } catch (e) {
+        setShellError(e instanceof Error ? e.message : String(e));
+      }
+    };
+    api.onExplorer(() => void take()).then(f => {
+      if (gone) return f();
+      off = f;
+      void take();
+    }).catch(e => setShellError(String(e)));
+    return () => { gone = true; off?.(); };
+  }, [demo, info.capabilities.panels, analyses, go, t, locale]);
   const reduced = useReducedMotion();
   const { caps } = useTier();
   const chrome = useChromeOf(route);
@@ -239,7 +274,7 @@ function ShellInner() {
     activity: <ActivityView />,
     assistant: <AssistantView request={request} />,
     monitor: <Monitor />,
-    apps: <ApplicationsLive />,
+    apps: <ApplicationsLive focusApp={focusApp} />,
     startup: <PerformanceLive />,
     security: <ProtectionLive />,
     recovery: <Recovery />,
@@ -264,6 +299,8 @@ function ShellInner() {
         ))}
         <div className="cm-drift" />
       </div>
+      {shellError && <Dialog title={t("shell.title")} onClose={() => setShellError("")}
+        actions={<button className="btn" onClick={() => setShellError("")}>OK</button>}>{shellError}</Dialog>}
       <Sidebar />
       <header className="cm-titlebar">
         {chrome.back && (

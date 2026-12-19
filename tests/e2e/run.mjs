@@ -379,6 +379,8 @@ async function common() {
   await test("Règles et purge automatique : enregistrées, valeurs interdites refusées", async () => {
     await invoke("rule_set_enabled", { ruleId: "user_crash_dumps", enabled: false });
     await invoke("auto_purge_set", { days: 14 });
+    assert(await invoke("explorer_take") === null, "demande Explorateur inattendue");
+    await refused("explorer_set", {verb: "invalid", enabled: true, french: true});
     const s = await invoke("settings_get");
     assert(s.disabled_rules.includes("user_crash_dumps") && s.auto_purge_days === 14, JSON.stringify(s));
     await refused("auto_purge_set", { days: 0 }, "invalid");
@@ -682,6 +684,9 @@ async function windows() {
     const h = await invoke("hardware_status");
     assert(Array.isArray(h.drives) && h.drives.every((d) => ["healthy", "warning", "unhealthy", "unknown"].includes(d.health)), JSON.stringify(h));
     assert(h.battery_percent === null || h.battery_percent <= 100, JSON.stringify(h));
+    await invoke("notifications_set", { enabled: false, alert: "memory" });
+    assert((await invoke("settings_get")).muted.includes("memory"), "alerte mémoire non coupée");
+    await invoke("notifications_set", { enabled: true, alert: "memory" });
     await invoke("notifications_set", { enabled: false });
     assert((await invoke("settings_get")).notifications === false, "réglage non enregistré");
     await invoke("notifications_set", { enabled: true });

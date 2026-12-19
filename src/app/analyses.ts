@@ -118,7 +118,7 @@ export class Analyses {
   protection = new Analysis<ProtectionData>();
   spacelens = new Analysis<Tree>();
   myclutter = new Analysis<ClutterDups>();
-  target: FolderTarget = "home";
+  target: FolderTarget | "explorer" = "home";
   security = new Analysis<SecurityStatus>();
   defender = new Analysis<DefenderScan>();
   startup = new Analysis<StartupEntry[]>();

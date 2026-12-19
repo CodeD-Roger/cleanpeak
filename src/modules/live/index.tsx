@@ -2,6 +2,7 @@
 // Windows existante : Security, Startup, Apps, Storage). Aucune carte sans donnée réelle.
 
 import { useEffect, useState } from "react";
+import { useIgnored, fileKey, updateKey } from "../ignored";
 import { api } from "../../bridge/api";
 import { applications, clutter, performanceData, tree } from "./loaders";
 import { useAnalysis, type AppsData, type Tree, type ClutterDups } from "../../app/analyses";
@@ -32,6 +33,7 @@ const art = (name: string) => BULLET_ICONS(`${name}.png`);
 export function PerformanceLive() {
   const { t, locale } = useI18n();
   const { info, demo, analyses, go } = useStore();
+  const ignored = useIgnored();
   const battery = useAnalysis(analyses.battery);
   const cell = battery.s === "results" ? battery.data.cells[0] : undefined;
   const performance = useAnalysis(analyses.performance);
@@ -64,7 +66,7 @@ export function PerformanceLive() {
         const on = filterStartup(l, "on").length;
         const common = filterStartup(l, "common").length;
         const background = d.background?.length ?? 0;
-        const broken = brokenStartup([...l, ...(d.background ?? [])]).length;
+        const broken = brokenStartup([...l, ...(d.background ?? [])]).filter(x => !ignored.has("performance", x.id)).length;
         const cards: (BoardCard | null | undefined)[] = [
           usable.length === 0
             ? null
@@ -134,7 +136,7 @@ export function PerformanceLive() {
   );
 }
 
-export function ApplicationsLive() {
+export function ApplicationsLive({focusApp}: {focusApp?: {id:string}} = {}) {
   const { t, locale } = useI18n();
   const { info, analyses } = useStore();
   const listed = useAnalysis(analyses.applications).s === "results";
@@ -143,10 +145,12 @@ export function ApplicationsLive() {
   useEffect(() => {
     if (listed && analyses.updates.snapshot().s === "intro") analyses.updates.start(api.appUpdates);
   }, [listed, analyses]);
-  const found = updates.s === "results" ? updates.data : null;
+  const ignored = useIgnored();
+  const found = updates.s === "results" ? { ...updates.data, list: updates.data.list.filter(u => !ignored.has("applications",updateKey(u))) } : null;
   return (
     <LiveModule<AppsData>
       module="applications"
+      request={focusApp}
       hero="applications"
       available={info.capabilities.apps}
       scanTitle={t("cm.live.ap.scanning")}
@@ -162,8 +166,9 @@ export function ApplicationsLive() {
         />
       ) : (
         <AppsManager
-          apps={d.apps}
-          active={key as AppFilter}
+          key={key.startsWith("explorer:") ? key : "list"}
+          apps={key.startsWith("explorer:") ? d.apps.filter(a => a.id === key.slice(9)) : d.apps}
+          active={key.startsWith("explorer:") ? "all" : key as AppFilter}
           onActive={ctl.show}
           run={ctl.run}
           onRemoved={(id, r) => update((x) => ({ ...x, apps: x.apps.filter((a) => a.id !== id), removed: hasLeftovers(r.removal) ? [...x.removed, r].slice(-100) : x.removed }))}
@@ -246,6 +251,8 @@ export function ClutterLive() {
   const { t, locale } = useI18n();
   const { analyses } = useStore();
   const { target, menu } = useFolder();
+  const ignored = useIgnored();
+  const visible = (f: ClutterDups["files"][number]) => !ignored.has("myclutter",fileKey(f));
   const current = useAnalysis(analyses.myclutter);
   const { load, stop } = clutter(analyses, target, t, locale, current.s === "results");
   const gone = (source: ClutterSource, ids: number[]) => {
@@ -279,10 +286,10 @@ export function ClutterLive() {
       ) : (
         <ClutterManager
           scanId={d.summary.scan_id}
-          files={d.files}
+          files={d.files.filter(visible)}
           dups={d.dups}
           similar={d.similar}
-          downloads={d.downloads}
+          downloads={d.downloads && {...d.downloads, files:d.downloads.files.filter(visible), sources:d.downloads.sources.filter((_,i) => visible(d.downloads!.files[i]!))}}
           active={key}
           onActive={ctl.show}
           run={ctl.run}
@@ -292,7 +299,7 @@ export function ClutterLive() {
       results={(d, review) => {
         const top = adjustedLevel(d.level, d.gone ?? []).children[0];
         const card = (f: FileFilter, icons: string[], text?: string): BoardCard | null => {
-          const l = filterFiles(d.files, f);
+          const l = filterFiles(d.files.filter(visible), f);
           if (l.length === 0) return null;
           const v = { count: formatNumber(l.length, locale), size: formatBytes(sum(l.map((x) => x.size)), locale) };
           return { id: f, title: t(f === "all" ? pl("cm.live.mc.all", l.length) : `cm.live.mc.${f}`, v), text, icons: icons.map(art), actions: [{ label: t("cm.card.review"), onClick: () => review(f) }] };
@@ -325,10 +332,10 @@ export function ClutterLive() {
                 actions: [{ label: t("cm.card.review"), onClick: () => review("similar") }],
               }
             : null,
-          d.downloads && d.downloads.files.length > 0
+          d.downloads && d.downloads.files.some(visible)
             ? {
                 id: "downloads",
-                title: t("cm.live.mc.downloads", { size: formatBytes(sum(d.downloads.files.map((f) => f.size)), locale) }),
+                title: t("cm.live.mc.downloads", { size: formatBytes(sum(d.downloads.files.filter(visible).map((f) => f.size)), locale) }),
                 text: t("cm.live.mc.downloadsText"),
                 icons: [art("downloads")],
                 actions: [{ label: t("cm.card.review"), onClick: () => review("downloads") }],

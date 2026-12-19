@@ -2,6 +2,7 @@
 // puis éléments lancés au démarrage. Une tâche n'est « terminée » que sur un code de succès du programme
 // de Windows ; un refus de l'utilisateur est dit comme tel.
 
+import { useIgnored } from "./ignored";
 import { useState } from "react";
 import { api } from "../bridge/api";
 import type { MaintenanceId, MaintenanceTask, StartupEntry } from "../bridge/types";
@@ -74,10 +75,11 @@ export function PerformanceManager({ data, active, onActive, run, onChange }: { 
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState<string | null>(null);
   const group = active === "tasks" && data.tasks.length ? "tasks" : active === "common" || active === "background" || active === "broken" ? active : "user";
+  const ignored = useIgnored();
   const background = data.background ?? [];
   const every = [...data.entries, ...background];
   // Un élément tout juste désactivé reste dans la liste : on voit que c'est fait, et on peut revenir.
-  const broken = every.filter((e) => e.broken === true);
+  const broken = every.filter((e) => e.broken === true && !ignored.has("performance",e.id));
   const list = group === "broken" ? broken : group === "background" ? background : data.entries.filter((e) => mine(e) === (group === "user"));
   // Ce qui s'affiche est toujours l'état relu par Windows après l'écriture, jamais l'état demandé.
   const toggle = (e: StartupEntry) => {
@@ -141,12 +143,13 @@ export function PerformanceManager({ data, active, onActive, run, onChange }: { 
       text={t(`cm.pf.${group}Text`)}
       groups={{ title: t("cm.pf.mgr"), text: t("cm.pf.mgrText"), list: groups, active: group, onActive }}
       items={items}
+      onIgnore={!demo && group === "broken" ? rows => ignored.add("performance",rows.map(e => ({key:e.id,label:e.name}))) : undefined}
       sorts={[group === "tasks" ? "given" : "name"]}
       selected={group === "tasks" ? picked : undefined}
       onSelected={setPicked}
       empty={t("cm.live.pf.none")}
       head={
-        error || data.tasksError || data.backgroundError ? (
+        ignored.error ? <ErrorNote error={ignored.error} /> : error || data.tasksError || data.backgroundError ? (
           <ErrorNote error={error ?? new Error([data.tasksError && t("cm.pf.error", { message: data.tasksError }), data.backgroundError && t("cm.pf.backgroundError", { message: data.backgroundError })].filter(Boolean).join(" "))} />
         ) : undefined
       }

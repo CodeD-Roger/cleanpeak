@@ -171,6 +171,8 @@ const settings: SettingsView = {
   tray: false,
   tray_available: true,
   notifications: true,
+  muted: [],
+  explorer: { Ok: [] },
   rules: RULES.map(([id, category, risk, min_age_days, root_display]) => ({ id, category, risk, min_age_days, root_display })),
 };
 
@@ -460,6 +462,8 @@ export const demo = {
         throw refused("la limite de charge");
       case "hardware_status":
         return r({ drives: [{ name: "SSD (démo)", health: "healthy" }], battery_percent: 91, errors: [] });
+      case "explorer_take": return r(null);
+      case "explorer_set":
       case "notifications_set":
       case "candidate_ignore":
       case "exclusion_add":

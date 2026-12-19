@@ -2,6 +2,7 @@
 // doublons (`DuplicatesSheet`). Rien n'est coché d'avance ; un groupe de doublons garde toujours un
 // exemplaire ; tout part à la Corbeille de Windows, après confirmation.
 
+import { useIgnored, fileKey } from "./ignored";
 import { FolderOpen } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api } from "../bridge/api";
@@ -86,6 +87,7 @@ export function ClutterManager({
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
   const [picked, setPicked] = useState<Record<string, Set<string>>>({});
+  const ignored = useIgnored();
   const [ask, setAsk] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const source: ClutterSource = active === "dups" && dups ? "duplicates" : active === "similar" && similar ? "similar" : active === "downloads" && downloads ? "downloads" : "largest";
@@ -136,7 +138,7 @@ export function ClutterManager({
     groups.push({ id: "downloads", name: t("cm.mc.g.downloads"), icon: icon("downloads"), badge: formatBytes(sum(downloads.files.map((f) => f.size)), locale) });
 
   const all = sets ? sets.groups.flatMap((g) => g.files) : source === "downloads" ? downloads!.files : files;
-  const chosen = all.filter((f) => selected.has(String(f.id)));
+  const chosen = all.filter((f) => selected.has(String(f.id)) && !ignored.has("myclutter",fileKey(f)));
   const v = { count: formatNumber(chosen.length, locale), size: formatBytes(sum(chosen.map((f) => f.size)), locale) };
   const choose = (next: Set<string>) => setPicked((p) => ({ ...p, [source]: sets ? keepOne(sets.groups, next, selected) : next }));
 
@@ -177,10 +179,15 @@ export function ClutterManager({
           text={source === "downloads" ? t(downloads!.partial ? "cm.mc.downloadsPartial" : "cm.mc.downloadsText") : undefined}
           groups={{ title: t("cm.mc.mgr"), text: t("cm.mc.g.text"), list: groups, active, onActive }}
           items={items}
+          onIgnore={demo ? undefined : rows => {
+            const ids = new Set(rows.map(x => x.id));
+            ignored.add("myclutter",all.filter(f => ids.has(String(f.id))).map(f => ({key:fileKey(f),label:[f.folder,f.name].join(" / ")})));
+            setPicked({});
+          }}
           sorts={["size", "name", "date"]}
           selected={selected}
           onSelected={choose}
-          head={error ? <ErrorNote error={error} /> : undefined}
+          head={ignored.error ? <ErrorNote error={ignored.error} /> : error ? <ErrorNote error={error} /> : undefined}
           action={action}
         />
       )}

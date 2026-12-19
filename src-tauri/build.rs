@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "history_list",
     "settings_get",
     "notifications_set",
+    "explorer_set",
+    "explorer_take",
     "hardware_status",
     "battery_status",
     "battery_limit",

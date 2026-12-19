@@ -24,6 +24,8 @@
     "allow-history-list",
     "allow-settings-get",
     "allow-notifications-set",
+    "allow-explorer-set",
+    "allow-explorer-take",
     "allow-hardware-status",
     "allow-battery-status",
     "allow-battery-limit",

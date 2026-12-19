@@ -1,3 +1,4 @@
+import { useIgnored, updateKey } from "./ignored";
 import { expired } from "../app/analyses";
 // Gestionnaire d'applications (démonstration, 11 min 22 s à 12 min 10 s) : plusieurs applications à la
 // fois, désinstallées l'une après l'autre par leur propre désinstalleur ; l'état de chaque ligne est
@@ -165,7 +166,9 @@ export function UpdatesManager({ data, run, onUpdated }: { data: AppUpdates; run
   const { t, locale } = useI18n();
   const { demo } = useStore();
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const chosen = data.list.filter((u) => picked.has(u.id));
+  const ignored = useIgnored();
+  const updates = data.list.filter(u => !ignored.has("applications", updateKey(u)));
+  const chosen = updates.filter(u => picked.has(u.id) && !cannotUpdate(u));
   const update = (chosen: AppUpdate[]) =>
     run({
       title: t("cm.up.run"),
@@ -218,18 +221,23 @@ export function UpdatesManager({ data, run, onUpdated }: { data: AppUpdates; run
     <Manager
       title={t("cm.up.title")}
       text={t("cm.up.text")}
-      items={data.list.map((u) => ({ id: u.id, name: u.name, sub: cannotUpdate(u) ? t("cm.up.blocked") : u.id, blocked: cannotUpdate(u) ? t("cm.up.blocked") : undefined, icon: icon("updater"), note: `${u.version} → ${u.available}`, label: t("mg.pick", { name: u.name }) }))}
+      onIgnore={demo ? undefined : rows => {
+        const ids = new Set(rows.map(x => x.id));
+        ignored.add("applications", updates.filter(u => ids.has(u.id)).map(u => ({key:updateKey(u), label:u.name + " · " + u.available})));
+        setPicked(new Set([...picked].filter(id => !ids.has(id))));
+      }}
+      items={updates.map((u) => ({ id: u.id, name: u.name, sub: cannotUpdate(u) ? t("cm.up.blocked") : u.id, blocked: cannotUpdate(u) ? t("cm.up.blocked") : undefined, icon: icon("updater"), note: `${u.version} → ${u.available}`, label: t("mg.pick", { name: u.name }) }))}
       sorts={["name"]}
       selected={picked}
       onSelected={setPicked}
       allAction={{
         label: (n) => t("cm.up.all", { count: formatNumber(n, locale) }),
-        onClick: (ids) => update(data.list.filter((u) => ids.includes(u.id))),
+        onClick: (ids) => update(updates.filter((u) => ids.includes(u.id))),
         disabled: demo,
         reason: t("app.demo"),
       }}
       empty={t("cm.up.none")}
-      head={data.unreadable > 0 ? <ErrorNote error={new Error(t("cm.up.unreadable", { count: data.unreadable }))} /> : undefined}
+      head={ignored.error ? <ErrorNote error={ignored.error} /> : data.unreadable > 0 ? <ErrorNote error={new Error(t("cm.up.unreadable", { count: data.unreadable }))} /> : undefined}
       action={{ label: t("cm.up.go"), onClick: () => update(chosen), disabled: demo || chosen.length === 0, reason: demo ? t("app.demo") : undefined }}
     />
   );

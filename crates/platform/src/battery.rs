@@ -43,6 +43,7 @@ pub struct Battery {
     pub capability: Capability,
     pub controls: Option<Controls>,
     pub limit: LimitSupport,
+    pub asus_issue: Option<&'static str>,
     pub detail: Option<String>,
 }
 
@@ -122,6 +123,7 @@ pub fn status() -> Result<Battery, PlatformError> {
                 "system product name" | "default string" | "to be filled by o.e.m."
             )
         });
+        let mut asus_issue = None;
         let probe = match (cells.as_slice(), maker.as_deref(), model.as_ref()) {
             ([], _, _) => Ok(None),
             ([_, _, ..], _, _) => Err(PlatformError::Failed(
@@ -130,9 +132,17 @@ pub fn status() -> Result<Battery, PlatformError> {
             (_, None, _) | (_, _, None) => {
                 Err(PlatformError::Failed("modèle non identifié".into()))
             }
-            (_, Some(m), _) if is_asus(m) => {
-                win::asus_present().map(|yes| yes.then(Controls::asus))
-            }
+            (_, Some(m), _) if is_asus(m) => match win::asus_present() {
+                Ok(true) => Ok(Some(Controls::asus())),
+                Ok(false) => {
+                    asus_issue = Some("unsupported");
+                    Ok(None)
+                }
+                Err(code) => {
+                    asus_issue = Some(win::diagnosis(code));
+                    Err(PlatformError::Failed(format!("ATKACPI · Windows {code}")))
+                }
+            },
             (_, Some(m), _) if m.eq_ignore_ascii_case("Dell Inc.") => {
                 dell::query(None, None).map(Some)
             }
@@ -155,6 +165,7 @@ pub fn status() -> Result<Battery, PlatformError> {
             capability,
             controls,
             limit,
+            asus_issue,
             detail,
         })
     }
@@ -236,7 +247,7 @@ mod win {
     }
     impl Device {
         /// `path` finit par un zéro.
-        fn open(path: &[u16]) -> Result<Self, PlatformError> {
+        fn open(path: &[u16]) -> Result<Self, u32> {
             // SAFETY: chemin terminé par un zéro ; les autres pointeurs sont facultatifs.
             let h = unsafe {
                 CreateFileW(
@@ -250,7 +261,7 @@ mod win {
                 )
             };
             if h == INVALID_HANDLE_VALUE {
-                return Err(failed("pilote inaccessible"));
+                return Err(unsafe { GetLastError() });
             }
             Ok(Self(h))
         }
@@ -329,7 +340,7 @@ mod win {
 
     /// `None` : emplacement vide, ou alimentation de secours (onduleur).
     fn cell(path: &[u16]) -> Result<Option<Cell>, PlatformError> {
-        let d = Device::open(path)?;
+        let d = Device::open(path).map_err(|c| because("pilote inaccessible", c))?;
         // SAFETY: types et codes de commande de la documentation de Windows, sans pointeur.
         unsafe {
             let mut tag = 0u32;
@@ -408,27 +419,89 @@ mod win {
     const RSOC: u32 = 0x0012_0057;
     const ATK: u32 = 0x0022_240C;
 
-    fn asus(method: &[u8; 4], args: &[u32]) -> Result<u32, PlatformError> {
+    fn asus(method: &[u8; 4], args: &[u32]) -> Result<u32, u32> {
         let path: Vec<u16> = r"\\.\ATKACPI".encode_utf16().chain([0]).collect();
         let d = Device::open(&path)?;
         let mut out = [0u32; 4];
         // SAFETY: tampons d'octets et d'entiers, tailles transmises au pilote.
-        let got = unsafe { d.call(ATK, message(method, args).as_slice(), &mut out) }
-            .map_err(|c| because(REFUSED, c))?;
+        let got = unsafe { d.call(ATK, message(method, args).as_slice(), &mut out) }?;
         if got < 4 {
-            return Err(PlatformError::Failed(
-                "le pilote d'Asus n'a rien répondu".into(),
-            ));
+            return Err(13); // ERROR_INVALID_DATA
         }
         Ok(out[0])
     }
 
-    pub fn asus_present() -> Result<bool, PlatformError> {
+    // ATKACPI absent ne suffit pas à conclure. Chercher le périphérique présent
+    // (y compris désactivé), sans lancer PowerShell à chaque lecture de batterie.
+    pub fn diagnosis(code: u32) -> &'static str {
+        if code == 5 {
+            return "denied";
+        }
+        if !matches!(code, 2 | 3) {
+            return "fault";
+        }
+        use windows_sys::Win32::Devices::DeviceAndDriverInstallation::*;
+        // SAFETY: liste valide, structures initialisées et tampon UTF-16 borné.
+        unsafe {
+            let list = SetupDiGetClassDevsW(
+                null(),
+                windows_sys::w!("ACPI"),
+                null_mut(),
+                DIGCF_PRESENT | DIGCF_ALLCLASSES,
+            );
+            if list == INVALID_HANDLE_VALUE as isize {
+                return "unknown";
+            }
+            let mut index = 0;
+            let mut complete = true;
+            let result = 'devices: loop {
+                let mut dev: SP_DEVINFO_DATA = zeroed();
+                dev.cbSize = size_of::<SP_DEVINFO_DATA>() as u32;
+                if SetupDiEnumDeviceInfo(list, index, &mut dev) == 0 {
+                    break if complete && GetLastError() == ERROR_NO_MORE_ITEMS {
+                        "missing"
+                    } else {
+                        "unknown"
+                    };
+                }
+                index += 1;
+                for property in [SPDRP_FRIENDLYNAME, SPDRP_DEVICEDESC] {
+                    let mut buf = [0u16; 512];
+                    if SetupDiGetDeviceRegistryPropertyW(
+                        list,
+                        &dev,
+                        property,
+                        null_mut(),
+                        buf.as_mut_ptr().cast(),
+                        1024,
+                        null_mut(),
+                    ) == 0
+                    {
+                        if GetLastError() != 13 {
+                            complete = false;
+                        }
+                        continue;
+                    }
+                    let n = buf.iter().position(|v| *v == 0).unwrap_or(buf.len());
+                    if String::from_utf16_lossy(&buf[..n])
+                        .to_ascii_lowercase()
+                        .contains("asus system control interface")
+                    {
+                        break 'devices "fault";
+                    }
+                }
+            };
+            SetupDiDestroyDeviceInfoList(list);
+            result
+        }
+    }
+
+    pub fn asus_present() -> Result<bool, u32> {
         asus(b"DSTS", &[RSOC]).map(present)
     }
 
     pub fn asus_set(percent: u8) -> Result<(), PlatformError> {
-        match asus(b"DEVS", &[RSOC, percent.into()])? {
+        match asus(b"DEVS", &[RSOC, percent.into()]).map_err(|c| because(REFUSED, c))? {
             1 => Ok(()),
             code => Err(PlatformError::Failed(format!(
                 "le portable a refusé la limite (réponse {code:#x})"

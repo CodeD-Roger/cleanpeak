@@ -137,6 +137,15 @@ function Limit({ b, onError }: { b: BatteryStatus; onError: (e: unknown) => void
   const { t } = useI18n();
   if (b.controls) return <Thresholds key={`${b.model}-${b.chosen}-${b.resume}`} b={b} controls={b.controls} onError={onError} />;
   const app = manufacturerTool(b.maker);
+  const model = /(?:^|[^a-z0-9])FA506IU(?:$|[^a-z0-9])/i.test(b.model ?? "");
+  if (b.asus_issue) return <article className="ac-card bt-limit">
+    <p>{t("bt.limit")}</p>
+    <strong>{t("bt.issue." + b.asus_issue)}</strong>
+    <span className="bt-text">{t("bt.help." + b.asus_issue)} {model && b.asus_issue === "missing" && t("bt.v3")}</span>
+    {b.detail && <small>{b.detail}</small>}
+    {b.reapply_error && <small role="alert">{b.reapply_error}</small>}
+    <button className="cm-link" onClick={() => api.openPanel(model ? "asus_fa506iu" : "asus_support").catch(onError)}>{t("bt.support")} {model && "FA506IU"} ↗</button>
+  </article>;
   return (
     <article className="ac-card bt-limit">
       <p>{t("bt.limit")}</p>
@@ -157,7 +166,7 @@ function Thresholds({ b, controls, onError }: { b: BatteryStatus; controls: Char
   const native = current && typeof current === "object" ? current.custom : null;
   const enabled = b.chosen != null;
   const [stop, setStop] = useState(b.chosen ?? native?.stop ?? (controls.stops.includes(80) ? 80 : controls.stops.at(-1)!));
-  const [start, setStart] = useState<number | null>(enabled ? b.resume : native?.start ?? (controls.starts.includes(60) && stop >= 60 + controls.gap ? 60 : controls.starts[0]!));
+  const [start, setStart] = useState<number | null>(enabled ? b.resume : asus ? null : native?.start ?? (controls.starts.includes(60) && stop >= 60 + controls.gap ? 60 : controls.starts[0]!));
   const starts = controls.starts.filter(x => x + controls.gap <= stop);
   const stops = controls.stops.filter(y => asus || y >= controls.starts[0]! + controls.gap);
   const fixed = asus && stop < 100;
@@ -195,6 +204,7 @@ function Thresholds({ b, controls, onError }: { b: BatteryStatus; controls: Char
             const y = Number(e.target.value);
             setStop(y);
             const allowed = controls.starts.filter(x => x + controls.gap <= y);
+            if (start == null && asus && y < 100) return;
             if (start == null || !allowed.includes(start)) setStart(allowed[0] ?? null);
           }}>
             {stops.map(y => <option key={y} value={y}>{y} %</option>)}

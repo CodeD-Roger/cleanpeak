@@ -168,6 +168,8 @@ pub enum SystemPanel {
     RecycleBin,
     BatteryUsage,
     WindowsUpdate,
+    AsusSupport,
+    AsusFa506iu,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq)]

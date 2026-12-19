@@ -169,7 +169,14 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   const halted = useRef(false);
   const controller = useRef<CareController | null>(null);
   const engineDown = info.engine_error;
-  const { extras, todo, start: startExtras, stop: stopExtras } = useCareExtras();
+  const [modules, setModules] = useState<CardId[]>(CARDS);
+  const [choosing, setChoosing] = useState(false);
+  const withCleanup = modules.includes("cleanup");
+  const nextCard = (after: number) => {
+    const next = CARDS.findIndex((id, i) => i > after && modules.includes(id));
+    return next < 0 ? null : next;
+  };
+  const { extras, todo, start: startExtras, stop: stopExtras, updates } = useCareExtras(modules);
   const reduced = useReducedMotion();
   /** Carte au premier plan pendant le relais (1..4), `null` hors relais. */
   const [tour, setTour] = useState<number | null>(null);
@@ -181,12 +188,12 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
       onState: (s) => {
         setState(s);
         setRun({ status: "idle" });
-        setIncluded(true);
+        setIncluded(withCleanup);
         setActs({ performance: true, applications: false });
-        setTour(s === "results" ? 1 : null);
+        setTour(s === "results" ? nextCard(0) : null);
         if (s === "scanning") startExtras();
       },
-      driver: (onEvent) => reuse.current ? Promise.resolve("done") : startScan(onEvent),
+      driver: (onEvent) => !withCleanup || reuse.current ? Promise.resolve("done") : startScan(onEvent),
     });
     controller.current = c;
     return () => {
@@ -198,10 +205,10 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   // Le nettoyage peut être consommé ailleurs. Ne jamais associer une ancienne
   // confirmation ou un bilan à la sélection d’une nouvelle session.
   useEffect(() => {
-    if (state === "results" && run.status === "idle" && !scan.report) {
+    if (state === "results" && run.status === "idle" && withCleanup && !scan.report) {
       controller.current?.reset();
     }
-  }, [state, run.status, scan.report]);
+  }, [state, run.status, scan.report, withCleanup]);
 
   // Mode de suppression : lu à l'arrivée des résultats (Réglages a pu changer entre-temps) ; c'est
   // CE mode, affiché sous le bouton, qui part avec Exécuter.
@@ -243,7 +250,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   useEffect(() => {
     if (!touring) return;
     const left = (waiting ? HOLD_MS : reduced ? 0 : DWELL_MS) - (performance.now() - since.current);
-    const timer = window.setTimeout(() => setTour((n) => (n === null || n >= CARDS.length - 1 ? null : n + 1)), Math.max(reduced ? 0 : 250, left));
+    const timer = window.setTimeout(() => setTour((n) => (n === null ? null : nextCard(n))), Math.max(reduced ? 0 : 250, left));
     return () => window.clearTimeout(timer);
   }, [touring, tour, waiting, reduced]);
 
@@ -256,8 +263,8 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     if (q !== badgeP) setBadgeP(q);
   }, scanning);
 
-  const report = scan.report;
-  const selectedIds = useMemo(() => [...scan.selection], [scan.selection]);
+  const report = withCleanup ? scan.report : null;
+  const selectedIds = useMemo(() => withCleanup ? [...scan.selection] : [], [scan.selection, withCleanup]);
   const selectedBytes = useMemo(() => {
     if (!report) return 0;
     const by = new Map(report.candidates.map((c) => [c.id, c.size]));
@@ -286,8 +293,8 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           rail: true,
           bg: "results",
           title: t("cm.sc.title"),
-          analysedAt: state === "results" && !touring && !finished && !cleaning && scan.receivedAt
-            ? Math.min(scan.receivedAt, ...[analyses.applications, analyses.protection, analyses.performance, analyses.myclutter].map(x => x.at ?? Infinity)) : undefined,
+          analysedAt: state === "results" && !touring && !finished && !cleaning && withCleanup && scan.receivedAt
+            ? Math.min(scan.receivedAt, ...modules.map(id => id === "cleanup" ? Infinity : analyses[id].at ?? Infinity)) : undefined,
           back: state === "results" && !storeCleaning && !cleaning && !touring ? { label: t("cm.startOver"), onClick: reset, icon: "chevron" } : undefined,
           badge: scanning || cleaning || touring ? "progress" : "done",
           badgeProgress: touring ? arcOf(tour, 0) : cleaning ? (run.status === "cleaning" && run.step === "cleanup" ? cleanFraction(cleanSteps) : null) : scanning && badgeP !== null ? arcOf(0, badgeP) : null,
@@ -321,6 +328,17 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         demo={demo ? t("app.demo") : null}
         title={state === "cancelled" ? t("cm.sc.cancelledTitle") : state === "error" ? t("cm.sc.errorTitle") : t(known ? "cm.sc.helloAgain" : "cm.sc.hello")}
         subtitle={state === "cancelled" ? t("ss.cancelledText") : (err ?? t("cm.sc.helloText"))}
+        extra={<>
+          <button type="button" className="cm-link scg-choose" onClick={() => setChoosing(true)}>{t("care.choose")} · {modules.length}/5</button>
+          {choosing && <Dialog title={t("care.choose")} onClose={() => setChoosing(false)}
+            actions={<button className="btn" onClick={() => setChoosing(false)}>{t("care.ready")}</button>}>
+            {CARDS.map(id => <label className="list-row" key={id}>
+              <input type="checkbox" checked={modules.includes(id)} disabled={modules.length === 1 && modules.includes(id)}
+                onChange={e => setModules(e.target.checked ? [...modules, id] : modules.filter(x => x !== id))} />
+              {t("cm.card." + id)}
+            </label>)}
+          </Dialog>}
+        </>}
         button={{
           label: t("cm.btn.scan"),
           onClick: () => {
@@ -406,12 +424,13 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   };
 
   const onRun = async () => {
-    if (blocker || !report) return;
+    if (blocker) return;
     if (!cleanupOn) {
       setNotice(null);
       void execute([], deletion.mode);
       return;
     }
+    if (!report) return;
     const ids = [...selectedIds];
     const session = report.session_id;
     try {
@@ -504,10 +523,12 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             t={t}
             active={id === front}
             rows={run.status === "cleaning" && run.step === id ? rows : undefined}
-            good={finished && id === "cleanup" ? run.status === "done" && !!run.outcome && outcomeComplete(run.outcome) : finished && (actOf(run, id) ? actOf(run, id)!.done === actOf(run, id)!.total : id !== "cleanup" && extraGood(id, extras))}
-            phase={scanning || (touring && i >= tour) ? "scan" : run.status === "cleaning" && run.step === id ? "clean" : finished ? "done" : "results"}
+            good={modules.includes(id) && finished && id === "cleanup" ? run.status === "done" && !!run.outcome && outcomeComplete(run.outcome) : modules.includes(id) && finished && (actOf(run, id) ? actOf(run, id)!.done === actOf(run, id)!.total : id !== "cleanup" && extraGood(id, extras))}
+            phase={!modules.includes(id) ? "results" : scanning || (touring && i >= tour) ? "scan" : run.status === "cleaning" && run.step === id ? "clean" : finished ? "done" : "results"}
             current={id === "cleanup" && scanning ? (feed.last?.current ?? "") : ""}
-            value={id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : actValue(id, run, todo, t, locale) ?? extraValue(id, extras, t, locale)}
+            value={!modules.includes(id) ? { big: t("care.skipped"), sub: "", off: true }
+              : id === "applications" && !finished && updates.s === "error" ? { big: t("cm.care.error"), sub: String(updates.error), off: true }
+              : id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : actValue(id, run, todo, t, locale) ?? extraValue(id, extras, t, locale)}
             checked={id === "cleanup" ? included && (!finished || (run.status === "done" && !!run.outcome && outcomeComplete(run.outcome))) : isAct(id) ? (finished ? !!actOf(run, id) && actOf(run, id)!.done === actOf(run, id)!.total : acts[id] && todo[id].length > 0) : undefined}
             onCheck={
               state !== "results" || touring || run.status !== "idle"
@@ -521,7 +542,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
                     : undefined
             }
             onReview={
-              touring || cleaning
+              !modules.includes(id) || touring || cleaning
                 ? undefined
                 : id !== "cleanup"
                 ? () => go(CARD_ROUTE[id])
