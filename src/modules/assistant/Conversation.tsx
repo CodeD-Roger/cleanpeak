@@ -1,3 +1,4 @@
+import { aiError } from "./providers";
 import { ArrowUp, Check, Copy, Square } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "../../app/store";
@@ -29,10 +30,10 @@ export const Message = memo(function Message({ message: m, retry }: { message: C
   return <article className="ai-reply">
     <strong>{m.source === "builtin" ? t("ai.builtin") : m.model}</strong>
     <div className={writing ? "ai-writing" : ""}><Markdown text={m.text} /></div>
-    {m.state !== "done" && !writing && <p>{t(`ai.${m.state}`)}</p>}
+    {m.state !== "done" && !writing && <p>{m.state === "error" ? aiError(m.error, t) : t(`ai.${m.state}`)}</p>}
     {m.cut && <p>{t("ai.cut")}</p>}
     {!writing && m.state !== "waiting" && <div className="ai-actions">
-      {m.links.map(link => <button className="ai-primary" key={link} onClick={() => go(link)}>{t(labels[link])}</button>)}
+      {m.links.map(link => <button className="lb-btn" key={link} onClick={() => go(link)}>{t(labels[link])}</button>)}
       {retry && <button onClick={retry}>{t("ai.retry")}</button>}
       {m.text && <button onClick={copyText}>{copy === "ai.copied" ? <Check /> : <Copy />}{t(copy || "ai.copy")}</button>}
     </div>}

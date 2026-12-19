@@ -17,12 +17,12 @@ export function HealthCard({ readings: r, errors }: { readings: Readings | null;
           <svg viewBox="0 0 120 70">
             <defs>
               <linearGradient id="as-pc" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#2b4bd8" />
-                <stop offset="1" stopColor="#38c9ff" />
+                <stop offset="0" stopColor="#c0fff6" />
+                <stop offset="1" stopColor="#48b6fa" />
               </linearGradient>
             </defs>
-            <rect x="22" y="4" width="76" height="50" rx="6" fill="#10143a" stroke="url(#as-pc)" strokeWidth="3" />
-            <path d="M25 12a5 5 0 0 1 5-5h60a5 5 0 0 1 5 5v39H25z" fill="url(#as-pc)" opacity=".85" />
+            <rect x="22" y="4" width="76" height="50" rx="6" fill="#4340ae" stroke="#666be2" strokeWidth="3" />
+            <path d="M25 12a5 5 0 0 1 5-5h60a5 5 0 0 1 5 5v39H25z" fill="url(#as-pc)" opacity=".97" />
             <path d="M8 56h104l-5 7a5 5 0 0 1-4 2H17a5 5 0 0 1-4-2z" fill="url(#as-pc)" />
           </svg>
           <b>{r?.snap?.os_name ?? ""}</b>

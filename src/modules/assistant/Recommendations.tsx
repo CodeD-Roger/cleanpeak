@@ -6,6 +6,7 @@ import { Dialog, ErrorNote } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { formatBytes } from "../../lib/format";
 import { sidebarIcon } from "../../peak/modules";
+import { LINKS } from "./chat";
 import { tipsOf, type Readings } from "./health";
 import type { Ask } from "./index";
 
@@ -40,11 +41,11 @@ export function Recommendations({ readings, ask, disabled }: { readings: Reading
 
   const tips = readings ? tipsOf(readings) : [];
   const cards = tips.map(x => ({
-    id: x.id as string, icon: x.icon, action: () => go(x.route), label: t(`as.tip.${x.id}.go`),
+    id: x.id as string, topic: LINKS.find(link => link === x.route), icon: x.icon, action: () => go(x.route), label: t(`as.tip.${x.id}.go`),
     title: t(`as.tip.${x.id}`, { count: x.count ?? 0 }),
     text: t(`as.tip.${x.id}.text`, { size: formatBytes(x.bytes ?? 0, locale) }),
   }));
-  if (tray) cards.push({ id: "tray", icon: "smart-care", title: t("tray.title"), text: t("tray.text"),
+  if (tray) cards.push({ id: "tray", topic: undefined, icon: "smart-care", title: t("tray.title"), text: t("tray.text"),
     label: t("tray.discover"), action: () => { setError(null); setConfirm(true); } });
 
   // Une lecture manquante ne prouve pas que le problème est résolu.
@@ -82,8 +83,8 @@ export function Recommendations({ readings, ask, disabled }: { readings: Reading
         <strong>{c.title}</strong>
         <p>{c.text}</p>
         <div className="ai-actions">
-          <button className="ai-primary" onClick={c.action}>{c.label}</button>
-          <button disabled={disabled} onClick={() => ask(t("ai.explainTip", { tip: c.title }), c.id === "tray" ? "tray" : "health")}>{t("ai.explain")}</button>
+          <button className="lb-btn" onClick={c.action}>{c.label}</button>
+          <button disabled={disabled} onClick={() => ask(t("ai.explainTip", { tip: c.title }), c.id === "tray" ? "tray" : c.topic ?? "health", c.text)}>{t("ai.explain")}</button>
           <button onClick={() => setIgnored([...ignored, c.id])}>{t("as.ignore")}</button>
         </div>
       </div>

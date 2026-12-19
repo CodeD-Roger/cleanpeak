@@ -34,7 +34,7 @@ export function useReadings(assistant: boolean, replying = false) {
   useEffect(() => { read(false); }, [a, assistant, c]);
   useChrome({
     badge: assistant ? (replying ? "progress" : "ready") : undefined,
-    rail: true, bg: "results", title: t(assistant ? "as.title" : "cm.menu.myActivity"),
+    rail: true, bg: assistant ? "indigo" : "results", title: t(assistant ? "as.title" : "cm.menu.myActivity"),
     analysedAt: !pending && dates.length ? Math.min(...dates) : undefined,
     back: pending ? undefined : { label: t("cm.startOver"), icon: "restart", onClick: () => read(true) },
   });

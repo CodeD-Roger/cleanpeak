@@ -77,5 +77,38 @@ it("attend le modèle et les lectures et pose une seule question du module sous 
   expect(screen.queryByText(question)).toBeNull();
   await act(async () => resolveSnap());
   expect(screen.getAllByText(question)).toHaveLength(1);
-  expect(screen.getByText(/caches et des fichiers temporaires/)).toBeTruthy();
+  expect(screen.getByText(/caches et des fichiers temporaires/, { selector: ".ai-reply p" })).toBeTruthy();
+});
+
+it("la demande du module attend la fin de la réponse sans l’interrompre", async () => {
+  localStorage.setItem("cleanpeak.demo.ai", "ready");
+  const info = await api.appInfo();
+  let finish!: () => void;
+  const ask = vi.spyOn(api, "aiChat").mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ text: "Première réponse", stopped: false, cut: false });
+  })).mockResolvedValue({ text: "Deuxième réponse", stopped: false, cut: false });
+  const cancel = vi.spyOn(api, "aiCancel");
+  const request = { topic: "apps" } as const;
+  const view = (fromModule: boolean) => <StrictMode><StoreProvider info={info} demo>
+    <AssistantView request={fromModule ? request : undefined} />
+  </StoreProvider></StrictMode>;
+  const page = render(view(false));
+  const field = await screen.findByRole("textbox");
+  fireEvent.change(field, { target: { value: "Bonjour" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  page.rerender(view(true));
+  expect(ask).toHaveBeenCalledTimes(1);
+  await act(async () => finish());
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+  expect(ask.mock.calls[1][0].messages[0].content).toContain("Désinstallez");
+  expect(cancel).not.toHaveBeenCalled();
+});
+
+it("propose un autre modèle quand le choix enregistré a disparu", async () => {
+  localStorage.setItem("cleanpeak.demo.ai", "ready");
+  localStorage.setItem("cleanpeak.ai.choice", JSON.stringify({ provider: "ollama", model: "ancien" }));
+  render(<StoreProvider info={await api.appInfo()} demo><AssistantView /></StoreProvider>);
+  expect(await screen.findByText(/Le modèle choisi est indisponible/)).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
 });
