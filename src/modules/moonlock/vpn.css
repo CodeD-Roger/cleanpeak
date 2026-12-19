@@ -13,7 +13,7 @@
 .vpn-location:disabled { opacity: .55; cursor: default; }
 .vpn-error { font-size: calc(11 * var(--u)); color: #ffc0c9; margin: calc(7 * var(--u)); }
 .vpn-stage .vpn-start { --cm-btn-a: #256c9f; --cm-btn-b: #15466f; bottom: calc(29 * var(--u)); }
-.vpn-start .cm-scan-halo { filter: hue-rotate(110deg); }
+.vpn-start .cm-scan-halo { filter: hue-rotate(-120deg) saturate(.9); }
 .vpn-start button { background: linear-gradient(150deg,#3690bb88,#124563cc) !important; border-color: #9de1ff88; }
 .vpn-copy progress { display: block; width: calc(250 * var(--u)); height: calc(4 * var(--u)); margin: calc(16 * var(--u)) auto; accent-color: #76caff; }
 .vpn-sheet { width: min(500px,80vw); max-height: 78vh; padding: 22px; color: #273149; color-scheme: light; background: #f7f9ff; border: 1px solid #ffffffa6; border-radius: 15px; box-shadow: 0 25px 100px #0007; font: inherit; }

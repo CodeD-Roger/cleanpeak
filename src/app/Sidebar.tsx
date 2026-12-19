@@ -96,7 +96,7 @@ export function Sidebar() {
   const expanded = route === "security";
   const entries = [
     ["dash", "Tableau de bord", "Dashboard", LayoutDashboard],
-    ["scanner", "Détecteur de logiciels malveillants", "Malware scanner", ScanLine],
+    ["scanner", "Analyse antivirus", "Malware scan", ScanLine],
     ["system", "Protection du système", "System protection", ShieldCheck],
     ["coach", "Coach sécurité", "Security coach", GraduationCap],
     ["vpn", "VPN", "VPN", Globe],
