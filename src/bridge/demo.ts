@@ -451,6 +451,11 @@ export const demo = {
           maker: "Portable (démo)", model: null, limit: "available", detail: null, chosen: 80, resume: 60, holding: true, full_once: false, reapply_error: null,
           capability: "stop_only", controls: { provider: "asus", starts: Array.from({ length: 36 }, (_, i) => 60 + i), stops: [60, 80, 100], gap: 5, current: null },
         });
+      case "tool_scan":
+      case "tool_apply":
+      case "system_cleaners":
+      case "system_clean":
+        throw refused("les outils de nettoyage Windows");
       case "battery_limit":
         throw refused("la limite de charge");
       case "hardware_status":

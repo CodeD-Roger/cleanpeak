@@ -1,6 +1,7 @@
 //! Moteur de CleanPeak : analyse en lecture seule et nettoyage réversible par quarantaine.
 //! Aucune dépendance à une interface graphique ; tout est testable en ligne de commande.
 
+mod backup;
 pub mod engine;
 pub mod history;
 pub mod journal;

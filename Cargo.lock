@@ -498,6 +498,7 @@ dependencies = [
  "getrandom 0.3.4",
  "image",
  "libc",
+ "plist",
  "serde",
  "serde_json",
  "sha2",

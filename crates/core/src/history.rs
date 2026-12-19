@@ -16,6 +16,7 @@ pub enum OpKind {
     Purge,
     /// Corbeille de Windows vidée.
     EmptyBin,
+    SystemCleanup,
     /// Clés de registre laissées par une application désinstallée, retirées après copie.
     Registry,
 }

@@ -1,5 +1,6 @@
 //! Orchestration : session d'analyse à usage unique, nettoyage réversible, historique.
 
+pub mod tools;
 use crate::history::{History, HistoryEntry, OpKind, OpStatus};
 use crate::journal::{self, Intent, Journal};
 use crate::leftovers::{self, AppIdentity, Leftover, LeftoverRoot, Shortcut};
@@ -80,6 +81,7 @@ pub struct Engine {
     mutation_enabled: bool,
     ttl: Duration,
     session: Mutex<Option<Session>>,
+    tool_plan: Mutex<Option<tools::Plan>>,
     op_lock: Mutex<()>,
     /// Posé par l'installation d'une mise à jour : plus aucune opération ne démarre (audit E10).
     frozen: std::sync::atomic::AtomicBool,
@@ -145,6 +147,7 @@ fn item_of(n: usize, rule_id: &str, f: &PersonalFile) -> Item {
         identity: f.expected.identity,
         precise_mtime: f.expected.precise_mtime,
         birth: f.expected.birth,
+        inventory: None,
         status: ItemStatus::Pending,
     }
 }
@@ -238,6 +241,7 @@ impl Engine {
             mutation_enabled,
             ttl: Duration::from_secs(30 * 60),
             session: Mutex::new(None),
+            tool_plan: Mutex::new(None),
             op_lock: Mutex::new(()),
             frozen: std::sync::atomic::AtomicBool::new(false),
             rules: builtin_rules(),
@@ -351,6 +355,9 @@ impl Engine {
                     }
                     let (src, exp) = (&it.original, it.expected());
                     let r = match mode {
+                        DeletionMode::Permanent if it.rule_id == "shred" => {
+                            crate::safefs::shred(src, &exp, &it.root)
+                        }
                         DeletionMode::Permanent => {
                             crate::safefs::delete_verified(src, &exp, &it.root)
                         }
@@ -383,7 +390,11 @@ impl Engine {
             }
         }
         if skipped.contains(&SkipReason::Uncertain) {
-            outcome.warning = Some("certains fichiers n'ont pas pu être confirmés dans la Corbeille : vérifiez-la dans l'Explorateur".into());
+            outcome.warning = Some(if items.iter().any(|i| i.rule_id == "shred") {
+                "Écriture interrompue, le contenu peut être partiellement écrasé.".into()
+            } else {
+                "certains fichiers n'ont pas pu être confirmés dans la Corbeille : vérifiez-la dans l'Explorateur".into()
+            });
         }
         Ok(journal)
     }
@@ -437,7 +448,7 @@ impl Engine {
                     }
                     break;
                 }
-                let moved = self.quarantine.move_in(&mut manifest, i);
+                let moved = self.quarantine.move_in(&mut manifest, i, self.app_running);
                 let it = &manifest.items[i];
                 watch.note(&it.rule_id, moved.is_ok().then_some(it.size));
                 match moved {
@@ -636,6 +647,20 @@ impl Engine {
     /// Racine stable pour la restauration, résolue par la plateforme à chaque démarrage.
     pub fn with_antivirus_root(mut self, profile: Option<PathBuf>) -> Self {
         self.antivirus_root = profile.and_then(|p| crate::safefs::canonical_root(&p).ok());
+        // Une ancienne installation Apple peut apparaître comme reste d’application.
+        // Protéger également les parents, même si Backup n'existe pas encore.
+        if let Some(home) = &self.antivirus_root {
+            self.protected.push(home.join("Apple").join("MobileSync"));
+        }
+        if let Some(roaming) = self
+            .roots
+            .roaming_app_data
+            .as_deref()
+            .and_then(|p| crate::safefs::canonical_root(p).ok())
+        {
+            self.protected
+                .push(roaming.join("Apple Computer").join("MobileSync"));
+        }
         self
     }
 
@@ -682,6 +707,12 @@ impl Engine {
 
     /// Ce fichier personnel peut-il être mis à la Corbeille d'ici ?
     pub fn personal_allowed(&self, path: &Path) -> bool {
+        if path.ancestors().any(|p| {
+            p.file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("MobileSync"))
+        }) {
+            return false;
+        }
         self.mutation_enabled
             && !is_protected(&self.protected, path)
             && self
@@ -959,6 +990,7 @@ impl Engine {
                     identity: rec.expected.identity,
                     precise_mtime: rec.expected.precise_mtime,
                     birth: rec.expected.birth,
+                    inventory: None,
                     status: ItemStatus::Pending,
                 }),
                 Err(r) => {
@@ -1009,8 +1041,9 @@ impl Engine {
     ) -> Result<PurgeOutcome, EngineError> {
         let min = i64::from(days.get()) * 86_400;
         self.purge_with(
-            &|m, _| {
-                m.created_at > 0
+            &|m, it| {
+                !it.backup()
+                    && m.created_at > 0
                     && since > 0
                     && m.created_at >= since
                     && m.created_at <= now
@@ -1067,9 +1100,19 @@ impl Engine {
             return Err(EngineError::Unsupported);
         }
         let _guard = self.begin_op()?;
+        let plan = self
+            .quarantine
+            .load(operation_id)
+            .map_err(|e| EngineError::Io(e.to_string()))?;
+        if plan.items.iter().any(Item::backup) && (self.app_running)(crate::backup::SYNC) {
+            return Err(EngineError::Busy);
+        }
         let out = self
             .quarantine
             .restore(operation_id, only, &|rule_id: &str| {
+                if let Some(root) = self.tool_root(rule_id) {
+                    return Some(root);
+                }
                 if rule_id == "clamav_profile" {
                     return self.antivirus_root.clone();
                 }

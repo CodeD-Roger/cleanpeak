@@ -598,6 +598,7 @@ fn crash_during_cleanup_is_recovered() {
             identity: facts.identity,
             precise_mtime: facts.precise_mtime,
             birth: facts.birth,
+            inventory: None,
             status: ItemStatus::Pending,
         }
     };

@@ -129,6 +129,18 @@ mod attrs {
     pub const _RO: u32 = READONLY;
 }
 
+pub(crate) fn cache_parent(meta: &Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.is_dir() && meta.file_attributes() & (attrs::UNTOUCHABLE & !attrs::SYSTEM) == 0
+    }
+    #[cfg(not(windows))]
+    {
+        kind_of(meta) == FileKind::Directory
+    }
+}
+
 /// Classe une entrée à partir de `symlink_metadata` (ne suit jamais de lien).
 pub fn kind_of(meta: &Metadata) -> FileKind {
     #[cfg(windows)]
@@ -170,12 +182,34 @@ pub fn mtime_secs(meta: &Metadata) -> Option<i64> {
 }
 
 pub use imp::read_verified;
+pub(crate) use imp::{exclusive, remove_empty, shred};
+pub(crate) fn move_folder(
+    src: &Path,
+    expected: &Expected,
+    root: &Path,
+    dest_dir: &Path,
+    dest_name: &str,
+    dest_root: &Path,
+) -> Result<FileIdentity, SkipReason> {
+    imp::move_entry(src, expected, root, dest_dir, dest_name, dest_root, true)
+}
+fn check_folder(f: &FileFacts, expected: &Expected) -> Result<(), SkipReason> {
+    if f.kind != FileKind::Directory
+        || f.identity != expected.identity
+        || f.birth != expected.birth
+        || f.precise_mtime != expected.precise_mtime
+    {
+        return Err(SkipReason::Changed);
+    }
+    Ok(())
+}
+
 pub use imp::{delete_verified, move_verified, probe, recycle_verified, DirGuard};
 
 /// Le chemin réel d'un fichier ouvert est-il exactement celui qu'on attend ? Plus strict que « sous
 /// la racine » : un dossier intermédiaire redirigé entre l'analyse et l'action est refusé, donc les
 /// exclusions vérifiées sur le chemin analysé valent pour le fichier réel (revue Codex E12).
-fn same_path(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
     fn plain(p: &Path) -> std::ffi::OsString {
         #[cfg(windows)]
         if let Some(s) = p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
@@ -270,6 +304,17 @@ mod imp {
         dest_name: &str,
         dest_root: &Path,
     ) -> Result<FileIdentity, SkipReason> {
+        move_entry(src, expected, root, dest_dir, dest_name, dest_root, false)
+    }
+    pub(crate) fn move_entry(
+        src: &Path,
+        expected: &Expected,
+        root: &Path,
+        dest_dir: &Path,
+        dest_name: &str,
+        dest_root: &Path,
+        folder: bool,
+    ) -> Result<FileIdentity, SkipReason> {
         use std::ffi::CString;
         use std::os::fd::AsRawFd;
         use std::os::unix::ffi::OsStrExt;
@@ -283,7 +328,11 @@ mod imp {
             .open(src)
             .map_err(map_io)?;
         let f = facts(&file.metadata().map_err(map_io)?);
-        check_facts(&f, expected)?;
+        if folder {
+            check_folder(&f, expected)?
+        } else {
+            check_facts(&f, expected)?
+        }
         let real = real_path(file.as_raw_fd(), src)?;
         if !is_within(root, &real) || !same_path(src, &real) {
             return Err(SkipReason::OutsideRoot);
@@ -367,6 +416,30 @@ mod imp {
         std::fs::remove_file(src).map_err(map_io)
     }
 
+    pub(crate) fn remove_empty(
+        path: &Path,
+        expected: &Expected,
+        root: &Path,
+    ) -> Result<(), SkipReason> {
+        let f = probe(path).map_err(map_io)?;
+        if !is_within(root, path)
+            || f.identity != expected.identity
+            || f.kind != FileKind::Directory
+        {
+            return Err(SkipReason::Changed);
+        }
+        std::fs::remove_dir(path).map_err(map_io)
+    }
+    pub(crate) fn exclusive(
+        src: &Path,
+        expected: &Expected,
+        root: &Path,
+    ) -> Result<(), SkipReason> {
+        read_verified(src, expected, root).map(drop)
+    }
+    pub(crate) fn shred(_: &Path, _: &Expected, _: &Path) -> Result<(), SkipReason> {
+        Err(SkipReason::Unsupported)
+    }
     /// La Corbeille n'existe que sous Windows.
     pub fn recycle_verified(
         _src: &Path,
@@ -613,6 +686,17 @@ mod imp {
         dest_name: &str,
         dest_root: &Path,
     ) -> Result<FileIdentity, SkipReason> {
+        move_entry(src, expected, root, dest_dir, dest_name, dest_root, false)
+    }
+    pub(crate) fn move_entry(
+        src: &Path,
+        expected: &Expected,
+        root: &Path,
+        dest_dir: &Path,
+        dest_name: &str,
+        dest_root: &Path,
+        folder: bool,
+    ) -> Result<FileIdentity, SkipReason> {
         if dest_name.is_empty()
             || dest_name.contains(['\\', '/', ':'])
             || dest_name == "."
@@ -620,7 +704,18 @@ mod imp {
         {
             return Err(SkipReason::OutsideRoot);
         }
-        let (h, f, real) = open_verified(src, expected, root)?;
+        let (h, f, real) = if folder {
+            let h = open(src, DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE, 0).map_err(map_err)?;
+            let f = info(&h).map_err(map_err)?;
+            check_folder(&f, expected)?;
+            let real = final_path(&h).map_err(map_err)?;
+            if !is_within(root, &real) || !same_path(src, &real) {
+                return Err(SkipReason::OutsideRoot);
+            }
+            (h, f, real)
+        } else {
+            open_verified(src, expected, root)?
+        };
         // Dossier de destination ouvert sans suivre de lien, sans partage de suppression :
         // il ne peut être ni renommé ni remplacé tant que le handle est tenu.
         let d = open(
@@ -704,6 +799,64 @@ mod imp {
         dispose(h.0).map_err(map_err)
     }
 
+    pub(crate) fn remove_empty(
+        path: &Path,
+        expected: &Expected,
+        root: &Path,
+    ) -> Result<(), SkipReason> {
+        let h = open(path, DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE, 0).map_err(map_err)?;
+        let f = info(&h).map_err(map_err)?;
+        let real = final_path(&h).map_err(map_err)?;
+        if !is_within(root, &real)
+            || !same_path(path, &real)
+            || f.kind != FileKind::Directory
+            || f.identity != expected.identity
+            || f.birth != expected.birth
+        {
+            return Err(SkipReason::Changed);
+        }
+        dispose(h.0).map_err(map_err)
+    }
+    pub(crate) fn exclusive(
+        src: &Path,
+        expected: &Expected,
+        root: &Path,
+    ) -> Result<(), SkipReason> {
+        let h = open(src, windows_sys::Win32::Foundation::GENERIC_READ, 0).map_err(map_err)?;
+        check_facts(&info(&h).map_err(map_err)?, expected)?;
+        let real = final_path(&h).map_err(map_err)?;
+        if !is_within(root, &real) || !same_path(src, &real) {
+            return Err(SkipReason::OutsideRoot);
+        }
+        Ok(())
+    }
+    pub(crate) fn shred(src: &Path, expected: &Expected, root: &Path) -> Result<(), SkipReason> {
+        use std::os::windows::io::FromRawHandle;
+        let h = open(
+            src,
+            DELETE | GENERIC_WRITE | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            0,
+        )
+        .map_err(map_err)?;
+        check_facts(&info(&h).map_err(map_err)?, expected)?;
+        let real = final_path(&h).map_err(map_err)?;
+        if !is_within(root, &real) || !same_path(src, &real) {
+            return Err(SkipReason::OutsideRoot);
+        }
+        // Un seul propriétaire et le même handle de la première écriture à la disposition.
+        let h = std::mem::ManuallyDrop::new(h);
+        let mut file = unsafe { std::fs::File::from_raw_handle(h.0) };
+        let mut left = expected.size;
+        let block = vec![0; 1024 * 1024];
+        while left > 0 {
+            let n = left.min(block.len() as u64) as usize;
+            file.write_all(&block[..n])
+                .map_err(|_| SkipReason::Uncertain)?;
+            left -= n as u64;
+        }
+        file.sync_all().map_err(|_| SkipReason::Uncertain)?;
+        dispose(file.as_raw_handle()).map_err(|_| SkipReason::Uncertain)
+    }
     /// Marque pour suppression le fichier ouvert ; il disparaît à la fermeture du handle.
     fn dispose(h: HANDLE) -> Result<(), u32> {
         let disp = FILE_DISPOSITION_INFO { DeleteFile: true };

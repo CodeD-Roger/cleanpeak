@@ -4,6 +4,7 @@
 //! - le travail long tourne hors du thread de l'interface ;
 //! - les erreurs sont typées (`IpcError { code, message }`), jamais avalées.
 
+use cleanpeak_core::engine::tools::{Report as ToolReport, Tool};
 use cleanpeak_core::history::{HistoryEntry, OpKind, OpStatus};
 use cleanpeak_core::leftovers::{Leftover, LeftoverView};
 use cleanpeak_core::model::{
@@ -15,6 +16,7 @@ use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
 use cleanpeak_platform::battery::{self, Plan};
+use cleanpeak_platform::cleanup::{self as disk_cleanup, Action as DiskAction};
 use cleanpeak_platform::system::Sampler;
 use cleanpeak_platform::{clamav, maintenance, privacy};
 use cleanpeak_platform::{
@@ -504,6 +506,81 @@ fn spawn_charge_limit(s: Arc<Inner>) {
             std::thread::sleep(Duration::from_secs(15));
         }
     });
+}
+
+#[tauri::command]
+async fn tool_scan(state: State<'_, AppState>, tool: Tool) -> Res<Option<ToolReport>> {
+    let s = state.0.clone();
+    blocking(move || {
+        let engine = s.engine()?;
+        if !engine.mutation_enabled() {
+            return Err(err("unsupported", "Windows uniquement"));
+        }
+        let paths = match tool {
+            Tool::Shred => {
+                let Some(files) =
+                    disk_cleanup::pick_files().map_err(|e| err("platform", e.to_string()))?
+                else {
+                    return Ok(None);
+                };
+                files
+            }
+            Tool::Images => {
+                disk_cleanup::personal_dirs().map_err(|e| err("platform", e.to_string()))?
+            }
+            _ => vec![],
+        };
+        engine
+            .tool_scan(tool, paths, &s.settings(), disk_cleanup::unused)
+            .map(Some)
+            .map_err(|e| err(e.code(), e.to_string()))
+    })
+    .await
+}
+#[tauri::command]
+async fn tool_apply(
+    state: State<'_, AppState>,
+    session: String,
+    ids: Vec<String>,
+    confirmed: bool,
+    last_ack: bool,
+) -> Res<CleanupOutcome> {
+    let s = state.0.clone();
+    blocking(move || {
+        s.engine()?
+            .tool_apply(
+                &session,
+                ids,
+                confirmed,
+                last_ack,
+                &s.settings(),
+                disk_cleanup::unused,
+            )
+            .map_err(|e| err(e.code(), e.to_string()))
+    })
+    .await
+}
+#[tauri::command]
+async fn system_cleaners() -> Res<Vec<DiskAction>> {
+    blocking(|| disk_cleanup::available().map_err(|e| err("platform", e.to_string()))).await
+}
+#[tauri::command]
+async fn system_clean(
+    state: State<'_, AppState>,
+    actions: Vec<DiskAction>,
+    confirmed: bool,
+    rollback: bool,
+) -> Res<()> {
+    if !confirmed || actions.is_empty() || (actions.contains(&DiskAction::Previous) && !rollback) {
+        return Err(err("invalid", "Confirmation requise"));
+    }
+    let s = state.0.clone();
+    blocking(move || {
+        s.engine()?
+            .system_cleanup(|| disk_cleanup::run(&actions, confirmed, rollback))
+            .map_err(|e| err(e.code(), e.to_string()))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -2286,6 +2363,10 @@ pub fn run() {
             hardware_status,
             battery_status,
             battery_limit,
+            tool_scan,
+            tool_apply,
+            system_cleaners,
+            system_clean,
             candidate_ignore,
             exclusion_add,
             exclusion_remove,

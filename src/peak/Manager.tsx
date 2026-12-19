@@ -34,6 +34,7 @@ export interface MItem {
 }
 
 export interface MGroup {
+  glyph?: ReactNode;
   id: string;
   name: string;
   sub?: string;
@@ -47,7 +48,7 @@ export interface ManagerProps {
   title: string;
   text?: string;
   items: MItem[];
-  groups?: { title: string; text?: string; list: MGroup[]; active: string; onActive: (id: string) => void };
+  groups?: { header?: ReactNode; title: string; text?: string; list: MGroup[]; active: string; onActive: (id: string) => void };
   /** Absent : liste sans cases. */
   selected?: ReadonlySet<string>;
   onSelected?: (s: Set<string>) => void;
@@ -200,10 +201,12 @@ export function Manager(p: ManagerProps) {
         <aside className="mg-side">
           <h1>{p.groups.title}</h1>
           {p.groups.text && <p>{p.groups.text}</p>}
+          {p.groups.header}
           <ul role="list">
             {p.groups.list.map((g) => (
               <li key={g.id}>
                 <button type="button" className={g.off ? "mg-off" : undefined} title={g.title ?? g.name} aria-current={g.id === groupId ? "true" : undefined} onClick={() => p.groups!.onActive(g.id)}>
+                  {g.glyph}
                   {g.icon && <img src={g.icon} alt="" draggable={false} />}
                   <span>
                     <b>{g.name}</b>

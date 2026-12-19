@@ -2,7 +2,7 @@
 // Hors Tauri (navigateur, tests), un mode démo explicitement étiqueté sert des données
 // fictives et refuse toute mutation : il ne peut rien modifier.
 
-import type { AiProvider, AiReply, AiRequest, AiSource, AiStatus, BatteryStatus,
+import type { DiskAction, FileTool, ToolReport, AiProvider, AiReply, AiRequest, AiSource, AiStatus, BatteryStatus,
   VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
   Hardware,
@@ -135,6 +135,10 @@ export const api = {
   settingsGet: () => call<SettingsView>("settings_get"),
   notificationsSet: (enabled: boolean) => call<void>("notifications_set", { enabled }),
   batteryStatus: () => call<BatteryStatus>("battery_status"),
+  toolScan: (tool: FileTool) => call<ToolReport | null>("tool_scan", { tool }),
+  toolApply: (session: string, ids: string[], lastAck: boolean) => call<CleanupOutcome>("tool_apply", { session, ids, confirmed: true, lastAck }),
+  systemCleaners: () => call<DiskAction[]>("system_cleaners"),
+  systemClean: (actions: DiskAction[], rollback: boolean) => call<void>("system_clean", { actions, confirmed: true, rollback }),
   batteryLimit: (enabled: boolean, resume: number | null, percent: number, fullOnce: boolean) => call<BatteryStatus>("battery_limit", { enabled, resume, percent, fullOnce }),
   hardwareStatus: () => call<Hardware>("hardware_status"),
   candidateIgnore: (sessionId: string, ids: string[]) => call<void>("candidate_ignore", { sessionId, ids }),

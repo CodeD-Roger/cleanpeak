@@ -56,6 +56,8 @@ pub enum ItemStatus {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Item {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inventory: Option<[u8; 32]>,
     pub n: u32,
     pub rule_id: String,
     pub root: PathBuf,
@@ -71,6 +73,9 @@ pub struct Item {
 }
 
 impl Item {
+    pub(crate) fn backup(&self) -> bool {
+        matches!(self.rule_id.as_str(), "apple_store" | "apple_classic")
+    }
     pub(crate) fn expected(&self) -> Expected {
         Expected {
             identity: self.identity,
@@ -191,6 +196,17 @@ impl Quarantine {
             return Err(bad("identifiant de manifeste incohérent"));
         }
         for (i, it) in m.items.iter().enumerate() {
+            if it.backup() != it.inventory.is_some()
+                || (it.backup()
+                    && (it.original.parent() != Some(&it.root)
+                        || !it
+                            .original
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .is_some_and(crate::backup::valid_name)))
+            {
+                return Err(bad("sauvegarde invalide"));
+            }
             if it.n as usize != i {
                 return Err(bad("numérotation incohérente"));
             }
@@ -210,13 +226,27 @@ impl Quarantine {
     }
 
     /// Déplace un élément en quarantaine (sans sauvegarder : l'appelant sauvegarde par lots).
-    pub fn move_in(&self, m: &mut Manifest, idx: usize) -> Result<(), SkipReason> {
+    pub(crate) fn move_in(
+        &self,
+        m: &mut Manifest,
+        idx: usize,
+        running: crate::engine::AppRunning,
+    ) -> Result<(), SkipReason> {
         let item = &m.items[idx];
         let res = self
             .guard(&m.operation_id)
             .map_err(|_| SkipReason::OutsideRoot)
             .and_then(|_guard| {
-                move_verified(
+                let move_one = if item.backup() {
+                    crate::backup::verify(&item.original, item)?;
+                    if running(crate::backup::SYNC) {
+                        return Err(SkipReason::AppRunning);
+                    }
+                    safefs::move_folder
+                } else {
+                    move_verified
+                };
+                move_one(
                     &item.original,
                     &item.expected(),
                     &item.root,
@@ -310,7 +340,11 @@ impl Quarantine {
                 v.items.push(ItemView {
                     n: it.n,
                     rule_id: it.rule_id.clone(),
-                    original: it.original.to_string_lossy().into_owned(),
+                    original: if it.backup() {
+                        "Apple MobileSync • iPhone / iPad".into()
+                    } else {
+                        it.original.to_string_lossy().into_owned()
+                    },
                     size: it.size,
                     status: status.into(),
                 });
@@ -352,7 +386,16 @@ impl Quarantine {
                 // Ok(true) : présent et identique ; Ok(false) : absence confirmée ;
                 // Err : erreur d'accès OU fichier présent mais différent → non tranché.
                 let here = match safefs::probe(&q) {
-                    Ok(f) if f.identity == it.identity && f.size == it.size => Ok(true),
+                    Ok(f)
+                        if f.identity == it.identity
+                            && (if it.backup() {
+                                crate::backup::verify(&q, &it).is_ok()
+                            } else {
+                                f.size == it.size
+                            }) =>
+                    {
+                        Ok(true)
+                    }
                     Ok(_) => Err(()),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
                     Err(_) => Err(()),
@@ -463,7 +506,18 @@ impl Quarantine {
                 }
                 let it = m.items[i].clone();
                 let q = dir.join(it.n.to_string());
-                m.items[i].status = match safefs::delete_verified(&q, &it.expected(), &dir) {
+                let result = if it.backup() {
+                    crate::backup::purge(&q, &it, &dir)
+                } else {
+                    safefs::delete_verified(&q, &it.expected(), &dir)
+                };
+                m.items[i].status = match result {
+                    Err(SkipReason::Uncertain) if it.backup() => {
+                        failures.push(SkipReason::Uncertain);
+                        out.warning =
+                            Some("Purge interrompue, la sauvegarde peut être incomplète.".into());
+                        ItemStatus::Unresolved
+                    }
                     Ok(()) => {
                         out.purged += 1;
                         out.bytes_purged += it.size;
@@ -593,6 +647,12 @@ impl Quarantine {
             .and_then(|n| n.to_str())
             .ok_or(SkipReason::Special)?
             .to_owned();
+        if it.backup() {
+            crate::backup::verify(&src, it)?;
+            // Une sauvegarde renommée ne serait plus reconnue par Apple.
+            safefs::move_folder(&src, &it.expected(), &self.base, parent, &name, &root)?;
+            return Ok((parent.join(name), false));
+        }
         ensure_dirs_under(&root, parent)?;
         let mut target = name.clone();
         let mut renamed = false;
@@ -649,7 +709,11 @@ fn find_restored(it: &Item) -> Option<PathBuf> {
         let p = parent.join(&c);
         if let Ok(f) = safefs::probe(&p) {
             if f.identity == it.identity
-                && f.size == it.size
+                && (if it.backup() {
+                    crate::backup::verify(&p, it).is_ok()
+                } else {
+                    f.size == it.size
+                })
                 && (it.precise_mtime.is_none() || f.precise_mtime == it.precise_mtime)
             {
                 return Some(p);

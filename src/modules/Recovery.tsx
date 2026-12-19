@@ -172,13 +172,13 @@ export function Recovery() {
                   {t(`history.kind.${h.kind}`)} <span className={`pill ${h.status === "ok" ? "ok" : h.status === "failed" ? "danger" : "warn"}`}>{t(`history.status.${h.status}`)}</span>
                 </div>
                 <div className="list-meta">
-                  {t("history.detail", {
+                  {h.kind !== "system_cleanup" && t("history.detail", {
                     files: formatNumber(h.files, locale),
                     selected: formatBytes(h.bytes_selected, locale),
                     moved: formatBytes(h.bytes_moved, locale),
                     freed: formatBytes(h.bytes_freed, locale),
                   })}
-                  {h.error && ` · ${h.error}`}
+                  {h.error && (h.kind === "system_cleanup" ? h.error : ` · ${h.error}`)}
                 </div>
               </div>
               <span className="faint">{formatDate(h.at, locale)}</span>
@@ -213,6 +213,7 @@ export function Recovery() {
           }
         >
           <p>{t("recovery.confirmPurge", { count: formatNumber(askPurge.count, locale), size: formatBytes(askPurge.bytes, locale) })}</p>
+          {ops?.some((o) => o.items.some((i) => i.status === "moved" && i.rule_id.startsWith("apple_"))) && <p><strong>{t("tools.purge")}</strong></p>}
         </Dialog>
       )}
     </div>

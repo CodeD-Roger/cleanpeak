@@ -147,7 +147,7 @@ export interface QuarantineList {
 export interface HistoryEntry {
   id: string;
   at: number;
-  kind: "scan" | "cleanup" | "restore" | "recovery" | "purge" | "empty_bin" | "registry";
+  kind: "scan" | "cleanup" | "restore" | "recovery" | "purge" | "empty_bin" | "registry" | "system_cleanup";
   status: "ok" | "partial" | "failed" | "cancelled";
   files: number;
   bytes_selected: number;
@@ -603,4 +603,28 @@ export interface BatteryStatus {
   /** Charge complète demandée une fois, puis retour à `chosen`. */
   full_once: boolean;
   reapply_error: string | null;
+}
+
+export type FileTool = "apple" | "mail" | "images" | "shred";
+export type DiskAction = "logs" | "updates" | "delivery" | "thumbnails" | "previous";
+export interface ToolRow {
+  id: string;
+  name: string | null;
+  size: number | null;
+  modified: number | null;
+  blocked: SkipReason | null;
+  device: {
+    name: string | null;
+    model: string | null;
+    version: string | null;
+    date: string | null;
+    encrypted: boolean | null;
+    last: boolean;
+    unreadable: boolean;
+  } | null;
+}
+export interface ToolReport {
+  session: string;
+  rows: ToolRow[];
+  issues: SkipReason[];
 }

@@ -863,6 +863,24 @@ async function windows() {
     for (const panel of ["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security", "windows_update", "battery_usage"]) await invoke("open_panel", { panel });
     await refused("open_panel", { panel: "cmd.exe" });
   });
+  await test("Nettoyage à la demande, lectures et refus sans UAC", async () => {
+    for (const tool of ["apple", "mail"]) {
+      const report = await invoke("tool_scan", { tool });
+      assert(report.session && Array.isArray(report.rows) && Array.isArray(report.issues), "rapport absent");
+      assert(report.rows.every((r) => tool !== "apple" || (r.name === null && !("key" in r.device))), "identité exposée");
+      await refused("tool_apply", { session: report.session, ids: ["invalide"], confirmed: true, lastAck: false }, "plan_invalid");
+    }
+    await refused("tool_scan", { tool: "C:\\Windows" });
+    await refused("tool_apply", { session: "inconnue", ids: ["id"], confirmed: false, lastAck: false });
+    // Les éditions Server Core peuvent ne pas avoir cleanmgr.
+    if (fs.existsSync(path.join(process.env.SystemRoot, "System32", "cleanmgr.exe"))) {
+      const actions = await invoke("system_cleaners");
+      assert(actions.every((a) => ["logs", "updates", "delivery", "thumbnails", "previous"].includes(a)), "action inattendue");
+    } else await refused("system_cleaners", {});
+    await refused("system_clean", { actions: ["previous"], confirmed: true, rollback: false }, "invalid");
+    await refused("system_clean", { actions: ["logs"], confirmed: false, rollback: false }, "invalid");
+    await refused("system_clean", { actions: ["DownloadsFolder"], confirmed: false, rollback: false });
+  });
   await test("Batterie : lecture réelle ; sans batterie, ni page ni réglage", async () => {
     const b = await invoke("battery_status");
     assert(Array.isArray(b.cells) && b.chosen === null && !b.full_once && b.maker, JSON.stringify(b));

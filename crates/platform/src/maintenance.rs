@@ -288,7 +288,7 @@ mod engine {
 }
 
 #[cfg(windows)]
-mod win {
+pub(crate) mod win {
     use super::{engine::*, *};
     use std::{
         ffi::{OsStr, OsString},
@@ -324,7 +324,7 @@ mod win {
         fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
     }
 
-    pub(super) fn system_dir() -> io::Result<PathBuf> {
+    pub(crate) fn system_dir() -> io::Result<PathBuf> {
         let mut buf = vec![0u16; 32768];
         // SAFETY: taille en unités UTF-16 du tampon modifiable.
         let n = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
@@ -407,6 +407,26 @@ mod win {
             }
             Ok(Elevated(OwnedHandle::from_raw_handle(info.hProcess)))
         }
+    }
+
+    pub(crate) fn cleanup(bits: u8) -> io::Result<()> {
+        std::thread::spawn(move || {
+            let dir = system_dir()?;
+            let mut child = elevate(
+                &dir,
+                &std::env::current_exe()?,
+                &["--system-cleanup".into(), bits.to_string()],
+            )?;
+            loop {
+                match child.poll()? {
+                    Some(0) => return Ok(()),
+                    Some(code) => return Err(io::Error::from_raw_os_error(code as i32)),
+                    None => std::thread::sleep(std::time::Duration::from_millis(250)),
+                }
+            }
+        })
+        .join()
+        .map_err(|_| io::Error::other("UAC"))?
     }
 
     pub(super) fn launch(

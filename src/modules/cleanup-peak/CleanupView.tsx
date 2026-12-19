@@ -57,6 +57,7 @@ import { useCloseApps } from "../../peak/CloseApps";
 import { ScanStage, Swap } from "../../peak/Swap";
 import { HeroImage } from "../../components/HeroImage";
 import { labelFor } from "./labels";
+import { CleanupTools } from "./CleanupTools";
 import { RecycleBinPanel, binVisible, useRecycleBin } from "./RecycleBin";
 import iconSystemCache from "./assets/system-cache.png";
 import iconSystemLog from "./assets/system-log.png";
@@ -108,6 +109,8 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     return f;
   }, []);
 
+  const [tools, setTools] = useState(false);
+  const [toolBusy, setToolBusy] = useState(false);
   const [phase, setPhase] = useState<CleanupPhase>("intro");
   /** Progression réelle affichée sur le bouton (null = indéterminée). */
   const [prog, setProg] = useState<number | null>(null);
@@ -262,11 +265,11 @@ export function CleanupView(_props: CleanupViewProps = {}) {
         ? { label: tr("cm.startOver"), onClick: startOver, icon: "chevron" }
         : undefined;
   useChrome({
-    rail: phase !== "intro" && phase !== "scanning", // menu replié pendant l'analyse = image décalée
-    bg: phase === "intro" ? "intro" : "results",
-    sheet: phase === "results" && !!review,
-    title: phase !== "intro" ? tr("cc5.chrome.title") : undefined,
-    back: storeCleaning ? undefined : back,
+    rail: tools || phase !== "intro" && phase !== "scanning", // menu replié pendant l'analyse = image décalée
+    bg: !tools && phase === "intro" ? "intro" : "results",
+    sheet: tools || phase === "results" && !!review,
+    title: tools ? t("tools.title") : phase !== "intro" ? tr("cc5.chrome.title") : undefined,
+    back: toolBusy ? undefined : tools ? { label: tr("cc5.review.back"), onClick: () => setTools(false), icon: "chevron" } : storeCleaning ? undefined : back,
     analysedAt: report && !review ? scan.receivedAt ?? undefined : undefined,
     badge:
       phase === "scanning" || phase === "cleaning"
@@ -353,6 +356,9 @@ export function CleanupView(_props: CleanupViewProps = {}) {
 
   const binBlocked = demo ? tr("cc5.unavailable.demo") : engineDown ? engineDown : storeCleaning ? t("cm.run.busy") : null;
 
+  if (tools) return <Swap id="tools" level={3}><CleanupTools enabled={canClean} demo={demo} working={setToolBusy} /></Swap>;
+  const more = (canClean || demo) && <button className="cc5-glass-btn cc5-tools" type="button" onClick={() => setTools(true)}>{t("tools.title")}</button>;
+
   // Accueil : gabarit modèle commun (kit presse `cleanup.intro.jpg`), bouton réel. Moteur
   // absent : même gabarit, message d'erreur à la place du texte, sans bouton.
   if (phase === "intro") {
@@ -369,6 +375,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
       <ModuleIntro
         module="cleanup"
         demo={demo ? t("app.demo") : null}
+        extra={more}
         button={{ label: t("cm.btn.scan"), onClick: () => void onPrimary(), disabled: primaryDisabled }}
       />
       )}
@@ -482,9 +489,11 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           <h1 id="cc5-heading" className="cc5-rtitle mv">
             {tr("cc5.results.title", { size: formatBytes(totalBytes, locale) })}
           </h1>
-          <button type="button" className="cc5-glass-btn cc5-review-all mv" onClick={() => setReview(cards[0]?.firstGroup ?? null)}>
+          <div className="cc5-review-all mv">
+          <button type="button" className="cc5-glass-btn" onClick={() => setReview(cards[0]?.firstGroup ?? null)}>
             {tr("cc5.results.reviewAll")}
           </button>
+          {more}</div>
           <p className="cc5-info mv" aria-live="polite">
             <span className="cc5-info-sel">{selectedText}</span>
             {notice && (
@@ -564,6 +573,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
             {heading}
           </h1>
           <p className="cc5-stext mv">{text}</p>
+          {phase === "results" && more}
           <div className="cc5-hero">
             <HeroImage module="cleanup" state="results" size={300} className="cc5-hero-img mv" />
           </div>
