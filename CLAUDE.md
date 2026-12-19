@@ -1131,6 +1131,7 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - **Publiée : v0.2.51** (18/12 22:31 UTC, run main 50399588768 vert : Windows et Linux bout en bout). Fusion de `animations-video` après revue Codex (`e2e-out/final/revue.md`, non suivi). À tester par CodeD-Roger.
 - **Publiée : v0.2.54** (18/12 23:34 UTC, run main 50409835810 vert) = mémoire des analyses (`src/app/analyses.ts`, Codex) + rond de chargement commun `src/components/Spin.tsx` (l'ancien `cm-spin` ne faisait que 270° : saut de 90° par tour). Suite : mission VPN prête pour Codex (`~/atelier/projet-nettoyeur/2026-12-18-vpn/lance.sh`), à lancer à 1 h 42 (heure de Paris) quand sa limite revient.
 - **Publiée : v0.2.55** (18/12 23:58 UTC, run 50412725528 vert) : analyse antivirus gardée hors de l'écran (`src/modules/moonlock/antivirus.ts`, `analyses.antivirus`) ; écran ouvert d'un module mémorisé (`Analysis.view`).
+- **Publiée : v0.2.56** (19/12, run 50418892055 vert) = disque 3D de Nettoyage (branche `disque-3d` fusionnée). À juger sur le vrai PC : fluidité, rendu.
 
 ## Disque 3D de Nettoyage (2026-12-19, branche `disque-3d`)
 Demande de CodeD-Roger : pendant l'analyse de Nettoyage, sentir une vraie 3D (avant : image plate inclinée en CSS).
