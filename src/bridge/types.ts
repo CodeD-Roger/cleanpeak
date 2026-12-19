@@ -517,3 +517,27 @@ export type VpnProviderId = "mullvad" | "proton" | "nord" | "cyberghost" | "surf
 export interface VpnProvider { id: VpnProviderId; name: string; level: "control" | "open" | "absent"; profiles: boolean; can_open: boolean; default_optimal: boolean; error?: string | null }
 export interface VpnLocation { id: string; label: string; children?: boolean }
 export interface VpnStatus { state: "unknown" | "disconnected" | "connecting" | "disconnecting" | "connected"; observed_since: number | null }
+
+// ---- IA locale de l'Assistant : Ollama ou LM Studio, sur ce PC uniquement.
+export type AiEngine = "ollama" | "lmstudio";
+export interface AiStatus {
+  /** Moteurs qui répondent, avec leurs modèles installés (ceux qui tournent à distance sont écartés). */
+  engines: { id: AiEngine; models: { id: string; size: number | null }[] }[];
+  ollama_installed: boolean;
+  /** L'application peut installer et démarrer Ollama sur ce système. */
+  can_setup: boolean;
+  /** Modèle conseillé selon la mémoire ; `null` : pas assez de mémoire (ou inconnue). */
+  suggested: { id: string; bytes: number } | null;
+}
+export interface AiRequest {
+  run: number;
+  engine: AiEngine;
+  model: string;
+  messages: { role: "system" | "user" | "assistant"; content: string }[];
+}
+export interface AiReply {
+  text: string;
+  stopped: boolean;
+  /** Longueur maximale atteinte. */
+  cut: boolean;
+}

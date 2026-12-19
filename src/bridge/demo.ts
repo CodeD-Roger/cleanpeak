@@ -1,7 +1,7 @@
 // Mode démo : données FICTIVES, affichées avec un bandeau explicite, pour développer
 // l'interface dans un navigateur et pour les tests. Aucune mutation n'est possible.
 
-import type {
+import type { AiReply, AiRequest, AiStatus,
   DuplicateReport,
   AppInfo,
   AppPermission,
@@ -220,8 +220,17 @@ const demoDuplicates = (): DuplicateReport => {
   };
 };
 
+let aiStopped = false;
+/** `cleanpeak.demo.ai` = "ready" : montre le chat avec un modèle factice, étiqueté. Sinon, aucune IA. */
+const demoAi = (): AiStatus => ({
+  engines: localStorage.getItem("cleanpeak.demo.ai") === "ready" ? [{ id: "ollama", models: [{ id: "modele-demo", size: 3.3e9 }, { id: "autre-demo", size: 6.5e9 }] }] : [],
+  ollama_installed: false,
+  can_setup: true,
+  suggested: { id: "qwen3.5:4b", bytes: 3_324_173_757 },
+});
+
 export const demo = {
-  async call<T>(cmd: string, _args?: Record<string, unknown>): Promise<T> {
+  async call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
     const r = (v: unknown) => v as T;
     switch (cmd) {
       case "app_info":
@@ -264,6 +273,30 @@ export const demo = {
         return r([{ id: "store:demo", name: "Notes (démo)", publisher: "Exemple SA", version: "2.1.0.0", install_date: null, estimated_size: null, source: "store" } satisfies InstalledApp]);
       case "app_updates":
         return r({ supported: true, unreadable: 0, list: [{ id: "Exemple.Navigateur", name: "Navigateur (démo)", version: "131.0", available: "132.0" }] });
+      case "ai_status":
+        return r(demoAi());
+      case "ai_cancel":
+        aiStopped = true;
+        return r(undefined);
+      case "ai_install":
+      case "ai_start":
+      case "ai_pull":
+        throw refused("l'installation d'une IA");
+      case "ai_chat": {
+        // Texte fixe, annoncé comme tel : aucune IA ne tourne en démonstration.
+        const { run } = (args as { request: AiRequest }).request;
+        const words = "**Réponse de démonstration** : aucune IA ne tourne ici. Dans l'application installée, le modèle de votre PC répond à partir des lectures réelles.\n\n- Il explique les résultats avec des mots simples.\n- Il propose le bon module, sans jamais rien supprimer.\n\n[[cleanup]]".split(/(?<= )/);
+        aiStopped = false;
+        let text = "";
+        await new Promise((res) => setTimeout(res, 900));
+        for (const w of words) {
+          if (aiStopped) break;
+          text += w;
+          emit("ai-token", { run, text: w });
+          await new Promise((res) => setTimeout(res, 45));
+        }
+        return r({ text, stopped: aiStopped, cut: false } satisfies AiReply);
+      }
       case "app_update":
         throw refused("la mise à jour");
       case "startup_background":
@@ -278,7 +311,7 @@ export const demo = {
       case "storage_cancel":
         return r(undefined);
       case "storage_level":
-        return r(storageLevels[Number(_args?.id ?? 0)] ?? storageLevels[0]);
+        return r(storageLevels[Number(args?.id ?? 0)] ?? storageLevels[0]);
       case "storage_folder_files":
         return r({
           partial: false,
@@ -296,7 +329,7 @@ export const demo = {
           { id: 2, name: "installeur-jeu.iso", folder: "Downloads", size: 4.4 * 2 ** 30, modified: now() - 120 * DAY, removable: true },
         ]);
       case "duplicates_scan":
-        return r(_args?.similar ? ((d) => ({ ...d, scan_id: "demo-similar", groups: d.groups.filter((g) => /jpg$/.test(g.files[0]!.name)), total_groups: 1 }))(demoDuplicates()) : demoDuplicates());
+        return r(args?.similar ? ((d) => ({ ...d, scan_id: "demo-similar", groups: d.groups.filter((g) => /jpg$/.test(g.files[0]!.name)), total_groups: 1 }))(demoDuplicates()) : demoDuplicates());
       case "personal_trash":
         throw refused("la mise à la Corbeille");
       case "cleanup_execute":
@@ -361,7 +394,7 @@ export const demo = {
       case "recent_status":
         return r(18);
       case "browsers_open": {
-        const names = (_args?.names ?? []) as BrowserId[];
+        const names = (args?.names ?? []) as BrowserId[];
         return r([...new Set(names)].filter(id => id === "edge" || id === "firefox"));
       }
       case "browser_close":

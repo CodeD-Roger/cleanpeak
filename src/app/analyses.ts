@@ -5,6 +5,7 @@ import type { Removed } from "../modules/AppsManager";
 import type { PerformanceData } from "../modules/PerformanceManager";
 import type { ProtectionData } from "../modules/moonlock/facts";
 import type { FolderTarget } from "../modules/live/folder";
+import { Chat } from "../modules/assistant/chat";
 import { AntivirusRun } from "../modules/moonlock/antivirus";
 
 export type Phase<T> =
@@ -125,6 +126,7 @@ export class Analyses {
   snapshot = new Analysis<SystemSnapshot>();
   hardware = new Analysis<Hardware>();
   quarantine = new Analysis<QuarantineList>();
+  chat = new Chat();
   antivirus = new AntivirusRun(() => this.scanDefender());
 
   constructor() {

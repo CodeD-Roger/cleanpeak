@@ -2,7 +2,7 @@
 // Hors Tauri (navigateur, tests), un mode démo explicitement étiqueté sert des données
 // fictives et refuse toute mutation : il ne peut rien modifier.
 
-import type {
+import type { AiReply, AiRequest, AiStatus,
   VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
   Hardware,
@@ -112,6 +112,14 @@ export const api = {
   /** Purge des seules opérations affichées et confirmées. */
   quarantinePurge: (items: { operation_id: string; n: number }[]) =>
     call<PurgeOutcome>("quarantine_purge", { items }),
+  aiStatus: () => call<AiStatus>("ai_status"),
+  aiChat: (request: AiRequest) => call<AiReply>("ai_chat", { request }),
+  aiCancel: () => call<void>("ai_cancel"),
+  aiInstall: () => call<void>("ai_install"),
+  aiStart: () => call<void>("ai_start"),
+  aiPull: (model: string) => call<void>("ai_pull", { model }),
+  onAiToken: (cb: (p: { run: number; text: string }) => void) => listen<{ run: number; text: string }>("ai-token", cb),
+  onAiPull: (cb: (p: { done: number; total: number }) => void) => listen<{ done: number; total: number }>("ai-pull", cb),
   traySet: (enabled: boolean) => call<void>("tray_set", { enabled }),
   menuOpen: (route: string) => call<void>("menu_open", { route }),
   onNavigate: (cb: (route: string) => void) => listen<string>("navigate", cb),
