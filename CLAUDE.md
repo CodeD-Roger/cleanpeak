@@ -1235,3 +1235,5 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - Ollama occupé (juste après un téléchargement) passait pour « absent » après 5 s : 20 s (`crates/ai/src/lib.rs::get`).
 - **Passage d'une page à l'autre (19/12)** : une vue gardée en mémoire puis rouverte doit reprendre `enter` et `fresh` (`App.tsx`), sinon elle apparaît d'un
   coup sous celle qui sort. Toute vue plein cadre hors `Swap` porte `mv-solo`, ses blocs portent `mv`. La sortante est éteinte à 260 ms, l'entrante commence à 270 ms.
+- **Publiées le 19/12** : v0.2.76 (nom CleanPeak, pastilles) ; v0.2.80 (VPN refait, images fixes, chat avec l'IA, batterie ; run 50482279666 vert). Run suivant
+  50484228864 = passage entre les pages corrigé. Jamais essayés en vrai : limite de charge Asus, vrai VPN, clés API payantes, Hermes, OpenClaw.
