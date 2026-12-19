@@ -1200,3 +1200,7 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - Piège : relancer la CI sur la même branche ANNULE le run en cours (`concurrency`).
 - **Publiée : v0.2.70** (19/12, run main 50435645925 vert, Windows 46/46) = tout ce qui précède. À tester par CodeD-Roger : images similaires sur de vraies
   photos, mise à jour winget réelle, usure de batterie sur un portable, alertes Windows, son de fin.
+- **Retour de CodeD-Roger (19/12) sur la v0.2.70** : mises à jour d'applications OK sur son PC ; la liste de la carte d'exécution saccadait. Cause
+  mesurée : `overflow: auto` + roue qui tourne au bord droit = barre horizontale qui clignote (saut de 5 px, ~20 fois par seconde). Corrigé
+  (`overflow: hidden auto`, `exec.css` et `smart-care.css`). Règle : jamais d'élément qui tourne au bord d'une liste en `overflow: auto`.
+- Parité recomptée le 19/12 sur les 86 lignes de l'audit : environ 70 % (55 % avant).

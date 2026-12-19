@@ -146,7 +146,9 @@
 }
 .cc5-exec-body ul {
   max-height: calc(300 * var(--u));
-  overflow: auto;
+  /* Jamais de barre horizontale : les coins de la roue qui tourne dépassent du bord droit et la faisaient
+     apparaître et disparaître quatre fois par tour (toute la liste sautait de 5 px). */
+  overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #ffffff50 transparent;

@@ -534,7 +534,8 @@
   min-height: 0;
   margin: calc(18 * var(--u)) 0 0;
   padding: 0;
-  overflow: auto;
+  /* Pas de barre horizontale : voir exec.css (la roue qui tourne la faisait clignoter). */
+  overflow: hidden auto;
   list-style: none;
 }
 .scg-rows li {
