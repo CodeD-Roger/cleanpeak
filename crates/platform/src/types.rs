@@ -56,6 +56,8 @@ pub enum AppSource {
     MachineX64,
     MachineX86,
     User,
+    /// Application du Microsoft Store (paquet MSIX de l'utilisateur).
+    Store,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -83,6 +85,8 @@ pub enum StartupSource {
     RunMachine32,
     StartupFolderUser,
     StartupFolderCommon,
+    /// Tâche planifiée déclenchée au démarrage ou à l'ouverture de session.
+    Task,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -94,6 +98,9 @@ pub struct StartupEntry {
     pub source: StartupSource,
     /// D'après `StartupApproved` ; `None` si l'état n'est pas déterminable.
     pub enabled: Option<bool>,
+    /// Le programme visé n'existe plus. `None` : impossible de l'affirmer.
+    #[serde(default)]
+    pub broken: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -159,6 +166,7 @@ pub enum SystemPanel {
     WindowsSecurity,
     StorageSettings,
     RecycleBin,
+    WindowsUpdate,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq)]

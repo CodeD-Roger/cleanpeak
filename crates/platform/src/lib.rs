@@ -17,10 +17,12 @@ pub mod roots;
 pub mod security;
 pub mod shortcuts;
 pub mod startup;
+pub mod store;
 pub mod system;
 pub mod types;
 pub mod uninstall;
 pub mod vpn;
+pub mod winget;
 
 pub use types::*;
 

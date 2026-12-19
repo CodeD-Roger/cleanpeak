@@ -46,6 +46,7 @@ fn source_key(source: AppSource) -> &'static str {
         AppSource::MachineX64 => "machine_x64",
         AppSource::MachineX86 => "machine_x86",
         AppSource::User => "user",
+        AppSource::Store => "store",
     }
 }
 
