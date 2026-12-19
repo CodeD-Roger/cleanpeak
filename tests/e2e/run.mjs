@@ -786,6 +786,21 @@ async function windows() {
     assert(p.purged === 1, JSON.stringify(p));
     await refused("quarantine_purge", { items: [] }, "invalid");
   });
+  await test("Ignorer depuis les résultats : le fichier n'est plus proposé, puis l'est de nouveau", async () => {
+    const f = seed("a-ignorer.tmp");
+    const r = await invoke("scan_start");
+    const c = r.candidates.find((x) => x.display_path.endsWith("a-ignorer.tmp"));
+    assert(c, "fichier non trouvé");
+    const before = (await invoke("settings_get")).excluded_paths;
+    await refused("candidate_ignore", { sessionId: r.session_id, ids: ["inconnu"] });
+    await invoke("candidate_ignore", { sessionId: r.session_id, ids: [c.id] });
+    const added = (await invoke("settings_get")).excluded_paths.filter((p) => !before.includes(p));
+    assert(added.length === 1 && added[0].endsWith("a-ignorer.tmp"), JSON.stringify(added));
+    assert(!(await invoke("scan_start")).candidates.some((x) => x.display_path.endsWith("a-ignorer.tmp")), "encore proposé");
+    await invoke("exclusion_remove", { path: added[0] });
+    assert((await invoke("scan_start")).candidates.some((x) => x.display_path.endsWith("a-ignorer.tmp")), "jamais reproposé");
+    fs.rmSync(f);
+  });
   await test("Stop pendant un nettoyage : le reste n'est pas touché, le bilan est exact", async () => {
     const files = Array.from({ length: 1500 }, (_, i) => seed(`stop-${i}.tmp`));
     const r = await invoke("scan_start");

@@ -454,3 +454,14 @@
   white-space: normal;
   line-height: 1.25;
 }
+
+/* « Ignorer » : discret, révélé au survol ou au clavier ; toujours visible sans souris. */
+@media (hover: hover) {
+  .mg-ignore {
+    opacity: 0;
+  }
+  .mg-row:hover .mg-ignore,
+  .mg-ignore:focus-visible {
+    opacity: 1;
+  }
+}

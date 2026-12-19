@@ -1,3 +1,4 @@
+import { withoutFiles } from "./scanHealth";
 import { MoonlockNavigation } from "../modules/moonlock/navigation";
 import { Analyses, expired } from "./analyses";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -58,6 +59,8 @@ interface Store {
   folder: Folder;
   setFolder: (folder: Folder) => void;
   invalidatePlan: () => void;
+  /** Ne plus jamais proposer ces fichiers (exclusions de Réglages) ; le plan en cours reste valable. */
+  ignore: (ids: string[]) => Promise<void>;
   info: AppInfo;
   demo: boolean;
   route: Route;
@@ -181,6 +184,20 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
 
   const setSelection = useCallback((selection: Set<string>) => setScan((s) => ({ ...s, selection })), []);
 
+  const ignore = useCallback(async (ids: string[]) => {
+    const r = scan.report;
+    if (!r || cleaningRef.current) return;
+    await api.candidateIgnore(r.session_id, ids);
+    setScan((s) => {
+      if (s.report?.session_id !== r.session_id) return s;
+      const next = withoutFiles(s.report, ids);
+      if (activePlan.current?.session_id === r.session_id) activePlan.current = next;
+      const selection = new Set(s.selection);
+      for (const id of ids) selection.delete(id);
+      return { ...s, report: next, selection };
+    });
+  }, [scan.report]);
+
   // Réveiller aussi les vues laissées ouvertes à l’échéance. Le contrôle
   // au moment d’exécuter reste nécessaire, notamment après une veille.
   useEffect(() => {
@@ -240,8 +257,8 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
   const freshDeletionMode = useCallback(() => api.settingsGet().then((s) => s.deletion_mode), []);
 
   const value = useMemo<Store>(
-    () => ({ analyses, folder, setFolder, invalidatePlan, info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired }),
-    [analyses, folder, invalidatePlan, info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired],
+    () => ({ analyses, folder, setFolder, invalidatePlan, ignore, info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired }),
+    [analyses, folder, invalidatePlan, ignore, info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired],
   );
   return <Ctx.Provider value={value}><MoonlockNavigation>{children}</MoonlockNavigation></Ctx.Provider>;
 }

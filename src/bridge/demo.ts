@@ -394,6 +394,7 @@ export const demo = {
       case "hardware_status":
         return r({ drives: [{ name: "SSD (démo)", health: "healthy" }], battery_percent: 91, errors: [] });
       case "notifications_set":
+      case "candidate_ignore":
       case "exclusion_add":
       case "exclusion_remove":
       case "rule_set_enabled":

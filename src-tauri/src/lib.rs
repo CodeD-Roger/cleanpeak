@@ -606,6 +606,37 @@ fn exclusion_display(x: &std::path::Path) -> String {
     x.to_string_lossy().trim_start_matches(r"\\?\").to_string()
 }
 
+/// Au-delà, c'est un dossier qu'il faut exclure, depuis Réglages.
+const IGNORE_MAX: usize = 200;
+
+/// « Ignorer » depuis les résultats : ces fichiers rejoignent les exclusions de Réglages.
+#[tauri::command]
+async fn candidate_ignore(
+    state: State<'_, AppState>,
+    session_id: String,
+    ids: Vec<String>,
+) -> Res<()> {
+    if ids.is_empty() || ids.len() > IGNORE_MAX || session_id.len() > 64 {
+        return Err(err("invalid", "sélection invalide"));
+    }
+    let s = state.0.clone();
+    blocking(move || {
+        let paths = s
+            .engine()?
+            .candidate_paths(&session_id, &ids)
+            .map_err(|e| err(e.code(), e.to_string()))?;
+        s.update_prefs(|p| {
+            for path in paths {
+                if !p.engine.excluded_paths.contains(&path) {
+                    p.engine.excluded_paths.push(path);
+                }
+            }
+            Ok(())
+        })
+    })
+    .await
+}
+
 /// Retire une exclusion désignée par son chemin exact (identifiant stable) : une liste obsolète
 /// côté interface ne peut pas retirer une autre exclusion (audit Codex E5).
 #[tauri::command]
@@ -1867,6 +1898,7 @@ pub fn run() {
             settings_get,
             notifications_set,
             hardware_status,
+            candidate_ignore,
             exclusion_add,
             exclusion_remove,
             rule_set_enabled,

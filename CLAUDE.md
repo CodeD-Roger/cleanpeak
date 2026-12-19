@@ -1188,7 +1188,8 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
   planifiées ; Store, mises à jour winget, fermeture propre avant désinstallation ; fichiers de Télescope à la Corbeille ; téléchargements par
   site d'origine ; Entretien intelligent « Exécuter » = nettoyage + éléments cassés (cochés) + mises à jour (à cocher) ; état des disques et usure de
   batterie (`platform/src/hardware.rs`) dans l'Assistant ; alertes Windows (`watch.rs`, seulement si le menu de l'horloge est activé).
-- Reste : « Ignorer » depuis les résultats, sauvegardes iOS et images disque, images similaires, broyeur, sons. Cloud bloqué (comptes développeur).
+- « Ignorer » depuis les résultats de Nettoyage (`candidate_ignore`, 200 fichiers au plus, va dans les exclusions de Réglages).
+- Reste : sauvegardes iOS et images disque, images similaires, broyeur, sons. Cloud bloqué (comptes développeur).
 - Ajouter une commande IPC = `lib.rs` (fonction + `generate_handler!`), `build.rs`, `capabilities/default.json`, `api.ts`, `types.ts`, `demo.ts`,
   `fr.ts` + `en.ts`, scénario dans `tests/e2e/run.mjs`.
 - Piège : relancer la CI sur la même branche ANNULE le run en cours (`concurrency`).

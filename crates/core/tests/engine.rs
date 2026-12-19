@@ -261,6 +261,36 @@ fn user_exclusions_apply_at_scan_and_at_cleanup() {
 }
 
 #[test]
+fn ignored_files_are_never_found_nor_cleaned_again() {
+    let e = env();
+    old_file(&e.temp.join("garde.tmp"), 10, 30);
+    old_file(&e.temp.join("b.tmp"), 10, 30);
+    let eng = engine(&e);
+    let r = scan(&eng, &Settings::default());
+    let keep = r
+        .candidates
+        .iter()
+        .find(|c| c.display_path.ends_with("garde.tmp"))
+        .unwrap();
+    let one = std::slice::from_ref(&keep.id);
+    assert!(eng.candidate_paths("autre", one).is_err());
+    assert!(eng
+        .candidate_paths(&r.session_id, &[keep.id.clone(), "inconnu".into()])
+        .is_err());
+    let excl = Settings {
+        excluded_paths: eng.candidate_paths(&r.session_id, one).unwrap(),
+        disabled_rules: vec![],
+    };
+    // Même si l'interface l'envoyait encore, il reste en place.
+    let out = eng
+        .clean(&r.session_id, &ids(&r), &excl, DeletionMode::Quarantine)
+        .unwrap();
+    assert_eq!(out.moved, 1);
+    assert!(e.temp.join("garde.tmp").exists());
+    assert!(scan(&eng, &excl).candidates.is_empty());
+}
+
+#[test]
 fn disabled_rule_is_not_scanned() {
     let e = env();
     old_file(&e.temp.join("a.tmp"), 10, 30);

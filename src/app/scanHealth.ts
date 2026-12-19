@@ -25,6 +25,21 @@ export function scanHealth(report: ScanReport): ScanHealth {
   return { foundCount, foundBytes, incomplete, partial, clean: !partial && foundCount === 0 };
 }
 
+/** Le même rapport sans les fichiers ignorés ; les totaux par règle suivent. */
+export function withoutFiles(r: ScanReport, ids: readonly string[]): ScanReport {
+  const gone = new Set(ids);
+  const out = r.candidates.filter((c) => gone.has(c.id));
+  const bytes = (rule?: string) => out.reduce((n, c) => n + (rule === undefined || c.rule_id === rule ? c.size : 0), 0);
+  return {
+    ...r,
+    candidates: r.candidates.filter((c) => !gone.has(c.id)),
+    total_bytes: r.total_bytes - bytes(),
+    rules: r.rules.map((x) =>
+      x.status.kind === "scanned" ? { ...x, status: { ...x.status, files: x.status.files - out.filter((c) => c.rule_id === x.id).length, bytes: x.status.bytes - bytes(x.id) } } : x,
+    ),
+  };
+}
+
 /** Un bilan n'est une réussite complète que si tout est parti ET sans avertissement. */
 export function outcomeComplete(o: CleanupOutcome): boolean {
   return o.moved === o.requested && !o.warning;

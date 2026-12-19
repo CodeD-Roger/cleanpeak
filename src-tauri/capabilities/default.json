@@ -25,6 +25,7 @@
     "allow-settings-get",
     "allow-notifications-set",
     "allow-hardware-status",
+    "allow-candidate-ignore",
     "allow-exclusion-add",
     "allow-exclusion-remove",
     "allow-rule-set-enabled",

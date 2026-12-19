@@ -98,7 +98,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     return viaDict === key ? labelFor(key, locale, vars) : viaDict;
   };
 
-  const { startScan, cancelScan, clean: cleanApi, cleaning: storeCleaning, cleanSteps, stopClean, freshDeletionMode, route, info, demo, scan, go, setSelection, planExpired } = useStore();
+  const { startScan, cancelScan, ignore, clean: cleanApi, cleaning: storeCleaning, cleanSteps, stopClean, freshDeletionMode, route, info, demo, scan, go, setSelection, planExpired } = useStore();
 
   const feed = useMemo(() => {
     const f = new ScanFeed();
@@ -454,6 +454,15 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           selectedText={canClean ? `${selectedText} · ${modeText}` : selectedText}
           notice={notice}
           action={{ label: deletion.mode === "permanent" ? tr("cc5.btn.delete") : tr("cc5.btn.clean"), onClick: () => void onPrimary(), disabled: primaryDisabled, reason: disabledReason || undefined }}
+          onIgnore={
+            demo || storeCleaning
+              ? undefined
+              : (l) =>
+                  void ignore(l.map((x) => x.id)).then(
+                    () => setNotice(tr(l.length === 1 ? "mg.ignored.one" : "mg.ignored", { count: formatNumber(l.length, locale) })),
+                    (e: unknown) => setNotice(e instanceof Error ? e.message : String(e)),
+                  )
+          }
           tr={tr}
           locale={locale}
         />
@@ -680,6 +689,7 @@ function ReviewPanel({
   selectedText,
   action,
   notice,
+  onIgnore,
   tr,
   locale,
 }: {
@@ -691,6 +701,7 @@ function ReviewPanel({
   selectedText: string;
   action: ManagerProps["action"];
   notice: string | null;
+  onIgnore: ManagerProps["onIgnore"];
   tr: Tr;
   locale: "fr" | "en";
 }) {
@@ -735,6 +746,7 @@ function ReviewPanel({
         )
       }
       action={action}
+      onIgnore={onIgnore}
     />
   );
 }

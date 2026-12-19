@@ -125,6 +125,7 @@ export const api = {
   settingsGet: () => call<SettingsView>("settings_get"),
   notificationsSet: (enabled: boolean) => call<void>("notifications_set", { enabled }),
   hardwareStatus: () => call<Hardware>("hardware_status"),
+  candidateIgnore: (sessionId: string, ids: string[]) => call<void>("candidate_ignore", { sessionId, ids }),
   exclusionAdd: () => call<boolean>("exclusion_add"),
   exclusionRemove: (path: string) => call<void>("exclusion_remove", { path }),
   ruleSetEnabled: (ruleId: string, enabled: boolean) =>
