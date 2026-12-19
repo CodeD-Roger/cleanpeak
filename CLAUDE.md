@@ -1131,18 +1131,32 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - **Publiée : v0.2.51** (18/12 22:31 UTC, run main 50399588768 vert : Windows et Linux bout en bout). Fusion de `animations-video` après revue Codex (`e2e-out/final/revue.md`, non suivi). À tester par CodeD-Roger.
 - **Publiée : v0.2.54** (18/12 23:34 UTC, run main 50409835810 vert) = mémoire des analyses (`src/app/analyses.ts`, Codex) + rond de chargement commun `src/components/Spin.tsx` (l'ancien `cm-spin` ne faisait que 270° : saut de 90° par tour). Suite : mission VPN prête pour Codex (`~/atelier/projet-nettoyeur/2026-12-18-vpn/lance.sh`), à lancer à 1 h 42 (heure de Paris) quand sa limite revient.
 - **Publiée : v0.2.55** (18/12 23:58 UTC, run 50412725528 vert) : analyse antivirus gardée hors de l'écran (`src/modules/moonlock/antivirus.ts`, `analyses.antivirus`) ; écran ouvert d'un module mémorisé (`Analysis.view`).
-- **Publiée : v0.2.57** (19/12 00:45 UTC, run 50418892055 vert) = disque 3D de Nettoyage (branche `disque-3d` fusionnée). À juger sur le vrai PC : fluidité, rendu.
+- **Publiée : v0.2.57** (19/12 00:45 UTC) = disque 3D de Nettoyage (refusé par CodeD-Roger : modèle moins beau que l'image, changement visible au clic).
+- **Publiée : v0.2.63** (19/12 01:39 UTC, run 50425441622) = disque FIXE (Codex `disque-3d-v2` : 3D non atteinte au niveau de l'image).
 
-## Disque 3D de Nettoyage (2026-12-19, branche `disque-3d`)
-Demande de CodeD-Roger : pendant l'analyse de Nettoyage, sentir une vraie 3D (avant : image plate inclinée en CSS).
-`src/cmm5/hero3d/` : `disc.ts` = WebGL 2 brut, lancer de rayons sur formes analytiques (disque de verre épais bombé,
-pastille percée), réfraction réelle dans l'épaisseur + teinte selon la distance parcourue, reflets d'un studio fixe (ils
-glissent quand le disque bascule), fresnel, filet blanc sur la tranche ; `motion.ts` = précession relevée sur la
-démonstration (3 min 37 s), testée ; `Disc3D.tsx` = repli sur l'image fixe (pas de WebGL 2, contexte perdu, niveau
-`low`, mouvement réduit). Branché dans `ScanHero` pour `cleanup` seulement. Références : `e2e-out/disque-ref/` (dépôt
-principal) ; captures et planches : `~/atelier/projet-nettoyeur/2026-12-19-disque-3d/` (`cap.sh <nom> <instants ms>`).
-Piège : sous SwiftShader une image prend plusieurs secondes, les captures montrent l'instant PRÉCÉDENT si on n'attend
-pas ≥ 7 s ; `window.__T` (dev seulement) fige l'instant du mouvement. Fluidité à juger sur le vrai PC.
+## Disque 3D de Nettoyage (2026-12-19, branche `disque-3d-v2`)
+
+**Décision : disque fixe.** Dans `src/cmm5/Swap.tsx`, Nettoyage garde `HeroImage` en état `intro` de
+l’accueil à la fin de l’analyse. Les poses `intro` et `scanning` diffèrent déjà dans les fichiers source.
+Seul le déplacement et redimensionnement de mise en page de `Swap` subsiste. Aucun `.sw-rock`, canvas
+ou changement de pose, quel que soit le GPU, le niveau de performance ou la préférence de mouvement.
+Les autres modules conservent leur animation. Le prototype `src/cmm5/hero3d/` reste hors du graphe de
+production. Son ancien repli sous `.sw-rock` réintroduisait la bascule CSS.
+
+Essais WebGL 2 hors production sur `scanning.webp`, avec lancer de rayons, projection orthographique,
+verre bombé à tranche conique, pastille percée, absorption et sources de studio. Sur 580 × 580 px
+(290 px à ×2, fond #102619), erreur absolue RVB moyenne sur l’union des silhouettes de 41,41/255
+au départ, 12,81 au mieux (04), 13,00 au dernier essai (05). SSIM de luminance sur le cadre entier
+de 0,7708 à 0,8938 et recouvrement des silhouettes de 86,15 % à 99,14 %. Le reflet droit, le bord
+et les creux de la pastille restent discernables. Arrêt avant le travail de précession.
+
+Mesures, variantes et planches dans `~/git/cleanpeak/e2e-out/disque-v2/` (`journal.md`, `render.sh`,
+`compare.py`, `cap.sh`). Références vidéo dans le dossier voisin `disque-ref/`. Sous SwiftShader,
+attendre au moins 7 s après chaque pose. Pour mesurer le raccord au clic, figer aussi la barre latérale.
+À 1256 × 754 en densité ×2, les rectangles DOM coïncidaient mais la pastille sautait de 2 pixels
+physiques au clic. Arrondir les deux centrages verticaux dans `cleanup.css` ramène ce décalage à
+0 px sur les captures (planche `raccord-final.png`). Conserver la correspondance avec les dimensions
+de `.cm-intro-hero` si la taille d’accueil change.
 
 ## VPN installé et sous-menu Protection (2026-12-19, branche vpn)
 Sous-menu intégré sous Protection, replié hors du module, rail et mouvement réduit traités. Aucun accès ajouté à l'accueil général. Le VPN utilise exclusivement les outils installés, aucun compte ni secret demandé. Matrice fournisseur × système et sources de chaque commande dans [docs/vpn.md](docs/vpn.md), captures et rapports dans `e2e-out/vpn/`. P = pilotable si CLI présente, D = détecté et ouverture si exécutable validé, sinon absent.

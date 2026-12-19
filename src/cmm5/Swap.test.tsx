@@ -1,12 +1,23 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Swap, swapMode } from "./Swap";
+import { ScanHero, Swap, swapMode } from "./Swap";
 
 describe("Swap — changement d'écran dans un module", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
     delete (Element.prototype as { animate?: unknown }).animate;
+  });
+
+  it("garde le disque d’accueil fixe pendant l’analyse de Nettoyage", () => {
+    vi.useFakeTimers();
+    const r = render(<ScanHero module="cleanup" />);
+    const disc = r.container.querySelector('[data-module="cleanup"]');
+    expect(disc?.getAttribute("data-state")).toBe("intro");
+    act(() => void vi.advanceTimersByTime(6000));
+    expect(r.container.querySelector('[data-module="cleanup"]')).toBe(disc);
+    expect(disc?.getAttribute("data-state")).toBe("intro");
+    expect(r.container.querySelector("canvas, .sw-rock")).toBeNull();
   });
 
   it("choisit le trajet d'après les niveaux", () => {

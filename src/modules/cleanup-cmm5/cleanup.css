@@ -167,6 +167,17 @@
   height: min(calc(320 * var(--u)), 100%) !important;
   aspect-ratio: 1;
 }
+/* Le trajet de Swap relie deux calques. Aligner leurs ordonnées sur la grille CSS
+   évite un décalage d’un pixel au clic lorsque les deux centrages sont fractionnaires. */
+@supports (top: round(nearest, 50%, 1px)) {
+  .cm-mod-cleanup .cm-intro-hero {
+    margin-top: 0;
+    top: round(nearest, 36.6% - 202.5 * var(--pt, 1px), 1px);
+  }
+  .cc5-hero .sw-hero.cc5-hero-img {
+    top: round(nearest, 50%, 1px) !important;
+  }
+}
 /* Fichier en cours : change plusieurs fois par seconde (vidéo main-topper), coupé au début. */
 .cc5-current {
   margin: 0;
