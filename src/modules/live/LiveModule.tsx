@@ -85,7 +85,15 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
     memo.current.clear();
   }, [phase.s]);
 
-  const start = () => entry.start(load, { restart: true, minimum: minScan(reduced), stop });
+  /** Analyse lancée d'ici, et non par l'Entretien intelligent qui partage ces lectures. */
+  const [own, setOwn] = useState(false);
+  useEffect(() => {
+    if (phase.s !== "scanning") setOwn(false);
+  }, [phase.s]);
+  const start = () => {
+    entry.start(load, { restart: true, minimum: minScan(reduced), stop });
+    setOwn(true);
+  };
   const onStop = entry.stop;
   const update = (f: (data: T) => T) => entry.update(f);
 
@@ -108,6 +116,7 @@ export function LiveModule<T>({ entry, restartBlocked, module, hero, available, 
           analysedAt: !acting && !review ? entry.at : undefined,
           title: spec ? t(spec.titleKey) : undefined,
           badge: s === "scanning" || inner || (acting && !acting.ended) ? "progress" : s === "results" && alert?.(phase.data) ? "attention" : "ready",
+          quiet: s === "scanning" && !own,
           back:
             s === "scanning" || acting
               ? undefined

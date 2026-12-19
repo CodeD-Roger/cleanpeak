@@ -394,6 +394,20 @@ async function common() {
     return r.cancelled ? "arrêtée en cours" : "terminée avant l'arrêt";
   });
 
+  await test("Barre latérale : analyse quittée en cours signalée, puis non vue, puis vue", async () => {
+    const dot = (kind) => `return !!document.querySelector('.cp-item[title="Mes fichiers inutiles"] .cp-dot.cm-badge-${kind}')`;
+    await nav("Mes fichiers inutiles");
+    await click("Recommencer");
+    await click("Nettoyage", ".cp-side");
+    await until("la pastille « en cours »", `${dot("progress")} && !document.querySelector('.cp-item[title="Mes fichiers inutiles"]').classList.contains("active")`);
+    await shot("pastille-en-cours");
+    await until("la pastille « non vu »", dot("unseen"), [], 90_000);
+    await shot("pastille-non-vu");
+    await nav("Mes fichiers inutiles");
+    await nav("Nettoyage");
+    assert(await js(`return !document.querySelector('.cp-item[title="Mes fichiers inutiles"] .cp-dot')`), "pastille encore là après la visite");
+  });
+
   await test("Toutes les entrées du menu s'ouvrent, sans erreur JavaScript", async () => {
     const names = await js("return [...document.querySelectorAll('.cp-side .cp-item:not(.cp-subitem) .cp-label')].map(x => x.textContent.trim())");
     assert(names.length === 11, names.join());

@@ -1200,3 +1200,6 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - **Mises à jour d'applications (19/12, retour de CodeD-Roger)** : bouton « Tout mettre à jour (n) » (`Manager.allAction`) ; chaque code winget a une phrase
   (`winget.rs::outcome` → `cm.up.o.*`). Relevés sur son PC : Edge `0x8A15008E` = installée d'une autre façon (`mismatch`, mémorisée par version dans
   `src/modules/updates.ts`, ligne grisée ensuite) ; Epic Online Services `0x8A150030` = désinstalleur de l'ancienne version en échec (`old_version`).
+- **Pastilles de la barre latérale (19/12, demande de CodeD-Roger)** : `src/app/activity.ts` + `Sidebar.tsx`. Module ouvert = fond plein ; module quitté qui
+  travaille = fond léger à sa couleur + pastille d'avancement (tourne si l'avancement est inconnu) ; fini sans être vu = pastille verte (corail si
+  erreur) jusqu'à la visite. Les lectures partagées lancées par l'Entretien intelligent n'allument que lui (`ChromeSpec.quiet`).

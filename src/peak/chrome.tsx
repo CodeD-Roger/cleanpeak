@@ -31,7 +31,11 @@ export interface ChromeSpec {
   badge?: "progress" | "done" | "attention" | "ready" | null;
   /** Progression 0..1 de la pastille `progress` (camembert), si connue. */
   badgeProgress?: number | null;
+  /** Travail demandé par un autre module : pas de pastille sur celui-ci quand il n'est pas ouvert. */
+  quiet?: boolean;
 }
+
+const NONE: Partial<Record<Route, ChromeSpec>> = {};
 
 interface ChromeStore {
   specs: Partial<Record<Route, ChromeSpec>>;
@@ -68,6 +72,11 @@ export function ViewRoute({ route, children }: { route: Route; children: ReactNo
 export function useChromeOf(route: Route): ChromeSpec {
   const c = useContext(Ctx);
   return c?.specs[route] ?? {};
+}
+
+/** Habillage de tous les modules montés, y compris ceux qu'on a quittés (barre latérale). */
+export function useChromes(): Partial<Record<Route, ChromeSpec>> {
+  return useContext(Ctx)?.specs ?? NONE;
 }
 
 /**

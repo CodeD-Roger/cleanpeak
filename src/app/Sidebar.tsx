@@ -13,7 +13,8 @@ import { useMoonlockNavigation, type MoonlockTool } from "../modules/moonlock/na
 import { Fragment, type CSSProperties } from "react";
 import { useI18n, type T } from "../i18n";
 import { useStore, type Route } from "./store";
-import { useChromeOf } from "../peak/chrome";
+import { useUnseen, working, type Unseen } from "./activity";
+import { useChromes } from "../peak/chrome";
 import { sidebarIcon } from "../peak/modules";
 import assistantIcon from "../peak/assets/sidebar/assistant.svg";
 import activityIcon from "../peak/assets/sidebar/activity.svg";
@@ -41,6 +42,9 @@ export const MODULES: Entry[] = [
   { key: "menu.peak.spaceLens", slug: "spacelens", route: "spacelens" },
   { key: "menu.peak.cloudStorage", slug: "cloud", route: "cloud" },
 ];
+/** Teinte du fond léger d'un module qui travaille pendant qu'un autre est ouvert. */
+const TINT: Partial<Record<Route, string>> = { home: "#fc6ce4", cleanup: "#7dfc7d", security: "#ff5c9a", startup: "#fccc6c", apps: "#6cb4fc", storage: "#6ce4fc", spacelens: "#a98bff" };
+
 export const FOOT: Entry[] = [
   { key: "menu.peak.toolbox", slug: "tools", route: "tools" },
   // Journal réel des analyses, nettoyages et restaurations.
@@ -48,9 +52,9 @@ export const FOOT: Entry[] = [
   { key: "as.title", icon: assistantIcon, route: "assistant" },
 ];
 
-function Item({ e, t }: { e: Entry; t: T }) {
+function Item({ e, t, unseen }: { e: Entry; t: T; unseen: Unseen }) {
   const { route, go } = useStore();
-  const chrome = useChromeOf(route);
+  const chromes = useChromes();
   const moon = useMoonlockNavigation();
   const label = t(e.key);
   const active = e.route != null && (route === e.route || !!e.also?.includes(route));
@@ -65,11 +69,17 @@ function Item({ e, t }: { e: Entry; t: T }) {
       </button>
     );
   }
-  const badge = active ? chrome.badge : null;
+  const chrome = chromes[active ? route : e.route] ?? {};
+  // Ailleurs : seulement ce qui tourne encore, ou ce qui s'est terminé sans être vu.
+  const busy = !active && working(chrome);
+  const news = active || busy ? undefined : unseen[e.route];
+  const badge = active ? chrome.badge : busy ? "progress" : news && (news === "failed" ? "failed" : "unseen");
+  const unknown = badge === "progress" && chrome.badgeProgress == null;
   return (
     <button
       type="button"
-      className={`cp-item${active ? " active" : ""}`}
+      className={`cp-item${active ? " active" : ""}${busy ? " cp-busy" : ""}`}
+      style={busy ? ({ "--tint": TINT[e.route] } as CSSProperties) : undefined}
       aria-current={active && !(e.route === "security" && moon.tool) ? "page" : undefined}
       title={label}
       aria-expanded={e.route === "security" ? active : undefined}
@@ -80,9 +90,9 @@ function Item({ e, t }: { e: Entry; t: T }) {
       <span className="cp-label">{label}</span>
       {badge && (
         <span
-          className={`cp-dot cm-badge-${badge}`}
-          style={badge === "progress" ? ({ "--p": String(chrome.badgeProgress ?? 0.08) } as CSSProperties) : undefined}
-          aria-hidden="true"
+          className={`cp-dot cm-badge-${badge}${unknown ? " cm-badge-turn" : ""}`}
+          style={badge === "progress" ? ({ "--p": String(chrome.badgeProgress ?? 0.28) } as CSSProperties) : undefined}
+          {...(active ? { "aria-hidden": true } : { role: "img", "aria-label": t(busy ? "sb.busy" : news === "failed" ? "sb.failed" : "sb.unseen") })}
         />
       )}
     </button>
@@ -92,6 +102,7 @@ function Item({ e, t }: { e: Entry; t: T }) {
 export function Sidebar() {
   const { t, locale } = useI18n();
   const { route } = useStore();
+  const unseen = useUnseen(useChromes(), route);
   const moon = useMoonlockNavigation();
   const expanded = route === "security";
   const entries = [
@@ -106,7 +117,7 @@ export function Sidebar() {
       <nav className="cp-nav" aria-label={t("app.name")}>
         {MODULES.map((e) => (
           <Fragment key={e.key}>
-          <Item e={e} t={t} />
+          <Item e={e} t={t} unseen={unseen} />
           {e.route === "security" && <div id="protection-tools" className={`cp-submenu${expanded ? " expanded" : ""}`} inert={!expanded} aria-hidden={!expanded}>
             <div>{entries.map(([key, fr, en, Icon]) => {
               const active = moon.tool === key || (key === "dash" && moon.tool === "all") || (key === "system" && moon.tool === "systemList") || (key === "coach" && moon.tool === "coachList");
@@ -122,7 +133,7 @@ export function Sidebar() {
       </nav>
       <div className="cp-foot">
         {FOOT.map((e) => (
-          <Item key={e.key} e={e} t={t} />
+          <Item key={e.key} e={e} t={t} unseen={unseen} />
         ))}
       </div>
     </aside>

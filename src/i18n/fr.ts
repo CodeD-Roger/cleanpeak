@@ -535,6 +535,9 @@ export const fr = {
   "ss.unavailableText": "Le moteur d’analyse n’a pas démarré : {message}",
   "ss.progress": "Progression de l’analyse",
   "ss.indeterminate": "Progression en cours d’estimation",
+  "sb.busy": "Travail en cours",
+  "sb.unseen": "Résultat à voir",
+  "sb.failed": "Arrêté sur une erreur, à voir",
   "ss.soon": "Bientôt disponible",
 
   // Menu latéral — 9 modules modèle (Assistant absent de la sidebar, cf. ui-specs-v5-complet.md §10.2).

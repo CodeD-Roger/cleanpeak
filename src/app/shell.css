@@ -253,6 +253,51 @@
 .cp-dot.cm-badge-progress {
   background: conic-gradient(#fff calc(var(--p, 0.08) * 360deg), #ffffff59 0);
 }
+/* Avancement inconnu (recherche, installation…) : la part tourne au lieu de rester figée. */
+.cp-dot.cm-badge-turn {
+  animation: cp-dot-turn 1.6s linear infinite;
+}
+@keyframes cp-dot-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* Un autre module travaille : fond léger à sa couleur, sans le plein ni le liseré du module ouvert. */
+.cp-item.cp-busy:not(.active)::before {
+  background: color-mix(in srgb, var(--tint, #fff) 15%, transparent);
+}
+.cp-item.cp-busy:not(.active):hover::before {
+  background: color-mix(in srgb, var(--tint, #fff) 24%, transparent);
+}
+/* Terminé pendant qu'on était ailleurs, pas encore vu : même vert partout ; corail si ça a échoué. */
+.cp-dot:is(.cm-badge-unseen, .cm-badge-failed) {
+  background: radial-gradient(circle at 40% 35%, #b6ffd9, #2fe08d);
+  box-shadow:
+    0 0 0 calc(2 * var(--pt)) #ffffff4d,
+    0 0 calc(10 * var(--pt)) #2fe08db3;
+  animation: cp-dot-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.cp-dot.cm-badge-failed {
+  background: radial-gradient(circle at 40% 35%, #ffc2b0, #ff6b4a);
+  box-shadow:
+    0 0 0 calc(2 * var(--pt)) #ffffff4d,
+    0 0 calc(10 * var(--pt)) #ff6b4ab3;
+}
+@keyframes cp-dot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-dot:is(.cm-badge-unseen, .cm-badge-failed) {
+    animation: none;
+  }
+  /* Seul signe que le travail avance : il tourne encore, lentement. */
+  .cp-dot.cm-badge-turn {
+    animation-duration: 5s;
+  }
+}
 /* Résultats prêts : point blanc (kit `<module>.scan.results.jpg`). */
 .cp-dot.cm-badge-ready {
   background: #f4efff;

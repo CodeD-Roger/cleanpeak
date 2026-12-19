@@ -537,6 +537,9 @@ export const en: Dict = {
   "ss.unavailableText": "The scan engine did not start: {message}",
   "ss.progress": "Scan progress",
   "ss.indeterminate": "Estimating progress",
+  "sb.busy": "Working",
+  "sb.unseen": "Result to review",
+  "sb.failed": "Stopped on an error, to review",
   "ss.soon": "Coming soon",
 
   // Sidebar — 9 modèle modules (Assistant has no sidebar icon, see ui-specs-v5-complet.md §10.2).
