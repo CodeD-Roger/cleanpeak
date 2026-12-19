@@ -1203,3 +1203,12 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - **Pastilles de la barre latérale (19/12, demande de CodeD-Roger)** : `src/app/activity.ts` + `Sidebar.tsx`. Module ouvert = fond plein ; module quitté qui
   travaille = fond léger à sa couleur + pastille d'avancement (tourne si l'avancement est inconnu) ; fini sans être vu = pastille verte (corail si
   erreur) jusqu'à la visite. Les lectures partagées lancées par l'Entretien intelligent n'allument que lui (`ChromeSpec.quiet`).
+
+## Assistant = chat avec l'IA de l'utilisateur (2026-12-19, branches `assistant-moteur` et `assistant-ia`)
+- **Décision de CodeD-Roger** : on se branche à ce que la personne a DÉJÀ (Ollama, LM Studio, Hermes, OpenClaw, clé API, toute adresse compatible OpenAI) ; installer une IA
+  locale en un clic reste possible, sur demande seulement. Abonnements Claude / ChatGPT : impossibles pour une application tierce → clé API.
+- Moteur : `crates/ai` (`lib.rs` fournisseurs et conversation, `http.rs`, `ollama.rs`), clés dans le coffre de Windows (`platform/src/secrets.rs`), jamais renvoyées à
+  l'interface ; ailleurs, gardées en mémoire. Aucune redirection suivie ; `http://` seulement sur le réseau privé.
+- Dessin : Codex (`~/atelier/projet-nettoyeur/2026-12-19-assistant/`, `mission.md` puis `mission-2.md`, copie de travail `worktree-assistant`). **Règle de CodeD-Roger :
+  tout écran nouveau reprend le dessin de l'application d'origine (kit presse, vidéo, DMG) ; Claude compare et corrige.**
+- Ensuite : page **Batterie** à la place de « Mes outils » (portables seulement ; ses raccourcis vont dans Réglages), limite de charge, Asus d'abord.
