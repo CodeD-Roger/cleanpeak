@@ -26,15 +26,17 @@ import { CircleCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScanFeed, curves, strictScanFraction, useFrame, useReducedMotion } from "../motion-engine";
 import { api } from "../bridge/api";
-import type { CleanupOutcome, DeletionMode } from "../bridge/types";
+import type { CleanupOutcome, DeletionMode, StartupEntry } from "../bridge/types";
 import { useStore, type Route } from "../app/store";
 import { useI18n, type T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { outcomeComplete, scanHealth, type ScanHealth } from "../app/scanHealth";
-import { extraGood, extraValue, useCareExtras, type ExtraId } from "./extras";
+import { extraGood, extraValue, useCareExtras, type CareAct, type CareTodo, type ExtraId } from "./extras";
 import { createCareController, type CareController, type CareState } from "./controller";
 import { HeroImage, type HeroModule } from "../components/HeroImage";
 import { Dialog } from "../components/ui";
+import { BULLET_ICONS } from "../cmm5/modules";
+import { chime } from "../lib/chime";
 import { ModuleIntro } from "../cmm5/ModuleIntro";
 import { ScanButton } from "../cmm5/ScanButton";
 import { ExecRows, type ExecRow } from "../cmm5/Exec";
@@ -101,12 +103,24 @@ const LIVE_TITLE: Record<CardId, string> = {
   myclutter: "cm.live.mc.scanning",
 };
 
+const WORK_TITLE = { cleanup: "cm.card.cleanup.cleaning", performance: "cm.care.act.performance.run", applications: "cm.up.run" } as const;
+
 /** Exécution du nettoyage depuis Smart Care. */
 type Run =
   | { status: "idle" }
-  | { status: "cleaning"; plan: CleanPlan[] }
-  | { status: "done"; outcome: CleanupOutcome }
+  | { status: "cleaning"; plan: CleanPlan[]; step: "cleanup" | CareAct; rows: ExecRow[] }
+  /** `outcome` nul : le nettoyage n'était pas coché. */
+  | { status: "done"; outcome: CleanupOutcome | null; acts: ActResult[] }
   | { status: "failed"; message: string };
+
+export interface ActResult {
+  act: CareAct;
+  done: number;
+  total: number;
+  problems: string[];
+}
+/** Tout ce qui était coché est fait. */
+const allDone = (r: { outcome: CleanupOutcome | null; acts: ActResult[] }) => (!r.outcome || outcomeComplete(r.outcome)) && r.acts.every((x) => x.done === x.total);
 
 /** Pourquoi Exécuter est inactif ; `null` = actif. Fonction pure (testée). */
 export function runBlocker(o: {
@@ -118,12 +132,14 @@ export function runBlocker(o: {
   modeReady: boolean;
   /** Un nettoyage tourne déjà (lancé depuis une autre vue). */
   busy?: boolean;
+  /** Actions cochées hors nettoyage : elles ne dépendent ni de son plan, ni de son mode. */
+  others?: number;
 }): "demo" | "cap" | "busy" | "expired" | "nothing" | "mode" | null {
   if (o.demo) return "demo";
   if (!o.canClean) return "cap";
   if (o.busy) return "busy";
+  if (!o.included || o.selected === 0) return o.others ? null : "nothing";
   if (o.expired) return "expired";
-  if (!o.included || o.selected === 0) return "nothing";
   if (!o.modeReady) return "mode";
   return null;
 }
@@ -146,9 +162,13 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   const [state, setState] = useState<CareState>("intro");
   const [run, setRun] = useState<Run>({ status: "idle" });
   const [included, setIncluded] = useState(true);
+  // Désactiver un élément cassé se défait d'un clic : coché. Une mise à jour peut fermer l'application :
+  // à l'utilisateur de la cocher.
+  const [acts, setActs] = useState<Record<CareAct, boolean>>({ performance: true, applications: false });
+  const halted = useRef(false);
   const controller = useRef<CareController | null>(null);
   const engineDown = info.engine_error;
-  const { extras, start: startExtras, stop: stopExtras } = useCareExtras();
+  const { extras, todo, start: startExtras, stop: stopExtras } = useCareExtras();
   const reduced = useReducedMotion();
   /** Carte au premier plan pendant le relais (1..4), `null` hors relais. */
   const [tour, setTour] = useState<number | null>(null);
@@ -161,6 +181,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         setState(s);
         setRun({ status: "idle" });
         setIncluded(true);
+        setActs({ performance: true, applications: false });
         setTour(s === "results" ? 1 : null);
         if (s === "scanning") startExtras();
       },
@@ -268,7 +289,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             ? Math.min(scan.receivedAt, ...[analyses.applications, analyses.protection, analyses.performance, analyses.myclutter].map(x => x.at ?? Infinity)) : undefined,
           back: state === "results" && !storeCleaning && !cleaning && !touring ? { label: t("cm.startOver"), onClick: reset, icon: "chevron" } : undefined,
           badge: scanning || cleaning || touring ? "progress" : "done",
-          badgeProgress: touring ? arcOf(tour, 0) : cleaning ? cleanFraction(cleanSteps) : scanning && badgeP !== null ? arcOf(0, badgeP) : null,
+          badgeProgress: touring ? arcOf(tour, 0) : cleaning ? (run.status === "cleaning" && run.step === "cleanup" ? cleanFraction(cleanSteps) : null) : scanning && badgeP !== null ? arcOf(0, badgeP) : null,
         },
   );
 
@@ -320,22 +341,72 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
     expired: planExpired(),
     included,
     selected: selectedIds.length,
+    others: CARE_ACTS.filter((x) => acts[x] && todo[x].length > 0).length,
     modeReady: deletion.ready,
     busy: storeCleaning,
   });
 
+  const cleanupOn = included && selectedIds.length > 0;
   const execute = async (ids: string[], mode: DeletionMode) => {
-    setRun({ status: "cleaning", plan: cleanPlan(report?.candidates ?? [], ids) });
-    try {
-      const outcome = await clean(mode, ids);
-      setRun({ status: "done", outcome });
-    } catch (e) {
-      setRun({ status: "failed", message: e instanceof Error ? e.message : String(e) });
+    const chosen = CARE_ACTS.filter((x) => acts[x] && todo[x].length > 0).map((act) => ({ act, items: todo[act] }));
+    halted.current = false;
+    let outcome: CleanupOutcome | null = null;
+    if (ids.length) {
+      setRun({ status: "cleaning", plan: cleanPlan(report?.candidates ?? [], ids), step: "cleanup", rows: [] });
+      try {
+        outcome = await clean(mode, ids);
+      } catch (e) {
+        setRun({ status: "failed", message: e instanceof Error ? e.message : String(e) });
+        return;
+      }
     }
+    const results: ActResult[] = [];
+    for (const { act, items } of chosen) {
+      const r: ActResult = { act, done: 0, total: items.length, problems: [] };
+      results.push(r);
+      let rows: ExecRow[] = items.map((x) => ({ id: x.id, label: x.name, icon: BULLET_ICONS(act === "performance" ? "login-items.png" : "updater.png"), state: "wait" }));
+      const mark = (id: string, state: ExecRow["state"]) => {
+        rows = rows.map((x) => (x.id === id ? { ...x, state } : x));
+        setRun({ status: "cleaning", plan: [], step: act, rows });
+      };
+      for (const x of items) {
+        if (halted.current) {
+          mark(x.id, "skip");
+          continue;
+        }
+        mark(x.id, "run");
+        try {
+          if (act === "performance") {
+            const after = await api.startupSetEnabled(x.id, false);
+            const change = (l: StartupEntry[]) => l.map((y) => (y.id === after.id ? after : y));
+            if (after.source === "task") analyses.performance.update((d) => ({ ...d, background: change(d.background ?? []) }));
+            else analyses.startup.update(change);
+          } else {
+            const u = await api.appUpdate(x.id);
+            if (!u.ok) throw new Error(t(`cm.up.o.${u.detail}`, { code: u.code === null ? "?" : `0x${(u.code >>> 0).toString(16)}` }));
+            if (u.detail === "reboot") r.problems.push(`${x.name} : ${t("cm.up.o.reboot")}`);
+            analyses.updates.update((d) => ({ ...d, list: d.list.filter((y) => y.id !== x.id) }));
+          }
+          r.done++;
+          mark(x.id, "ok");
+        } catch (e) {
+          r.problems.push(`${x.name} : ${e instanceof Error ? e.message : String(e)}`);
+          mark(x.id, "fail");
+        }
+      }
+    }
+    const end = { outcome, acts: results };
+    chime(allDone(end));
+    setRun({ status: "done", ...end });
   };
 
   const onRun = async () => {
     if (blocker || !report) return;
+    if (!cleanupOn) {
+      setNotice(null);
+      void execute([], deletion.mode);
+      return;
+    }
     const ids = [...selectedIds];
     const session = report.session_id;
     try {
@@ -369,10 +440,12 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
 
   // Disposition : « focus » = carte Nettoyage agrandie (analyse, exécution) ; « grid » = 3 + 2.
   const layout = (scanning && spread) || cleaning || touring ? "focus" : "grid";
-  const front: CardId | null = (scanning && spread) || cleaning ? "cleanup" : touring ? CARDS[tour] : null;
+  const front: CardId | null = run.status === "cleaning" ? run.step : scanning && spread ? "cleanup" : touring ? CARDS[tour] : null;
   const rows: ExecRow[] =
     run.status !== "cleaning"
       ? []
+      : run.step !== "cleanup"
+        ? run.rows
       : planRows(run.plan, cleanSteps, false).map(({ plan, state, bytes }) => {
           const key = plan.group?.labelKey ?? "cc5.category.system_junk";
           const label = t(key);
@@ -388,7 +461,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
   if (touring) heading = "";
   else if (state === "results" && run.status === "idle") heading = t("cm.sc.resultsTitle");
   else if (run.status === "done")
-    heading = outcomeComplete(run.outcome) ? t("cm.sc.doneTitle") : t("cm.sc.partialTitle");
+    heading = allDone(run) ? t("cm.sc.doneTitle") : t("cm.sc.partialTitle");
   else if (run.status === "failed") heading = t("cm.sc.failedTitle");
 
   const reason =
@@ -416,7 +489,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         {heading || t("cm.sc.title")}
       </h1>
       <p className="scg-sr" aria-live="polite">
-        {scanning ? t("cm.card.cleanup.scanning") : touring ? t(LIVE_TITLE[CARDS[tour]]) : cleaning ? t("cm.card.cleanup.cleaning") : heading}
+        {scanning ? t("cm.card.cleanup.scanning") : touring ? t(LIVE_TITLE[CARDS[tour]]) : run.status === "cleaning" ? t(WORK_TITLE[run.step]) : heading}
       </p>
       <div className={`scg-grid mv${front ? ` scg-f-${front}` : ""}`}>
         {CARDS.map((id, i) => (
@@ -425,13 +498,23 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
             id={id}
             t={t}
             active={id === front}
-            rows={id === "cleanup" && cleaning ? rows : undefined}
-            good={finished && id === "cleanup" ? run.status === "done" && outcomeComplete(run.outcome) : finished && id !== "cleanup" && extraGood(id, extras)}
-            phase={scanning || (touring && i >= tour) ? "scan" : cleaning && id === "cleanup" ? "clean" : finished ? "done" : "results"}
+            rows={run.status === "cleaning" && run.step === id ? rows : undefined}
+            good={finished && id === "cleanup" ? run.status === "done" && !!run.outcome && outcomeComplete(run.outcome) : finished && (actOf(run, id) ? actOf(run, id)!.done === actOf(run, id)!.total : id !== "cleanup" && extraGood(id, extras))}
+            phase={scanning || (touring && i >= tour) ? "scan" : run.status === "cleaning" && run.step === id ? "clean" : finished ? "done" : "results"}
             current={id === "cleanup" && scanning ? (feed.last?.current ?? "") : ""}
-            value={id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : extraValue(id, extras, t, locale)}
-            checked={id === "cleanup" ? included && (!finished || (run.status === "done" && outcomeComplete(run.outcome))) : undefined}
-            onCheck={id === "cleanup" && state === "results" && !touring && run.status === "idle" && selectedIds.length > 0 ? setIncluded : undefined}
+            value={id === "cleanup" ? cleanupValue(t, locale, { state, run, selectedBytes, health }) : actValue(id, run, todo, t, locale) ?? extraValue(id, extras, t, locale)}
+            checked={id === "cleanup" ? included && (!finished || (run.status === "done" && !!run.outcome && outcomeComplete(run.outcome))) : isAct(id) ? (finished ? !!actOf(run, id) && actOf(run, id)!.done === actOf(run, id)!.total : acts[id] && todo[id].length > 0) : undefined}
+            onCheck={
+              state !== "results" || touring || run.status !== "idle"
+                ? undefined
+                : id === "cleanup"
+                  ? selectedIds.length > 0
+                    ? setIncluded
+                    : undefined
+                  : isAct(id) && todo[id].length > 0 && !demo
+                    ? (v) => setActs((x) => ({ ...x, [id]: v }))
+                    : undefined
+            }
             onReview={
               touring || cleaning
                 ? undefined
@@ -459,7 +542,15 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           }}
         />
       ) : cleaning ? (
-        <StopClean label={t("cm.btn.stop")} progress={cleanFraction(cleanSteps)} onClick={stopClean} />
+        <StopClean
+          label={t("cm.btn.stop")}
+          progress={run.status === "cleaning" && run.step === "cleanup" ? cleanFraction(cleanSteps) : null}
+          onClick={() => {
+            // L'élément en cours se termine ; rien d'autre ne démarre.
+            halted.current = true;
+            if (run.status === "cleaning" && run.step === "cleanup") stopClean();
+          }}
+        />
       ) : finished ? (
         // Bilan (CMM 5) : pas de bouton rond ; « Afficher l'historique » ouvre la Récupération
         // (journal réel des opérations), « Recommencer » est dans la barre de titre.
@@ -470,7 +561,7 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
         <ScanButton module="smart-care" label={t("cm.btn.run")} onClick={() => void onRun()} disabled={!!blocker} reason={reason} live={!blocker} />
       )}
 
-      {state === "results" && !touring && run.status === "idle" && !blocker && (
+      {state === "results" && !touring && run.status === "idle" && !blocker && cleanupOn && (
         <p className="scg-mode" role="note">
           {t("settings.deletion")} : {t(`settings.deletion.${deletion.mode}`)}
           {deletion.error ? ` — ${deletion.error}` : ""}{" "}
@@ -489,9 +580,9 @@ export function SmartCareView(_props: SmartCareViewProps = {}) {
           {notice}
         </p>
       )}
-      {run.status === "done" && run.outcome.warning && (
-        <p className="scg-mode scg-warn" role="status">
-          {run.outcome.warning}
+      {run.status === "done" && (run.outcome?.warning || run.acts.some((x) => x.problems.length > 0)) && (
+        <p className="scg-mode scg-warn scg-note-left" role="status">
+          {[run.outcome?.warning, ...run.acts.flatMap((x) => x.problems)].filter(Boolean).join(" · ")}
         </p>
       )}
       {run.status === "failed" && (
@@ -547,6 +638,19 @@ function useConfirm() {
   return useState<{ ids: string[]; bytes: number; session: string } | null>(null);
 }
 
+const CARE_ACTS: CareAct[] = ["performance", "applications"];
+const isAct = (id: CardId): id is CareAct => id === "performance" || id === "applications";
+const actOf = (run: Run, id: CardId) => (run.status === "done" ? run.acts.find((x) => x.act === id) : undefined);
+
+/** Ce qu'« Exécuter » fera, ou vient de faire, sur une carte hors nettoyage ; `null` : rien à faire. */
+function actValue(id: CardId, run: Run, todo: CareTodo, t: T, locale: "fr" | "en"): { big: string; sub: string } | null {
+  if (!isAct(id)) return null;
+  const r = actOf(run, id);
+  if (r) return { big: t(`cm.care.act.${id}.done`, { done: formatNumber(r.done, locale), count: formatNumber(r.total, locale) }), sub: r.done === r.total ? "" : t("cm.care.act.partial") };
+  const n = todo[id].length;
+  return n === 0 ? null : { big: t(n === 1 ? `cm.care.act.${id}.one` : `cm.care.act.${id}`, { count: formatNumber(n, locale) }), sub: t(`cm.care.act.${id}.sub`) };
+}
+
 /** Valeur affichée par la carte Nettoyage (seule carte qui a des données réelles). La taille est
  *  celle TROUVÉE ; la part sélectionnée est dite à part si elle diffère. « Rien » seulement pour une
  *  analyse complète sans aucun fichier (scanHealth). */
@@ -555,7 +659,7 @@ function cleanupValue(
   locale: "fr" | "en",
   o: { state: CareState; run: Run; selectedBytes: number; health: ScanHealth | null },
 ): { big: string; sub: string } | null {
-  if (o.run.status === "done") {
+  if (o.run.status === "done" && o.run.outcome) {
     const out = o.run.outcome;
     return {
       big: t("cm.card.cleanup.value", { size: formatBytes(out.bytes_moved, locale) }),
@@ -606,7 +710,7 @@ function Card({
   /** Constat réellement bon : affiché en vert, coché si l'on vient de le nettoyer. */
   good?: boolean;
 }) {
-  const real = id === "cleanup";
+  const real = id === "cleanup" || !!onCheck || checked === true;
   const settled = phase === "results" || phase === "done";
   return (
     <article
@@ -630,7 +734,7 @@ function Card({
       </header>
       {active && (
         <div className="scg-live">
-          <p className="scg-live-title">{t(phase === "clean" ? "cm.card.cleanup.cleaning" : LIVE_TITLE[id])}</p>
+          <p className="scg-live-title">{t(phase === "clean" && id in WORK_TITLE ? WORK_TITLE[id as keyof typeof WORK_TITLE] : LIVE_TITLE[id])}</p>
           {rows ? (
             <ExecRows rows={rows} className="scg-rows" />
           ) : (

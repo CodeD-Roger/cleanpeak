@@ -20,6 +20,7 @@ export function groupIcon(g: CleanupGroup): string {
     case "system_junk_system_cache":
     case "system_junk_app_caches":
     case "system_junk_browser_caches":
+    case "system_junk_browser_traces":
       return iconSystemCache;
     case "system_junk_log_files":
       return iconSystemLog;

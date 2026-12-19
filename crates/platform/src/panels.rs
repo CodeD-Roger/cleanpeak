@@ -11,6 +11,7 @@ fn panel_uri(panel: SystemPanel) -> &'static str {
         SystemPanel::WindowsSecurity => "windowsdefender:",
         SystemPanel::StorageSettings => "ms-settings:storagesense",
         SystemPanel::RecycleBin => "shell:RecycleBinFolder",
+        SystemPanel::WindowsUpdate => "ms-settings:windowsupdate",
     }
 }
 

@@ -74,6 +74,13 @@ struct Prefs {
     /// Menu près de l'horloge : choix explicite dans Réglages ou l'Assistant.
     #[serde(default)]
     tray: bool,
+    /// Alertes de Windows quand l'application est rangée près de l'horloge.
+    #[serde(default = "yes")]
+    notifications: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Bornes de la purge automatique (jours). 0 n'est JAMAIS « tout » : c'est refusé.
@@ -89,6 +96,7 @@ impl Default for Prefs {
             auto_purge_days: None,
             auto_purge_since: None,
             tray: false,
+            notifications: true,
         }
     }
 }
@@ -112,6 +120,8 @@ struct Inner {
     sampler: Mutex<Sampler>,
     storage: Mutex<Option<StorageTree>>,
     duplicates: Mutex<Option<Duplicates>>,
+    /// Images similaires : même forme de résultat, numéros distincts.
+    similar: Mutex<Option<Duplicates>>,
     /// Une recherche par application désinstallée (plusieurs à la suite), les plus récentes.
     leftovers: Mutex<Vec<LeftoverSearch>>,
     /// Dossier choisi pour l'analyse du stockage ; son chemin ne vient jamais de l'interface.
@@ -119,6 +129,9 @@ struct Inner {
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
+    /// Applications proposées par la dernière lecture de winget : seules elles peuvent être mises à jour.
+    updatable: Mutex<Vec<String>>,
+    updating: AtomicBool,
     tray_change: Mutex<()>,
     clam: ClamState,
     maintenance: Mutex<std::sync::Weak<AtomicBool>>,
@@ -130,6 +143,14 @@ struct Inner {
 struct AppState(Arc<Inner>);
 
 impl Inner {
+    fn copies(&self, similar: bool) -> &Mutex<Option<Duplicates>> {
+        if similar {
+            &self.similar
+        } else {
+            &self.duplicates
+        }
+    }
+
     fn engine(&self) -> Res<&Engine> {
         self.engine
             .as_ref()
@@ -273,6 +294,11 @@ fn set_appearance(
 async fn system_snapshot(state: State<'_, AppState>) -> Res<SystemSnapshot> {
     let s = state.0.clone();
     blocking(move || Ok(s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample())).await
+}
+
+#[tauri::command]
+async fn hardware_status() -> Res<cleanpeak_platform::hardware::Hardware> {
+    blocking(|| cleanpeak_platform::hardware::status().map_err(platform_err)).await
 }
 
 // ---------------------------------------------------------------- analyse et nettoyage
@@ -445,6 +471,7 @@ struct SettingsView {
     recycle_bin_available: bool,
     tray: bool,
     tray_available: bool,
+    notifications: bool,
 }
 
 #[derive(Serialize)]
@@ -493,7 +520,16 @@ fn settings_get(state: State<AppState>) -> Res<SettingsView> {
             .clone(),
         recycle_bin_available: cfg!(windows),
         tray: p.tray,
+        notifications: p.notifications,
         tray_available: cfg!(not(target_os = "linux")),
+    })
+}
+
+#[tauri::command]
+fn notifications_set(state: State<AppState>, enabled: bool) -> Res<()> {
+    state.0.update_prefs(|p| {
+        p.notifications = enabled;
+        Ok(())
     })
 }
 
@@ -578,6 +614,37 @@ async fn quarantine_purge(state: State<'_, AppState>, items: Vec<PurgeItem>) -> 
 /// Chemin d'exclusion tel qu'affiché (et renvoyé) par l'interface : sert aussi d'identifiant.
 fn exclusion_display(x: &std::path::Path) -> String {
     x.to_string_lossy().trim_start_matches(r"\\?\").to_string()
+}
+
+/// Au-delà, c'est un dossier qu'il faut exclure, depuis Réglages.
+const IGNORE_MAX: usize = 200;
+
+/// « Ignorer » depuis les résultats : ces fichiers rejoignent les exclusions de Réglages.
+#[tauri::command]
+async fn candidate_ignore(
+    state: State<'_, AppState>,
+    session_id: String,
+    ids: Vec<String>,
+) -> Res<()> {
+    if ids.is_empty() || ids.len() > IGNORE_MAX || session_id.len() > 64 {
+        return Err(err("invalid", "sélection invalide"));
+    }
+    let s = state.0.clone();
+    blocking(move || {
+        let paths = s
+            .engine()?
+            .candidate_paths(&session_id, &ids)
+            .map_err(|e| err(e.code(), e.to_string()))?;
+        s.update_prefs(|p| {
+            for path in paths {
+                if !p.engine.excluded_paths.contains(&path) {
+                    p.engine.excluded_paths.push(path);
+                }
+            }
+            Ok(())
+        })
+    })
+    .await
 }
 
 /// Retire une exclusion désignée par son chemin exact (identifiant stable) : une liste obsolète
@@ -749,13 +816,81 @@ fn storage_top_files(state: State<AppState>) -> Res<Vec<FileView>> {
     Ok(files)
 }
 
-/// Doublons exacts (contenu identique), en lecture seule. Même verrou et même arrêt que l'analyse
+#[derive(Serialize)]
+struct FolderFiles {
+    files: Vec<FileView>,
+    /// Site d'où vient chaque téléchargement, quand Windows l'a noté ; même ordre que `files`.
+    sources: Vec<Option<String>>,
+    partial: bool,
+}
+
+/// Fichiers d'un dossier de l'analyse. `id` absent : le dossier Téléchargements et ses sous-dossiers
+/// (`null` s'il est hors de l'analyse).
+#[tauri::command]
+async fn storage_folder_files(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scan_id: String,
+    id: Option<u32>,
+) -> Res<Option<FolderFiles>> {
+    let s = state.0.clone();
+    blocking(move || {
+        let mut g = s.storage.lock().unwrap_or_else(|e| e.into_inner());
+        let t = g
+            .as_mut()
+            .filter(|t| t.summary.scan_id == scan_id)
+            .ok_or_else(|| {
+                err(
+                    "plan_invalid",
+                    "cette analyse n'est plus à jour : relancez-la",
+                )
+            })?;
+        let deep = id.is_none();
+        let id = match id {
+            Some(id) => id,
+            None => {
+                let dir = app
+                    .path()
+                    .download_dir()
+                    .map_err(|e| err("no_downloads", e.to_string()))?;
+                match t.node_at(&dir) {
+                    Some(id) => id,
+                    None => return Ok(None),
+                }
+            }
+        };
+        let (mut files, partial) = t
+            .folder_files(id, deep)
+            .ok_or_else(|| err("invalid", "dossier inconnu"))?;
+        let engine = s.engine.as_ref().ok();
+        let mut sources = vec![];
+        for f in &mut files {
+            let path = t.file_path(f.id);
+            f.removable = path
+                .as_ref()
+                .is_some_and(|p| engine.is_some_and(|e| e.personal_allowed(p)));
+            sources.push(
+                path.filter(|_| deep)
+                    .and_then(|p| cleanpeak_platform::origin::host(&p)),
+            );
+        }
+        Ok(Some(FolderFiles {
+            files,
+            sources,
+            partial,
+        }))
+    })
+    .await
+}
+
+/// Doublons exacts (contenu identique), ou images qui se ressemblent, en lecture seule. Même verrou et même arrêt que l'analyse
 /// du stockage : une seule lecture intensive du disque à la fois.
 #[tauri::command]
 async fn duplicates_scan(
     app: AppHandle,
     state: State<'_, AppState>,
     target: StorageTarget,
+    similar: bool,
 ) -> Res<Option<DuplicateReport>> {
     let s = state.0.clone();
     if s.storage_running.swap(true, Ordering::SeqCst) {
@@ -771,7 +906,12 @@ async fn duplicates_scan(
         };
         let settings = s.settings();
         let mut last = std::time::Instant::now();
-        let mut found = find_duplicates(
+        let find = if similar {
+            cleanpeak_core::similar::find_similar
+        } else {
+            find_duplicates
+        };
+        let mut found = find(
             &root,
             cleanpeak_core::engine::random_id(),
             &|p| engine.personal_skipped(p, &settings),
@@ -788,7 +928,7 @@ async fn duplicates_scan(
         .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
         found.check_removable(&|p| engine.personal_allowed(p));
         let report = found.report.clone();
-        *s.duplicates.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
+        *s.copies(similar).lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
         Ok(Some(report))
     })
     .await;
@@ -809,10 +949,14 @@ fn is_image(b: &[u8]) -> bool {
 
 /// Aperçu d'une image de la dernière recherche de doublons, désignée par son identifiant.
 #[tauri::command]
-async fn duplicates_preview(state: State<'_, AppState>, id: u32) -> Res<tauri::ipc::Response> {
+async fn duplicates_preview(
+    state: State<'_, AppState>,
+    id: u32,
+    similar: bool,
+) -> Res<tauri::ipc::Response> {
     let candidate = state
         .0
-        .duplicates
+        .copies(similar)
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
@@ -840,9 +984,13 @@ async fn duplicates_preview(state: State<'_, AppState>, id: u32) -> Res<tauri::i
 }
 
 #[tauri::command]
-fn duplicates_reveal(state: State<AppState>, id: u32) -> Res<()> {
+fn duplicates_reveal(state: State<AppState>, id: u32, similar: bool) -> Res<()> {
     let path = {
-        let g = state.0.duplicates.lock().unwrap_or_else(|e| e.into_inner());
+        let g = state
+            .0
+            .copies(similar)
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         g.as_ref()
             .and_then(|d| d.path(id))
             .ok_or_else(|| err("invalid", "élément inconnu"))?
@@ -856,6 +1004,7 @@ enum PersonalSource {
     /// Liste des plus gros fichiers.
     Largest,
     Duplicates,
+    Similar,
 }
 
 #[derive(Serialize)]
@@ -903,8 +1052,9 @@ async fn personal_trash(
                     .collect();
                 (files, vec![])
             }
-            PersonalSource::Duplicates => {
-                let g = s.duplicates.lock().unwrap_or_else(|e| e.into_inner());
+            PersonalSource::Duplicates | PersonalSource::Similar => {
+                let similar = matches!(source, PersonalSource::Similar);
+                let g = s.copies(similar).lock().unwrap_or_else(|e| e.into_inner());
                 let d = g
                     .as_ref()
                     .filter(|d| d.report.scan_id == scan_id)
@@ -960,6 +1110,50 @@ async fn apps_list() -> Res<Vec<InstalledApp>> {
     blocking(|| cleanpeak_platform::apps::list().map_err(platform_err)).await
 }
 
+/// Applications du Microsoft Store ; lues à part, leur échec ne cache pas les autres.
+#[tauri::command]
+async fn store_list() -> Res<Vec<InstalledApp>> {
+    blocking(|| cleanpeak_platform::store::list().map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn app_updates(state: State<'_, AppState>) -> Res<cleanpeak_platform::winget::Updates> {
+    let s = state.0.clone();
+    blocking(move || {
+        let found = cleanpeak_platform::winget::list().map_err(platform_err)?;
+        *s.updatable.lock().unwrap_or_else(|e| e.into_inner()) =
+            found.list.iter().map(|u| u.id.clone()).collect();
+        Ok(found)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn app_update(
+    state: State<'_, AppState>,
+    id: String,
+) -> Res<cleanpeak_platform::winget::Upgrade> {
+    let s = state.0.clone();
+    if !s
+        .updatable
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&id)
+    {
+        return Err(err(
+            "platform",
+            "application inconnue : actualisez la liste",
+        ));
+    }
+    if s.updating.swap(true, Ordering::SeqCst) {
+        return Err(err("busy", "une mise à jour est déjà en cours"));
+    }
+    let done =
+        blocking(move || cleanpeak_platform::winget::upgrade(&id).map_err(platform_err)).await;
+    s.updating.store(false, Ordering::SeqCst);
+    done
+}
+
 #[derive(Serialize)]
 struct AppRemoval {
     /// L'application n'est plus déclarée à Windows.
@@ -989,6 +1183,14 @@ async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<AppRemoval
             .into_iter()
             .find(|(i, _)| *i == id)
             .map(|(_, a)| a);
+        if let Some(dir) = app.as_ref().and_then(|a| a.install_location.as_deref()) {
+            if !cleanpeak_platform::closing::close_under(dir).map_err(platform_err)? {
+                return Err(err(
+                    "app_open",
+                    "elle est encore ouverte : enregistrez votre travail, fermez-la, puis recommencez",
+                ));
+            }
+        }
         let mut out = AppRemoval {
             removed: cleanpeak_platform::uninstall::run(&id).map_err(platform_err)?,
             scan_id: None,
@@ -1145,6 +1347,12 @@ async fn leftovers_clean(
 #[tauri::command]
 async fn startup_list() -> Res<Vec<StartupEntry>> {
     blocking(|| cleanpeak_platform::startup::list().map_err(platform_err)).await
+}
+
+/// Tâches planifiées lancées au démarrage ou à l'ouverture de session.
+#[tauri::command]
+async fn startup_background() -> Res<Vec<StartupEntry>> {
+    blocking(|| cleanpeak_platform::startup::background().map_err(platform_err)).await
 }
 
 #[tauri::command]
@@ -1601,6 +1809,47 @@ fn spawn_auto_purge(s: Arc<Inner>) {
     });
 }
 
+/// Surveille le PC tant que le menu près de l'horloge est activé. Une lecture impossible n'alerte pas.
+fn spawn_watch(app: AppHandle, s: Arc<Inner>) {
+    use cleanpeak_platform::{hardware, security, watch};
+    use tauri_plugin_notification::NotificationExt;
+    std::thread::spawn(move || {
+        // L'application vient d'être ouverte : le rappel d'entretien attend une semaine.
+        let start = cleanpeak_core::model::now_secs();
+        let mut shown = std::collections::HashMap::from([(watch::Alert::Reminder, start)]);
+        std::thread::sleep(std::time::Duration::from_secs(180));
+        loop {
+            let (on, locale) = {
+                let p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
+                (p.tray && p.notifications, p.locale.clone())
+            };
+            if on {
+                let snap = s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample();
+                let (sec, hw) = (security::status().ok(), hardware::status().ok());
+                let bin = cleanpeak_platform::recycle::status().ok().map(|b| b.bytes);
+                let now = cleanpeak_core::model::now_secs();
+                let since_scan = s.engine().ok().and_then(|e| {
+                    let (l, _) = e.history().recent(200).ok()?;
+                    l.iter()
+                        .filter(|x| x.kind == cleanpeak_core::history::OpKind::Scan)
+                        .map(|x| now - x.at)
+                        .min()
+                });
+                let found = watch::alerts(Some(&snap), sec.as_ref(), hw.as_ref(), bin, since_scan);
+                let locale = locale.or_else(cleanpeak_platform::system::locale);
+                let french = locale.is_none_or(|l| l.to_lowercase().starts_with("fr"));
+                for a in watch::due(&found, &mut shown, now) {
+                    let (title, body) = a.text(french);
+                    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+                        eprintln!("cleanpeak: alerte non affichée : {e}");
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1800));
+        }
+    });
+}
+
 // ---------------------------------------------------------------- démarrage
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1638,11 +1887,14 @@ pub fn run() {
         sampler: Mutex::new(Sampler::new()),
         storage: Mutex::new(None),
         duplicates: Mutex::new(None),
+        similar: Mutex::new(None),
         leftovers: Mutex::new(vec![]),
         storage_picked: Mutex::new(None),
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
+        updatable: Mutex::new(vec![]),
+        updating: AtomicBool::new(false),
         tray_change: Mutex::new(()),
         clam: ClamState::default(),
         maintenance: Mutex::default(),
@@ -1661,6 +1913,7 @@ pub fn run() {
     }));
     builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Pending::default())
         .manage(state)
@@ -1681,6 +1934,9 @@ pub fn run() {
             quarantine_reveal,
             history_list,
             settings_get,
+            notifications_set,
+            hardware_status,
+            candidate_ignore,
             exclusion_add,
             exclusion_remove,
             rule_set_enabled,
@@ -1689,16 +1945,21 @@ pub fn run() {
             storage_cancel,
             storage_level,
             storage_top_files,
+            storage_folder_files,
             storage_reveal,
             duplicates_scan,
             duplicates_reveal,
             duplicates_preview,
             personal_trash,
             apps_list,
+            store_list,
+            app_updates,
+            app_update,
             app_uninstall,
             leftovers_clean,
             registry_backups_reveal,
             startup_list,
+            startup_background,
             startup_set_enabled,
             vpn_list,
             vpn_status,
@@ -1751,6 +2012,7 @@ pub fn run() {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title("CleanMyMac");
             }
+            spawn_watch(app.handle().clone(), app.state::<AppState>().0.clone());
             if tray {
                 if let Err(e) = tray::start(app.handle()) {
                     eprintln!("cleanpeak: {}", e.message);

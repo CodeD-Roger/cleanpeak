@@ -845,6 +845,24 @@ impl Engine {
         Ok(report)
     }
 
+    /// Chemins des éléments que l'utilisateur veut ignorer désormais. Tout ou rien : un identifiant
+    /// inconnu, ou une autre analyse, refuse la demande.
+    pub fn candidate_paths(
+        &self,
+        session_id: &str,
+        ids: &[String],
+    ) -> Result<Vec<PathBuf>, EngineError> {
+        let slot = self.session.lock().unwrap_or_else(|p| p.into_inner());
+        let session = slot
+            .as_ref()
+            .filter(|s| s.id == session_id)
+            .ok_or(EngineError::PlanInvalid)?;
+        ids.iter()
+            .map(|id| session.records.get(id).map(|r| r.path.clone()))
+            .collect::<Option<_>>()
+            .ok_or(EngineError::PlanInvalid)
+    }
+
     /// Déplace en quarantaine les candidats choisis. La session est consommée,
     /// qu'il y ait succès ou non : un plan ne s'exécute qu'une fois.
     pub fn clean(

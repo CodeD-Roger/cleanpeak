@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { StartupEntry } from "../bridge/types";
+import { fixable } from "./extras";
 import { CARDS, arcOf, runBlocker } from "./SmartCareView";
 
 const ok = { demo: false, canClean: true, expired: false, included: true, selected: 3, modeReady: true };
@@ -14,6 +16,16 @@ describe("Smart Care — bouton Exécuter", () => {
     expect(runBlocker({ ...ok, included: false })).toBe("nothing");
     expect(runBlocker({ ...ok, selected: 0 })).toBe("nothing");
     expect(runBlocker({ ...ok, modeReady: false })).toBe("mode");
+  });
+  it("une autre action cochée suffit, même sans nettoyage ni plan valable", () => {
+    expect(runBlocker({ ...ok, included: false, expired: true, others: 1 })).toBeNull();
+    expect(runBlocker({ ...ok, expired: true, others: 1 })).toBe("expired");
+    expect(runBlocker({ ...ok, demo: true, included: false, others: 1 })).toBe("demo");
+  });
+  it("ne désactive que des éléments cassés, actifs, et sans droits administrateur", () => {
+    const e = (id: string, o: Partial<StartupEntry>): StartupEntry => ({ id, name: id, command: "", source: "run_user", enabled: true, broken: true, ...o });
+    const l = [e("ok", {}), e("sain", { broken: false }), e("inconnu", { broken: null }), e("coupé", { enabled: false }), e("machine", { source: "run_machine" }), e("tache", { source: "task" })];
+    expect(fixable(l).map((x) => x.id)).toEqual(["ok", "tache"]);
   });
   it("garde les 5 cartes CMM 5 dans l'ordre du kit presse", () => {
     expect(CARDS).toEqual(["cleanup", "protection", "performance", "applications", "myclutter"]);

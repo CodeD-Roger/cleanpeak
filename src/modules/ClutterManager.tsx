@@ -5,7 +5,7 @@
 import { FolderOpen } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api } from "../bridge/api";
-import type { DuplicateReport, FileView } from "../bridge/types";
+import type { DuplicateReport, FileView, FolderFiles } from "../bridge/types";
 import { outcomeComplete } from "../app/scanHealth";
 import { useStore } from "../app/store";
 import { Manager, type MGroup, type MItem } from "../cmm5/Manager";
@@ -18,11 +18,15 @@ import { SkipList } from "./Cleanup";
 import { DuplicatesSheet } from "./DuplicatesSheet";
 import { filterFiles, sum, type FileFilter } from "./live/facts";
 
+export type ClutterSource = "largest" | "duplicates" | "similar" | "downloads";
+/** Place occupée par tout sauf l'exemplaire gardé. */
+export const extra = (files: readonly FileView[]) => sum(files.slice(1).map((f) => f.size));
+
 /** Retire les fichiers partis ; un groupe réduit à un exemplaire n'est plus un doublon. */
 export function withoutFiles(r: DuplicateReport, gone: number[]): DuplicateReport {
-  const before = r.groups.reduce((a, g) => a + g.size * (g.files.length - 1), 0);
+  const before = sum(r.groups.map((g) => extra(g.files)));
   const groups = r.groups.map((g) => ({ ...g, files: g.files.filter((f) => !gone.includes(f.id)) })).filter((g) => g.files.length > 1);
-  const after = groups.reduce((a, g) => a + g.size * (g.files.length - 1), 0);
+  const after = sum(groups.map((g) => extra(g.files)));
   return { ...r, groups, total_groups: r.total_groups - (r.groups.length - groups.length), wasted_bytes: r.wasted_bytes - (before - after) };
 }
 
@@ -42,6 +46,19 @@ const FILTERS: [FileFilter, string][] = [
   ["archives", "downloads"],
   ["videos", "similar-files"],
 ];
+/** Téléchargements rangés par site d'origine ; « origine inconnue » quand Windows n'a rien noté. */
+export function bySource(d: FolderFiles, unknown: string, item: (f: FileView) => MItem): MItem[] {
+  const by = new Map<string, MItem>();
+  d.files.forEach((f, i) => {
+    const name = d.sources[i] ?? unknown;
+    let g = by.get(name);
+    if (!g) by.set(name, (g = { id: `site:${name}`, name, size: 0, children: [] }));
+    g.children!.push(item(f));
+    g.size! += f.size;
+  });
+  return [...by.values()];
+}
+
 const icon = (n: string) => BULLET_ICONS(`${n}.png`);
 const NONE = new Set<string>();
 
@@ -49,6 +66,8 @@ export function ClutterManager({
   scanId,
   files,
   dups,
+  similar,
+  downloads,
   active,
   onActive,
   run,
@@ -57,24 +76,28 @@ export function ClutterManager({
   scanId: string;
   files: FileView[];
   dups: DuplicateReport | null;
+  similar?: DuplicateReport | null;
+  downloads?: FolderFiles | null;
   active: string;
   onActive: (id: string) => void;
   run: (job: Job) => void;
-  onGone: (source: "largest" | "duplicates", ids: number[]) => void;
+  onGone: (source: ClutterSource, ids: number[]) => void;
 }) {
   const { t, locale } = useI18n();
   const { info, demo } = useStore();
   const [picked, setPicked] = useState<Record<string, Set<string>>>({});
   const [ask, setAsk] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const source = active === "dups" && dups ? "duplicates" : "largest";
+  const source: ClutterSource = active === "dups" && dups ? "duplicates" : active === "similar" && similar ? "similar" : active === "downloads" && downloads ? "downloads" : "largest";
+  /** Groupes de fichiers dont un exemplaire reste toujours. */
+  const sets = source === "duplicates" ? dups! : source === "similar" ? similar! : null;
   const selected = picked[source] ?? NONE;
   const enabled = info.capabilities.cleanup && !demo;
   const canReveal = info.capabilities.panels && !demo;
 
   const items = useMemo<MItem[]>(
-    () =>
-      filterFiles(files, active === "dups" ? "all" : (active as FileFilter)).map((f) => ({
+    () => {
+      const item = (f: FileView): MItem => ({
         id: String(f.id),
         name: f.name,
         sub: f.folder || ".",
@@ -97,8 +120,11 @@ export function ClutterManager({
             <FolderOpen aria-hidden />
           </button>
         ),
-      })),
-    [files, active, t, canReveal],
+      });
+      if (source === "downloads") return bySource(downloads!, t("cm.mc.noSource"), item);
+      return filterFiles(files, source !== "largest" ? "all" : (active as FileFilter)).map(item);
+    },
+    [files, downloads, source, active, t, canReveal],
   );
 
   const groups: MGroup[] = FILTERS.flatMap(([id, i]) => {
@@ -106,10 +132,13 @@ export function ClutterManager({
     return l.length || id === active ? [{ id, name: t(`cm.mc.g.${id}`), icon: icon(i), badge: formatBytes(sum(l.map((f) => f.size)), locale) }] : [];
   });
 
-  const all = source === "duplicates" ? dups!.groups.flatMap((g) => g.files) : files;
+  if (downloads && (downloads.files.length || active === "downloads"))
+    groups.push({ id: "downloads", name: t("cm.mc.g.downloads"), icon: icon("downloads"), badge: formatBytes(sum(downloads.files.map((f) => f.size)), locale) });
+
+  const all = sets ? sets.groups.flatMap((g) => g.files) : source === "downloads" ? downloads!.files : files;
   const chosen = all.filter((f) => selected.has(String(f.id)));
   const v = { count: formatNumber(chosen.length, locale), size: formatBytes(sum(chosen.map((f) => f.size)), locale) };
-  const choose = (next: Set<string>) => setPicked((p) => ({ ...p, [source]: source === "duplicates" ? keepOne(dups!.groups, next, selected) : next }));
+  const choose = (next: Set<string>) => setPicked((p) => ({ ...p, [source]: sets ? keepOne(sets.groups, next, selected) : next }));
 
   const trash = () => {
     setAsk(false);
@@ -119,7 +148,7 @@ export function ClutterManager({
       rows: chosen.map((f) => ({ id: String(f.id), label: f.name, detail: formatBytes(f.size, locale) })),
       go: async ({ set }) => {
         for (const f of chosen) set(String(f.id), "run");
-        const { outcome: o, gone } = await api.personalTrash(source, source === "duplicates" ? dups!.scan_id : scanId, chosen.map((f) => f.id));
+        const { outcome: o, gone } = await api.personalTrash(source === "downloads" ? "largest" : source, sets?.scan_id ?? scanId, chosen.map((f) => f.id));
         for (const f of chosen) set(String(f.id), gone.includes(f.id) ? "ok" : "skip");
         onGone(source, gone);
         const ok = outcomeComplete(o) && gone.length === chosen.length;
@@ -140,11 +169,12 @@ export function ClutterManager({
   const action = { label: t("trash.action"), onClick: () => setAsk(true), disabled: !enabled || chosen.length === 0, reason: enabled ? undefined : t("trash.unavailable") };
   return (
     <>
-      {source === "duplicates" ? (
-        <DuplicatesSheet report={dups!} selected={selected} onSelected={choose} error={error} onError={setError} canReveal={canReveal} action={action} />
+      {sets ? (
+        <DuplicatesSheet key={source} similar={source === "similar"} report={sets} selected={selected} onSelected={choose} error={error} onError={setError} canReveal={canReveal} action={action} />
       ) : (
         <Manager
           title={t(`cm.mc.g.${active}`)}
+          text={source === "downloads" ? t(downloads!.partial ? "cm.mc.downloadsPartial" : "cm.mc.downloadsText") : undefined}
           groups={{ title: t("cm.mc.mgr"), text: t("cm.mc.g.text"), list: groups, active, onActive }}
           items={items}
           sorts={["size", "name", "date"]}

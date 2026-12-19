@@ -1,5 +1,6 @@
 // Réglages à onglets (démonstration, 19 min 10 s) : icônes en haut, un sujet par onglet.
 
+import { chime, setSound, soundOn } from "../lib/chime";
 import { Download, FolderPlus, FolderX, PanelBottom, ShieldCheck, SlidersHorizontal, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import { api } from "../bridge/api";
@@ -49,6 +50,7 @@ export function Settings() {
     api.settingsGet().then(setS).catch(setError);
   }, []);
   useEffect(load, [load]);
+  const [sound, setSoundState] = useState(soundOn);
   const changeRules = (p: Promise<unknown>) => p.then(() => {
     invalidatePlan();
     load();
@@ -91,6 +93,29 @@ export function Settings() {
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="list" style={{ marginTop: 16 }}>
+            <div className="list-row">
+              <div style={{ minWidth: 0 }}>
+                <div className="list-title">{t("settings.sound")}</div>
+                <div className="list-meta">{t("settings.soundHint")}</div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                className="wm-switch"
+                aria-checked={sound}
+                aria-label={t("settings.sound")}
+                onClick={() => {
+                  setSound(!sound);
+                  setSoundState(!sound);
+                  chime(true);
+                }}
+              >
+                <i aria-hidden="true" />
+              </button>
             </div>
           </div>
 
@@ -197,6 +222,17 @@ export function Settings() {
                   <i aria-hidden="true" />
                 </button>
               </div>
+              {s.tray_available && (
+                <div className="list-row">
+                  <div style={{ minWidth: 0 }}>
+                    <div className="list-title">{t("tray.alerts")}</div>
+                    <div className="list-meta">{t("tray.alertsHint")}</div>
+                  </div>
+                  <button type="button" role="switch" className="wm-switch" aria-checked={s.tray && s.notifications} aria-label={t("tray.alerts")} disabled={demo || !s.tray} onClick={() => act(api.notificationsSet(!s.notifications))}>
+                    <i aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </>

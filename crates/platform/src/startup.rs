@@ -7,7 +7,10 @@
 // Hors Windows, la logique pure ne sert qu'aux tests.
 #![cfg_attr(not(windows), allow(dead_code))]
 use crate::apps::{RegVal, RegValues};
+use crate::security::{as_list, parse_json};
 use crate::types::{PlatformError, StartupEntry, StartupSource};
+use crate::uninstall::{expand, split_command};
+use serde_json::Value;
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
@@ -42,6 +45,7 @@ fn source_key(source: StartupSource) -> &'static str {
         StartupSource::RunMachine32 => "run_machine32",
         StartupSource::StartupFolderUser => "folder_user",
         StartupSource::StartupFolderCommon => "folder_common",
+        StartupSource::Task => "task",
     }
 }
 
@@ -61,6 +65,7 @@ pub(crate) fn run_entries(
                 command: cmd.trim().to_string(),
                 source,
                 enabled: approved_state(approved, name),
+                broken: None,
             }),
             _ => None,
         })
@@ -83,8 +88,74 @@ pub(crate) fn folder_entries(
             command: path.clone(),
             source,
             enabled: approved_state(approved, name),
+            broken: None,
         })
         .collect()
+}
+
+/// Le programme visé a-t-il disparu ? `probe` : `Some(false)` seulement si l'absence est certaine (un accès
+/// refusé ou un disque débranché ne prouve rien). Variable inconnue, chemin réseau ou relatif : `None`.
+pub(crate) fn missing(
+    command: &str,
+    env: &dyn Fn(&str) -> Option<String>,
+    probe: &dyn Fn(&str) -> Option<bool>,
+) -> Option<bool> {
+    let cmd = expand(command, env);
+    let (file, _) = split_command(&cmd, &|f| probe(f) == Some(true))?;
+    missing_file(&file, probe)
+}
+
+fn missing_file(file: &str, probe: &dyn Fn(&str) -> Option<bool>) -> Option<bool> {
+    let b = file.as_bytes();
+    let local = b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\';
+    if !local || file.contains(['%', '"', '/']) {
+        return None;
+    }
+    probe(file).map(|there| !there)
+}
+
+/// Tâches planifiées hors de Microsoft, lancées au démarrage du PC ou à l'ouverture de session.
+const Q_TASKS: &str = r"@(Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\Microsoft\*' -and ($_.Triggers | Where-Object { $_.CimClass.CimClassName -in 'MSFT_TaskLogonTrigger','MSFT_TaskBootTrigger' }) } | ForEach-Object { $a=$_.Actions | Where-Object { $_.Execute } | Select-Object -First 1; [pscustomobject]@{ Path=$_.TaskPath; Name=$_.TaskName; Enabled=$_.Settings.Enabled; Exec=$a.Execute; Args=$a.Arguments } }) | ConvertTo-Json -Compress";
+/// Comparaison exacte : `-TaskName` accepterait des jokers.
+const Q_TASK_SET: &str = "$t=Get-ScheduledTask | Where-Object { $_.TaskPath -ceq $env:CP_PATH -and $_.TaskName -ceq $env:CP_NAME }; if(-not $t){throw 'absente'}; if($env:CP_ON -eq '1'){ $t | Enable-ScheduledTask | Out-Null } else { $t | Disable-ScheduledTask | Out-Null }";
+
+pub(crate) fn parse_tasks(
+    out: &str,
+    probe: &dyn Fn(&str) -> Option<bool>,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<StartupEntry>, String> {
+    as_list(parse_json(out)?)
+        .iter()
+        .map(|v| {
+            let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().trim();
+            let (path, name, exec) = (text("Path"), text("Name"), text("Exec"));
+            if path.is_empty() || name.is_empty() {
+                return Err("tâche planifiée sans nom".to_string());
+            }
+            let file = expand(exec.trim_matches('"'), env);
+            Ok(StartupEntry {
+                id: format!("task:{path}{name}"),
+                name: name.to_string(),
+                command: format!("{exec} {}", text("Args")).trim().to_string(),
+                source: StartupSource::Task,
+                enabled: v.get("Enabled").and_then(Value::as_bool),
+                broken: missing_file(&file, probe),
+            })
+        })
+        .collect()
+}
+
+/// Éléments d'arrière-plan : tâches planifiées. Lus à part : plus lents, et leur échec ne doit pas cacher
+/// les éléments d'ouverture.
+pub fn background() -> Result<Vec<StartupEntry>, PlatformError> {
+    #[cfg(windows)]
+    {
+        win::background()
+    }
+    #[cfg(not(windows))]
+    {
+        Err(PlatformError::Unsupported)
+    }
 }
 
 pub fn list() -> Result<Vec<StartupEntry>, PlatformError> {
@@ -128,6 +199,63 @@ mod win {
     use std::path::PathBuf;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
     use winreg::HKEY;
+
+    fn env(name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+
+    fn probe(file: &str) -> Option<bool> {
+        match std::fs::metadata(file) {
+            Ok(_) => Some(true),
+            // Le disque doit être là : une clé USB débranchée n'est pas une application disparue.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                std::path::Path::new(file.get(..3)?)
+                    .is_dir()
+                    .then_some(false)
+            }
+            Err(_) => None,
+        }
+    }
+
+    pub(super) fn background() -> Result<Vec<StartupEntry>, PlatformError> {
+        crate::security::win::run_with(Q_TASKS, &[], std::time::Duration::from_secs(45))
+            .and_then(|o| parse_tasks(&o, &probe, &env))
+            .map_err(|e| PlatformError::Failed(format!("tâches planifiées illisibles : {e}")))
+    }
+
+    fn set_task(id: &str, enabled: bool) -> Result<StartupEntry, PlatformError> {
+        let find = || {
+            background()?
+                .into_iter()
+                .find(|e| e.id == id)
+                .ok_or_else(|| {
+                    PlatformError::Failed("cet élément n'existe plus : actualisez la liste".into())
+                })
+        };
+        let entry = find()?;
+        let path = id
+            .strip_prefix("task:")
+            .and_then(|p| p.strip_suffix(entry.name.as_str()))
+            .ok_or_else(|| PlatformError::Failed("tâche inconnue".into()))?;
+        let data = [
+            ("CP_PATH", path),
+            ("CP_NAME", entry.name.as_str()),
+            ("CP_ON", if enabled { "1" } else { "0" }),
+        ];
+        crate::security::win::run_with(Q_TASK_SET, &data, std::time::Duration::from_secs(45))
+            .map_err(|e| {
+                PlatformError::Failed(format!(
+                    "Windows a refusé la modification (cette tâche peut exiger les droits administrateur) : {e}"
+                ))
+            })?;
+        let after = find()?;
+        if after.enabled != Some(enabled) {
+            return Err(PlatformError::Failed(
+                "Windows n'a pas pris en compte la modification".into(),
+            ));
+        }
+        Ok(after)
+    }
 
     fn approved(root: HKEY, sub: &str) -> Approved {
         match open_read(root, &format!(r"{APPROVED}\{sub}"), KEY_WOW64_64KEY) {
@@ -202,6 +330,9 @@ mod win {
 
     pub(super) fn set_enabled(id: &str, enabled: bool) -> Result<StartupEntry, PlatformError> {
         use winreg::enums::{RegType, KEY_SET_VALUE};
+        if id.starts_with("task:") {
+            return set_task(id, enabled);
+        }
         let failed = |m: String| PlatformError::Failed(m);
         let find = || -> Result<StartupEntry, PlatformError> {
             list()?
@@ -216,6 +347,7 @@ mod win {
             StartupSource::RunMachine32 => (HKEY_LOCAL_MACHINE, "Run32"),
             StartupSource::StartupFolderUser => (HKEY_CURRENT_USER, "StartupFolder"),
             StartupSource::StartupFolderCommon => (HKEY_LOCAL_MACHINE, "StartupFolder"),
+            StartupSource::Task => return Err(failed("tâche inconnue".into())),
         };
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -277,6 +409,24 @@ mod win {
             &folder_files(startup_dir(true))?,
             &approved(HKEY_LOCAL_MACHINE, "StartupFolder"),
         ));
+        for e in &mut out {
+            e.broken = match e.source {
+                StartupSource::StartupFolderUser | StartupSource::StartupFolderCommon => None,
+                _ => missing(&e.command, &env, &probe),
+            };
+        }
+        // La cible d'un raccourci demande PowerShell : seulement s'il y en a un. Illisible : inconnu.
+        let lnk = |e: &StartupEntry| e.command.to_ascii_lowercase().ends_with(".lnk");
+        if out.iter().any(lnk) {
+            if let Ok(all) = crate::shortcuts::list() {
+                for e in out.iter_mut().filter(|e| lnk(e)) {
+                    e.broken = all
+                        .iter()
+                        .find(|s| s.path.as_os_str().eq_ignore_ascii_case(e.command.as_str()))
+                        .and_then(|s| missing_file(s.target.to_str()?, &probe));
+                }
+            }
+        }
         Ok(out)
     }
 }
@@ -352,6 +502,89 @@ mod tests {
             .open_subkey_with_flags(format!(r"{APPROVED}\Run"), winreg::enums::KEY_SET_VALUE)
             .and_then(|k| k.delete_value(&name))
             .unwrap();
+    }
+
+    #[test]
+    fn programme_disparu_seulement_si_certain() {
+        let env = |n: &str| (n == "ProgramFiles").then(|| r"C:\Program Files".to_string());
+        let probe = |f: &str| match f {
+            r"C:\Program Files\A B\a.exe" => Some(true),
+            r"C:\interdit\x.exe" | r"E:\usb\x.exe" => None,
+            _ => Some(false),
+        };
+        let m = |c: &str| missing(c, &env, &probe);
+        assert_eq!(m(r#""C:\Program Files\A B\a.exe" --min"#), Some(false));
+        assert_eq!(m(r"C:\Program Files\A B\a.exe --min"), Some(false));
+        assert_eq!(m(r"%ProgramFiles%\A B\a.exe"), Some(false));
+        assert_eq!(m(r#""C:\parti\x.exe" /s"#), Some(true));
+        for unsure in [
+            r"C:\interdit\x.exe",
+            r"E:\usb\x.exe",
+            r"%INCONNUE%\x.exe",
+            r"\\serveur\p\x.exe",
+            "teams.exe --quiet",
+            "",
+        ] {
+            assert_eq!(m(unsure), None, "{unsure}");
+        }
+    }
+
+    #[test]
+    fn taches_planifiees() {
+        let probe = |f: &str| Some(f == r"C:\a\a.exe");
+        let none = |_: &str| None;
+        let l = parse_tasks(
+            r#"[{"Path":"\\","Name":"A","Enabled":true,"Exec":"\"C:\\a\\a.exe\"","Args":"/x"},{"Path":"\\Z\\","Name":"B","Enabled":false,"Exec":"C:\\b.exe","Args":null},{"Path":"\\","Name":"C","Enabled":null,"Exec":null,"Args":null}]"#,
+            &probe,
+            &none,
+        )
+        .unwrap();
+        assert_eq!(l[0].id, r"task:\A");
+        assert_eq!(l[0].command, r#""C:\a\a.exe" /x"#);
+        assert_eq!((l[0].enabled, l[0].broken), (Some(true), Some(false)));
+        assert_eq!(l[1].id, r"task:\Z\B");
+        assert_eq!((l[1].enabled, l[1].broken), (Some(false), Some(true)));
+        assert_eq!((l[2].enabled, l[2].broken), (None, None));
+        assert!(parse_tasks("", &probe, &none).unwrap().is_empty());
+        assert!(parse_tasks(r#"{"Path":"\\"}"#, &probe, &none).is_err());
+    }
+
+    /// Crée, bascule puis retire une vraie tâche : machine jetable de CI seulement.
+    #[cfg(windows)]
+    #[test]
+    fn bascule_reelle_d_une_tache() {
+        if std::env::var_os("CI").is_none() {
+            return;
+        }
+        let name = format!("CleanPeakTest{}", std::process::id());
+        let sch = |args: &[&str]| {
+            assert!(std::process::Command::new("schtasks")
+                .args(args)
+                .status()
+                .unwrap()
+                .success())
+        };
+        sch(&[
+            "/Create",
+            "/F",
+            "/TN",
+            &name,
+            "/SC",
+            "ONLOGON",
+            "/TR",
+            r"C:\parti\x.exe",
+        ]);
+        let id = format!(r"task:\{name}");
+        let e = background()
+            .unwrap()
+            .into_iter()
+            .find(|e| e.id == id)
+            .unwrap();
+        assert_eq!((e.enabled, e.broken), (Some(true), Some(true)));
+        assert_eq!(set_enabled(&id, false).unwrap().enabled, Some(false));
+        assert_eq!(set_enabled(&id, true).unwrap().enabled, Some(true));
+        sch(&["/Delete", "/F", "/TN", &name]);
+        assert!(set_enabled(&id, false).is_err());
     }
 
     #[test]

@@ -144,9 +144,9 @@ const apps: InstalledApp[] = [
 ];
 
 const startup: StartupEntry[] = [
-  { id: "1", name: "Synchronisation (démo)", command: "\"C:\\Program Files\\Exemple\\sync.exe\" /background", source: "run_user", enabled: true },
-  { id: "2", name: "Assistant d'imprimante (démo)", command: "C:\\Program Files\\Exemple\\printer.exe", source: "run_machine", enabled: false },
-  { id: "3", name: "Raccourci (démo).lnk", command: "Raccourci (démo).lnk", source: "startup_folder_user", enabled: null },
+  { id: "1", name: "Synchronisation (démo)", command: "\"C:\\Program Files\\Exemple\\sync.exe\" /background", source: "run_user", enabled: true, broken: false },
+  { id: "2", name: "Assistant d'imprimante (démo)", command: "C:\\Program Files\\Exemple\\printer.exe", source: "run_machine", enabled: false, broken: false },
+  { id: "3", name: "Raccourci (démo).lnk", command: "Raccourci (démo).lnk", source: "startup_folder_user", enabled: null, broken: false },
 ];
 
 const security: SecurityStatus = {
@@ -170,6 +170,7 @@ const settings: SettingsView = {
   recycle_bin_available: true,
   tray: false,
   tray_available: true,
+  notifications: true,
   rules: RULES.map(([id, category, risk, min_age_days, root_display]) => ({ id, category, risk, min_age_days, root_display })),
 };
 
@@ -259,6 +260,14 @@ export const demo = {
         return r(settings);
       case "apps_list":
         return r(apps);
+      case "store_list":
+        return r([{ id: "store:demo", name: "Notes (démo)", publisher: "Exemple SA", version: "2.1.0.0", install_date: null, estimated_size: null, source: "store" } satisfies InstalledApp]);
+      case "app_updates":
+        return r({ supported: true, unreadable: 0, list: [{ id: "Exemple.Navigateur", name: "Navigateur (démo)", version: "131.0", available: "132.0" }] });
+      case "app_update":
+        throw refused("la mise à jour");
+      case "startup_background":
+        return r([{ id: "task:demo", name: "Mise à jour Exemple (démo)", command: "C:\\Exemple\\absent.exe", source: "task", enabled: true, broken: true } satisfies StartupEntry]);
       case "startup_list":
         return r(startup);
       case "security_status":
@@ -270,6 +279,16 @@ export const demo = {
         return r(undefined);
       case "storage_level":
         return r(storageLevels[Number(_args?.id ?? 0)] ?? storageLevels[0]);
+      case "storage_folder_files":
+        return r({
+          partial: false,
+          sources: ["exemple.fr", "exemple.fr", null],
+          files: [
+            { id: 1000, name: "installeur-jeu.iso", folder: "Downloads", size: 4.4 * 2 ** 30, modified: now() - 120 * DAY, removable: true },
+            { id: 1001, name: "notice.pdf", folder: "Downloads", size: 18 * 2 ** 20, modified: now() - 12 * DAY, removable: true },
+            { id: 1002, name: "photos.zip", folder: "Downloads", size: 640 * 2 ** 20, modified: now() - 60 * DAY, removable: true },
+          ],
+        });
       case "storage_top_files":
         return r([
           { id: 0, name: "vacances-2025.mp4", folder: "Videos", size: 9.2 * 2 ** 30, modified: now() - 300 * DAY, removable: true },
@@ -277,7 +296,7 @@ export const demo = {
           { id: 2, name: "installeur-jeu.iso", folder: "Downloads", size: 4.4 * 2 ** 30, modified: now() - 120 * DAY, removable: true },
         ]);
       case "duplicates_scan":
-        return r(demoDuplicates());
+        return r(_args?.similar ? ((d) => ({ ...d, scan_id: "demo-similar", groups: d.groups.filter((g) => /jpg$/.test(g.files[0]!.name)), total_groups: 1 }))(demoDuplicates()) : demoDuplicates());
       case "personal_trash":
         throw refused("la mise à la Corbeille");
       case "cleanup_execute":
@@ -372,6 +391,10 @@ export const demo = {
         throw refused("la désinstallation");
       case "startup_set_enabled":
         throw refused("la modification du démarrage");
+      case "hardware_status":
+        return r({ drives: [{ name: "SSD (démo)", health: "healthy" }], battery_percent: 91, errors: [] });
+      case "notifications_set":
+      case "candidate_ignore":
       case "exclusion_add":
       case "exclusion_remove":
       case "rule_set_enabled":

@@ -33,7 +33,7 @@ fn product_code(s: &str) -> Option<&str> {
 }
 
 /// Remplace `%VARIABLE%` ; une variable inconnue reste telle quelle (le fichier n'existera pas).
-fn expand(s: &str, env: &dyn Fn(&str) -> Option<String>) -> String {
+pub(crate) fn expand(s: &str, env: &dyn Fn(&str) -> Option<String>) -> String {
     let mut out = String::new();
     let mut rest = s;
     while let Some(a) = rest.find('%') {
@@ -53,7 +53,7 @@ fn expand(s: &str, env: &dyn Fn(&str) -> Option<String>) -> String {
 
 /// Sépare exécutable et paramètres. Sans guillemets, un chemin avec espaces est ambigu : on retient
 /// le plus court préfixe en `.exe` qui existe, comme Windows.
-fn split_command(cmd: &str, exists: &dyn Fn(&str) -> bool) -> Option<(String, String)> {
+pub(crate) fn split_command(cmd: &str, exists: &dyn Fn(&str) -> bool) -> Option<(String, String)> {
     let cmd = cmd.trim();
     if let Some(rest) = cmd.strip_prefix('"') {
         let (file, params) = rest.split_once('"')?;
@@ -121,6 +121,9 @@ pub(crate) fn plan(subkey: &str, values: &RegValues, sys: &Sys) -> Result<Launch
 /// Lance le désinstalleur et attend la fin. `Ok(true)` : l'application n'est plus déclarée à Windows.
 /// `Ok(false)` : désinstalleur terminé (ou annulé), application toujours déclarée.
 pub fn run(id: &str) -> Result<bool, PlatformError> {
+    if let Some(package) = id.strip_prefix("store:") {
+        return crate::store::remove(package);
+    }
     #[cfg(windows)]
     {
         win::run(id)

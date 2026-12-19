@@ -2,7 +2,7 @@
 // CONTRACT_VERSION = 1.
 
 export type Risk = "low" | "medium";
-export type Category = "temp_files" | "app_caches" | "crash_reports" | "browser_caches" | "logs";
+export type Category = "temp_files" | "app_caches" | "crash_reports" | "browser_caches" | "browser_traces" | "logs";
 
 export type SkipReason =
   | "too_recent"
@@ -224,6 +224,13 @@ export interface SystemSnapshot {
   sampled_at: number;
 }
 
+export interface Hardware {
+  drives: { name: string; health: "healthy" | "warning" | "unhealthy" | "unknown" }[];
+  /** Part de la capacité d'origine encore disponible ; `null` sans batterie lisible. */
+  battery_percent: number | null;
+  errors: string[];
+}
+
 export interface InstalledApp {
   id: string;
   name: string;
@@ -231,9 +238,27 @@ export interface InstalledApp {
   version: string | null;
   install_date: string | null;
   estimated_size: number | null;
-  source: "machine_x64" | "machine_x86" | "user";
+  source: "machine_x64" | "machine_x86" | "user" | "store";
   /** Motif si l'application ne peut pas être désinstallée d'ici. */
   uninstall_blocked?: string | null;
+}
+
+export interface AppUpdate {
+  id: string;
+  name: string;
+  version: string;
+  available: string;
+}
+export interface AppUpdates {
+  /** winget est présent sur ce PC. */
+  supported: boolean;
+  list: AppUpdate[];
+  unreadable: number;
+}
+export interface AppUpgrade {
+  ok: boolean;
+  detail: "completed" | "reboot" | "in_use" | "busy" | "disk_full" | "no_network" | "refused" | "not_applicable" | "failed";
+  code: number | null;
 }
 
 export interface AppRemoval {
@@ -271,8 +296,11 @@ export interface StartupEntry {
     | "run_machine"
     | "run_machine32"
     | "startup_folder_user"
-    | "startup_folder_common";
+    | "startup_folder_common"
+    | "task";
   enabled: boolean | null;
+  /** Le programme visé n'existe plus ; `null` : impossible de l'affirmer. */
+  broken: boolean | null;
 }
 
 export interface SecurityStatus {
@@ -290,6 +318,7 @@ export interface SecurityStatus {
 }
 
 export type SystemPanel =
+  | "windows_update"
   | "installed_apps"
   | "startup_apps"
   | "windows_security"
@@ -335,10 +364,17 @@ export interface FileView {
   removable: boolean;
 }
 
+export interface FolderFiles {
+  files: FileView[];
+  /** Site d'origine de chaque téléchargement, quand Windows l'a noté ; même ordre que `files`. */
+  sources: (string | null)[];
+  partial: boolean;
+}
+
 export interface DuplicateReport {
   scan_id: string;
   root_display: string;
-  /** `size` : un exemplaire. `files` : du plus ancien au plus récent. */
+  /** `size` : un exemplaire. `files` : celui à garder d'abord (le plus ancien ; images similaires : la plus lourde). */
   groups: { size: number; files: FileView[] }[];
   wasted_bytes: number;
   total_groups: number;
@@ -373,6 +409,8 @@ export interface SettingsView {
   /** Menu près de l'horloge : activé, et possible sur ce système. */
   tray: boolean;
   tray_available: boolean;
+  /** Alertes de Windows quand l'application est rangée près de l'horloge. */
+  notifications: boolean;
 }
 
 export interface IpcError {

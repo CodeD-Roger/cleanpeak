@@ -6,9 +6,12 @@
 
 pub mod apps;
 pub mod clamav;
+pub mod closing;
 pub mod defender;
 pub mod hardening;
+pub mod hardware;
 pub mod maintenance;
+pub mod origin;
 pub mod panels;
 pub mod privacy;
 pub mod recycle;
@@ -17,10 +20,13 @@ pub mod roots;
 pub mod security;
 pub mod shortcuts;
 pub mod startup;
+pub mod store;
 pub mod system;
 pub mod types;
 pub mod uninstall;
 pub mod vpn;
+pub mod watch;
+pub mod winget;
 
 pub use types::*;
 

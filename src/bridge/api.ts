@@ -5,6 +5,10 @@
 import type {
   VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
+  Hardware,
+  FolderFiles,
+  AppUpdates,
+  AppUpgrade,
   AppPermission,
   PrivacyDevice,
   BrowserId,
@@ -119,6 +123,9 @@ export const api = {
   quarantineReveal: () => call<void>("quarantine_reveal"),
   historyList: () => call<HistoryPage>("history_list"),
   settingsGet: () => call<SettingsView>("settings_get"),
+  notificationsSet: (enabled: boolean) => call<void>("notifications_set", { enabled }),
+  hardwareStatus: () => call<Hardware>("hardware_status"),
+  candidateIgnore: (sessionId: string, ids: string[]) => call<void>("candidate_ignore", { sessionId, ids }),
   exclusionAdd: () => call<boolean>("exclusion_add"),
   exclusionRemove: (path: string) => call<void>("exclusion_remove", { path }),
   ruleSetEnabled: (ruleId: string, enabled: boolean) =>
@@ -131,18 +138,24 @@ export const api = {
   onStorageProgress: (cb: (p: [number, number]) => void) =>
     listen<[number, number]>("storage-progress", cb),
   storageLevel: (id: number) => call<StorageLevel>("storage_level", { id }),
+  /** `id` nul : dossier Téléchargements (`null` s'il est hors de l'analyse). */
+  storageFolderFiles: (scanId: string, id: number | null) => call<FolderFiles | null>("storage_folder_files", { scanId, id }),
   storageTopFiles: () => call<FileView[]>("storage_top_files"),
   /** Doublons exacts, en lecture seule ; s'arrête avec `storageCancel`. */
-  duplicatesScan: (target: "home" | "pick" | "picked") => call<DuplicateReport | null>("duplicates_scan", { target }),
+  duplicatesScan: (target: "home" | "pick" | "picked", similar = false) => call<DuplicateReport | null>("duplicates_scan", { target, similar }),
   onDuplicatesProgress: (cb: (p: [number, number]) => void) => listen<[number, number]>("duplicates-progress", cb),
   /** Octets d'une image trouvée par la recherche de doublons ; refusé pour tout autre fichier. */
-  duplicatesPreview: (id: number) => call<ArrayBuffer>("duplicates_preview", { id }),
-  duplicatesReveal: (id: number) => call<void>("duplicates_reveal", { id }),
-  personalTrash: (source: "largest" | "duplicates", scanId: string, ids: number[]) =>
+  duplicatesPreview: (id: number, similar = false) => call<ArrayBuffer>("duplicates_preview", { id, similar }),
+  duplicatesReveal: (id: number, similar = false) => call<void>("duplicates_reveal", { id, similar }),
+  personalTrash: (source: "largest" | "duplicates" | "similar", scanId: string, ids: number[]) =>
     call<PersonalTrash>("personal_trash", { source, scanId, ids }),
   storageReveal: (kind: "folder" | "file", id: number) =>
     call<void>("storage_reveal", { kind, id }),
   appsList: () => call<InstalledApp[]>("apps_list"),
+  storeList: () => call<InstalledApp[]>("store_list"),
+  appUpdates: () => call<AppUpdates>("app_updates"),
+  appUpdate: (id: string) => call<AppUpgrade>("app_update", { id }),
+  startupBackground: () => call<StartupEntry[]>("startup_background"),
   startupList: () => call<StartupEntry[]>("startup_list"),
   /** Attend la fin du désinstalleur. `true` : l'application n'est plus installée. */
   appUninstall: (id: string) => call<AppRemoval>("app_uninstall", { id }),

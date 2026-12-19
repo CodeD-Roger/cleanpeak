@@ -181,22 +181,55 @@ pub(crate) mod win {
 
     /// Exécute une requête constante ; renvoie la sortie standard, ou un message d'erreur.
     pub(crate) fn run(query: &'static str) -> Result<String, String> {
+        run_with(query, &[], TIMEOUT)
+    }
+
+    /// Même chose avec des données : elles passent par l'environnement (`$env:CP_…`), jamais dans
+    /// le texte de la requête, qui reste constant.
+    pub(crate) fn run_with(
+        query: &'static str,
+        data: &[(&str, &str)],
+        timeout: Duration,
+    ) -> Result<String, String> {
+        let mut cmd = Command::new(powershell());
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+        ])
+        .arg(format!("{PRELUDE}{query}"))
+        .envs(data.iter().copied());
+        let out = capture(cmd, timeout)?;
+        if out.code != Some(0) {
+            let msg = out
+                .stderr
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or("code de sortie non nul");
+            return Err(msg.chars().take(300).collect());
+        }
+        Ok(out.stdout)
+    }
+
+    pub(crate) struct Captured {
+        pub code: Option<i32>,
+        pub stdout: String,
+        pub stderr: String,
+    }
+
+    /// Lance un programme sans fenêtre et lit ses deux sorties ; arrêté au bout de `timeout`.
+    pub(crate) fn capture(mut cmd: Command, timeout: Duration) -> Result<Captured, String> {
         use std::os::windows::process::CommandExt;
-        let mut child = Command::new(powershell())
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-            ])
-            .arg(format!("{PRELUDE}{query}"))
+        let mut child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
-            .map_err(|e| format!("lancement de PowerShell impossible : {e}"))?;
+            .map_err(|e| format!("lancement impossible : {e}"))?;
 
         let reader = |mut r: Box<dyn Read + Send>| {
             std::thread::spawn(move || {
@@ -211,15 +244,15 @@ pub(crate) mod win {
         let exit = loop {
             match child.try_wait() {
                 Ok(Some(st)) => break st,
-                Ok(None) if started.elapsed() < TIMEOUT => {
+                Ok(None) if started.elapsed() < timeout => {
                     std::thread::sleep(Duration::from_millis(50))
                 }
                 Ok(None) => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err("délai dépassé (15 s)".into());
+                    return Err(format!("délai dépassé ({} s)", timeout.as_secs()));
                 }
-                Err(e) => return Err(format!("attente de PowerShell impossible : {e}")),
+                Err(e) => return Err(format!("attente du programme impossible : {e}")),
             }
         };
         let collect = |h: Option<std::thread::JoinHandle<std::io::Result<Vec<u8>>>>| {
@@ -229,17 +262,11 @@ pub(crate) mod win {
                 .map(|b| String::from_utf8_lossy(&b).into_owned())
                 .map_err(|e| format!("lecture de la sortie impossible : {e}"))
         };
-        let stdout = collect(out)?;
-        let stderr = collect(err).unwrap_or_default();
-        if !exit.success() {
-            let msg = stderr
-                .lines()
-                .map(str::trim)
-                .find(|l| !l.is_empty())
-                .unwrap_or("code de sortie non nul");
-            return Err(msg.chars().take(300).collect());
-        }
-        Ok(stdout)
+        Ok(Captured {
+            code: exit.code(),
+            stdout: collect(out)?,
+            stderr: collect(err).unwrap_or_default(),
+        })
     }
 
     fn join<T>(h: std::thread::ScopedJoinHandle<'_, Result<T, String>>) -> Result<T, String> {

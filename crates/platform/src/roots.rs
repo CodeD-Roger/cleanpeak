@@ -10,6 +10,7 @@ pub fn cleanup_roots() -> Roots {
     {
         Roots {
             local_app_data: local_app_data(),
+            roaming_app_data: known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_RoamingAppData),
             temp: Some(std::env::temp_dir()).filter(|p| p.is_absolute()),
         }
     }

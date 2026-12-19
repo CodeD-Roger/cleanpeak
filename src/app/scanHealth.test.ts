@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CleanupOutcome, RuleView, ScanReport } from "../bridge/types";
-import { outcomeComplete, scanHealth } from "./scanHealth";
+import { outcomeComplete, scanHealth, withoutFiles } from "./scanHealth";
 
 const rule = (id: string, status: RuleView["status"]): RuleView => ({
   id, version: 1, category: "temp_files", risk: "low", label_key: id, reason_key: id, min_age_days: 0, root_display: id, status,
@@ -37,4 +37,19 @@ describe("outcomeComplete", () => {
   it("tout parti, sans avertissement", () => expect(outcomeComplete(o({}))).toBe(true));
   it("fichiers ignorés", () => expect(outcomeComplete(o({ moved: 2 }))).toBe(false));
   it("avertissement (journal…)", () => expect(outcomeComplete(o({ warning: "journal illisible" }))).toBe(false));
+});
+
+describe("withoutFiles", () => {
+  it("retire les fichiers ignorés et corrige les totaux", () => {
+    const r = {
+      candidates: [{ id: "a", rule_id: "x", size: 10 }, { id: "b", rule_id: "x", size: 5 }, { id: "c", rule_id: "y", size: 1 }],
+      total_bytes: 16,
+      rules: [{ id: "x", status: { kind: "scanned", files: 2, bytes: 15, truncated: false } }, { id: "y", status: { kind: "failed" } }],
+    } as unknown as ScanReport;
+    const n = withoutFiles(r, ["a"]);
+    expect(n.candidates.map((c) => c.id)).toEqual(["b", "c"]);
+    expect(n.total_bytes).toBe(6);
+    expect(n.rules[0]!.status).toMatchObject({ files: 1, bytes: 5 });
+    expect(r.candidates).toHaveLength(3);
+  });
 });

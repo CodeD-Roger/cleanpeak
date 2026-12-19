@@ -15,6 +15,13 @@ export const BROWSER_OF: Record<string, BrowserId> = {
   edge_cache: "edge",
   brave_cache: "brave",
   firefox_cache: "firefox",
+  chrome_history: "chrome",
+  chrome_cookies: "chrome",
+  edge_history: "edge",
+  edge_cookies: "edge",
+  brave_history: "brave",
+  brave_cookies: "brave",
+  firefox_cookies: "firefox",
 };
 export const BROWSER_NAME: Record<BrowserId, string> = { chrome: "Google Chrome", edge: "Microsoft Edge", brave: "Brave", firefox: "Firefox" };
 

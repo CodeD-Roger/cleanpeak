@@ -1,17 +1,18 @@
 import { adjustedLevel } from "./storageChanges";
 // Télescope CMM 5 (kit `cmm.spaceLens.result.jpg`) : volume et contenu du dossier à gauche, fil
-// d'Ariane et bulles proportionnelles à droite. Lecture seule : pas de case à cocher ni de
-// « Review and Remove » (le moteur ne supprime rien ici), mais « Afficher dans l'explorateur ».
+// d'Ariane et bulles proportionnelles à droite. Les fichiers du dossier ouvert se cochent un à un et
+// partent à la Corbeille après confirmation ; un dossier entier ne se supprime pas d'ici.
 
 import { ChevronLeft, File, Folder, HardDrive } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../bridge/api";
-import type { DiskInfo, FileView, NodeView, StorageLevel, StorageSummary } from "../../bridge/types";
+import type { DiskInfo, FileView, FolderFiles, NodeView, StorageLevel, StorageSummary } from "../../bridge/types";
 import { useAnalysis } from "../../app/analyses";
 import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber, percent } from "../../lib/format";
 import { packBubbles } from "./facts";
+import { TrashBar, TrashCheck, useTrash } from "./trash";
 
 const SHOWN = 8;
 
@@ -25,7 +26,7 @@ export function diskOf(disks: DiskInfo[], root: string): DiskInfo | null {
   );
 }
 
-export function SpaceLens({ summary, first, gone }: { gone?: FileView[]; summary: StorageSummary; first: StorageLevel }) {
+export function SpaceLens({ summary, first, gone, onGone }: { gone?: FileView[]; onGone: (files: FileView[]) => void; summary: StorageSummary; first: StorageLevel }) {
   const { t, locale } = useI18n();
   const { analyses, info, demo } = useStore();
   const [raw, setLevel] = useState(first);
@@ -40,7 +41,18 @@ export function SpaceLens({ summary, first, gone }: { gone?: FileView[]; summary
     analyses.snapshot.start(api.systemSnapshot);
   }, [analyses]);
 
+  /** Fichiers du dossier ouvert, demandés au clic ; `null` : liste des dossiers. */
+  const [own, setOwn] = useState<FolderFiles | null>(null);
+  const trash = useTrash("largest", summary.scan_id, own?.files ?? [], (ids) => {
+    const left = own?.files.filter((f) => ids.includes(f.id)) ?? [];
+    if (!left.length) return;
+    setOwn((o) => o && { ...o, files: o.files.filter((f) => !ids.includes(f.id)) });
+    onGone(left);
+  });
+
   const open = useCallback((id: number) => {
+    setOwn(null);
+    trash.reset();
     setError(null);
     api
       .storageLevel(id)
@@ -49,10 +61,22 @@ export function SpaceLens({ summary, first, gone }: { gone?: FileView[]; summary
         setPicked(null);
       })
       .catch(setError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const here = level.crumbs[level.crumbs.length - 1];
   const parent = level.crumbs[level.crumbs.length - 2];
+  // Un dossier ouvert entre-temps rend la réponse inutile.
+  const wanted = useRef(here.id);
+  wanted.current = here.id;
+  const showFiles = () => {
+    setError(null);
+    const id = here.id;
+    api
+      .storageFolderFiles(summary.scan_id, id)
+      .then((f) => wanted.current === id && f && setOwn(f))
+      .catch(setError);
+  };
   const shown = level.children.slice(0, SHOWN);
   const rest = level.children.slice(SHOWN);
   const otherBytes = rest.reduce((a, c) => a + c.size, 0) + level.own_files_bytes;
@@ -92,6 +116,26 @@ export function SpaceLens({ summary, first, gone }: { gone?: FileView[]; summary
               </span>
             </div>
           </header>
+          {own ? (
+            <>
+              <button type="button" className="sl-back" onClick={() => (setOwn(null), trash.reset())}>
+                <ChevronLeft aria-hidden="true" />
+                {t("cm.sl.folders")}
+              </button>
+              <ul role="list" aria-label={t("storage.ownFiles")}>
+                {own.files.map((f) => (
+                  <li key={f.id} className="sl-file" title={f.name}>
+                    <TrashCheck trash={trash} file={f} />
+                    <span>{f.name}</span>
+                    <b>{formatBytes(f.size, locale)}</b>
+                  </li>
+                ))}
+                {own.files.length === 0 && <li className="sl-file">{t("cm.sl.noFiles")}</li>}
+                {own.partial && <li className="sl-file">{t("cm.sl.partial")}</li>}
+              </ul>
+              <TrashBar trash={trash} />
+            </>
+          ) : (
           <ul role="list">
             {level.children.map((c) => (
               <li key={c.id}>
@@ -103,13 +147,16 @@ export function SpaceLens({ summary, first, gone }: { gone?: FileView[]; summary
               </li>
             ))}
             {level.own_files_count > 0 && (
-              <li className="sl-own">
-                <File aria-hidden="true" />
-                <span>{t("storage.ownFiles")}</span>
-                <b>{formatBytes(level.own_files_bytes, locale)}</b>
+              <li className="sl-mine">
+                <button type="button" onClick={showFiles} title={t("cm.sl.showFiles")}>
+                  <File aria-hidden="true" />
+                  <span>{t("storage.ownFiles")}</span>
+                  <b>{formatBytes(level.own_files_bytes, locale)}</b>
+                </button>
               </li>
             )}
           </ul>
+          )}
         </div>
       </aside>
       <div className="sl-main">

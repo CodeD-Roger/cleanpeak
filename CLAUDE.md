@@ -1182,5 +1182,19 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - Dépôt public avec images MacPaw et notes de décompilation : repassage en privé proposé deux fois, **sans réponse**.
 - **Audit de parité fonctionnelle (agent Sonnet, référence = .DMG, Moonlock exclu) : 55,6 %** (42 faits, 15 partiels, 32 absents).
   Rapport : `~/atelier/projet-nettoyeur/2026-12-19-parite/rapport.md`. CodeD-Roger demande de développer ce qui manque.
-- **Lot 1 en cours** (agent, branche `parite-lot1`, worktree séparé) : caches d'applications et de développement, éléments de
-  démarrage cassés, fermeture de l'application avant désinstallation, lien Windows Update. À relire avant fusion ; rien à publier sans accord.
+- **Mission du 19/12 (CodeD-Roger dort)** : enchaîner seul, SANS agent, les fonctions manquantes, puis publier sans redemander si la CI
+  est verte (bout en bout Windows compris). Tout est sur la branche **`parite`**, un commit par fonction. `parite-lot1` = abandonnée.
+- Fait : caches d'applications et de développement, traces de navigation (jamais cochées d'avance) ; éléments de démarrage cassés, tâches
+  planifiées ; Store, mises à jour winget, fermeture propre avant désinstallation ; fichiers de Télescope à la Corbeille ; téléchargements par
+  site d'origine ; Entretien intelligent « Exécuter » = nettoyage + éléments cassés (cochés) + mises à jour (à cocher) ; état des disques et usure de
+  batterie (`platform/src/hardware.rs`) dans l'Assistant ; alertes Windows (`watch.rs`, seulement si le menu de l'horloge est activé).
+- « Ignorer » depuis les résultats de Nettoyage (`candidate_ignore`, 200 fichiers au plus, va dans les exclusions de Réglages).
+- Images similaires (`core/src/similar.rs`, 6 000 images les plus récentes au plus, JPEG/PNG/WebP/BMP, pas le HEIC) : même résultat et mêmes
+  garde-fous que les doublons ; commandes `duplicates_*` avec `similar: true`.
+- Rappels et alertes (`platform/src/watch.rs`) : disque en panne, protection coupée, disque système plein, Corbeille > 5 Go, pas d'analyse depuis une
+  semaine ; sons de fin (`src/lib/chime.ts`, Réglages → Général).
+- Reste : sauvegardes iOS (suppression irréversible de milliers de fichiers : à essayer sur un vrai PC d'abord), broyeur, clic droit de l'Explorateur.
+- Deux CI en parallèle : pousser le même commit sur une seconde branche (`parite-b`), le groupe `concurrency` est par branche. Cloud bloqué (comptes développeur).
+- Ajouter une commande IPC = `lib.rs` (fonction + `generate_handler!`), `build.rs`, `capabilities/default.json`, `api.ts`, `types.ts`, `demo.ts`,
+  `fr.ts` + `en.ts`, scénario dans `tests/e2e/run.mjs`.
+- Piège : relancer la CI sur la même branche ANNULE le run en cours (`concurrency`).

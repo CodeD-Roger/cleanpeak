@@ -28,9 +28,9 @@ pub struct PersonalFile {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct DuplicateGroup {
-    /// Taille d'UN exemplaire.
+    /// Taille d'UN exemplaire ; images similaires : celle de la plus lourde.
     pub size: u64,
-    /// Du plus ancien au plus récent ; `id` unique dans toute l'analyse.
+    /// Du plus ancien au plus récent (images similaires : de la plus lourde à la plus légère) ; `id` unique dans toute l'analyse.
     pub files: Vec<FileView>,
 }
 
@@ -45,6 +45,24 @@ pub struct DuplicateReport {
     pub unreadable: u64,
     pub truncated: bool,
     pub cancelled: bool,
+}
+
+impl DuplicateReport {
+    pub(crate) fn empty(scan_id: String, root: &Path) -> Self {
+        Self {
+            scan_id,
+            root_display: root
+                .to_string_lossy()
+                .trim_start_matches(r"\\?\")
+                .to_string(),
+            groups: vec![],
+            wasted_bytes: 0,
+            total_groups: 0,
+            unreadable: 0,
+            truncated: false,
+            cancelled: false,
+        }
+    }
 }
 
 pub struct Duplicates {
@@ -148,33 +166,17 @@ fn digest(
     }
 }
 
-/// Cherche les fichiers au contenu strictement identique sous `root`. Lecture seule. `skip` :
-/// dossiers à ne pas parcourir (système, applications, exclusions). `progress` : (fichiers
-/// parcourus, octets comparés).
-pub fn find_duplicates(
+/// Fichiers retenus par `keep` (nom, taille) sous `root`, et nombre d'entrées parcourues.
+pub(crate) fn walk(
     root: &Path,
-    scan_id: String,
+    r: &mut DuplicateReport,
     skip: &dyn Fn(&Path) -> bool,
+    keep: &dyn Fn(&str, u64) -> bool,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(u64, u64),
-) -> Result<Duplicates, RootError> {
-    let root = canonical_root(root)?;
-    let mut r = DuplicateReport {
-        scan_id,
-        root_display: root
-            .to_string_lossy()
-            .trim_start_matches(r"\\?\")
-            .to_string(),
-        groups: vec![],
-        wasted_bytes: 0,
-        total_groups: 0,
-        unreadable: 0,
-        truncated: false,
-        cancelled: false,
-    };
-    let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
-    let mut stack = vec![root.clone()];
-    let mut seen = 0u64;
+) -> (Vec<(u64, PathBuf)>, u64) {
+    let mut stack = vec![root.to_path_buf()];
+    let (mut out, mut seen) = (vec![], 0u64);
     'walk: while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             r.unreadable += 1;
@@ -212,8 +214,7 @@ pub fn find_duplicates(
                     }
                 }
                 FileKind::Regular => {
-                    if meta.len() >= MIN_SIZE
-                        && !is_component(&name)
+                    if keep(&name, meta.len())
                         && !safefs::suspicious_name(&name)
                         && !skip(&entry.path())
                     {
@@ -225,14 +226,33 @@ pub fn find_duplicates(
         // Dépôt de code : ses fichiers répétés sont voulus.
         if !project {
             stack.extend(dirs);
-            for (size, p) in files {
-                by_size.entry(size).or_default().push(p);
-            }
+            out.extend(files);
         }
+    }
+    (out, seen)
+}
+
+/// Cherche les fichiers au contenu strictement identique sous `root`. Lecture seule. `skip` :
+/// dossiers à ne pas parcourir (système, applications, exclusions). `progress` : (fichiers
+/// parcourus, octets comparés).
+pub fn find_duplicates(
+    root: &Path,
+    scan_id: String,
+    skip: &dyn Fn(&Path) -> bool,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<Duplicates, RootError> {
+    let root = canonical_root(root)?;
+    let mut r = DuplicateReport::empty(scan_id, &root);
+    let keep = |name: &str, size: u64| size >= MIN_SIZE && !is_component(name);
+    let (files, seen) = walk(&root, &mut r, skip, &keep, cancel, progress);
+    let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
+    for (size, p) in files {
+        by_size.entry(size).or_default().push(p);
     }
 
     let mut compared = 0u64;
-    let mut found: Vec<(u64, Vec<(PathBuf, FileFacts)>)> = vec![];
+    let mut found: Vec<Vec<(PathBuf, FileFacts)>> = vec![];
     let mut sizes: Vec<(u64, Vec<PathBuf>)> =
         by_size.into_iter().filter(|(_, v)| v.len() > 1).collect();
     // Les plus lourds d'abord : une analyse arrêtée a déjà trouvé l'essentiel.
@@ -283,22 +303,35 @@ pub fn find_duplicates(
             set.retain(|(p, f)| safefs::probe(p).is_ok_and(|x| x == *f));
             if set.len() > 1 {
                 set.sort_by(|a, b| (a.1.precise_mtime, &a.0).cmp(&(b.1.precise_mtime, &b.0)));
-                found.push((size, set));
+                found.push(set);
             }
         }
     }
 
-    found.sort_by_key(|(s, v)| std::cmp::Reverse(s * (v.len() as u64 - 1)));
+    progress(seen, compared);
+    Ok(assemble(&root, r, found))
+}
+
+/// Rapport et index des fichiers, les groupes qui libèrent le plus d'abord. Le premier fichier de
+/// chaque groupe est celui que l'on garde par défaut.
+pub(crate) fn assemble(
+    root: &Path,
+    mut r: DuplicateReport,
+    mut found: Vec<Vec<(PathBuf, FileFacts)>>,
+) -> Duplicates {
+    let extra = |l: &[(PathBuf, FileFacts)]| l.iter().skip(1).map(|(_, f)| f.size).sum::<u64>();
+    found.sort_by_key(|l| std::cmp::Reverse(extra(l)));
     r.total_groups = found.len() as u64;
-    r.wasted_bytes = found.iter().map(|(s, v)| s * (v.len() as u64 - 1)).sum();
+    r.wasted_bytes = found.iter().map(|l| extra(l)).sum();
     found.truncate(MAX_GROUPS);
     let (mut files, mut group) = (vec![], vec![]);
-    for (g, (size, set)) in found.into_iter().enumerate() {
+    for (g, set) in found.into_iter().enumerate() {
+        let size = set[0].1.size;
         let mut views = vec![];
         for (path, facts) in set {
             let folder = path
                 .parent()
-                .and_then(|p| p.strip_prefix(&root).ok())
+                .and_then(|p| p.strip_prefix(root).ok())
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
             views.push(FileView {
@@ -308,25 +341,24 @@ pub fn find_duplicates(
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default(),
                 folder,
-                size,
+                size: facts.size,
                 modified: facts.modified,
                 removable: true,
             });
             files.push(PersonalFile {
                 expected: Expected::from_facts(&facts),
-                root: root.clone(),
+                root: root.to_path_buf(),
                 path,
             });
             group.push(g);
         }
         r.groups.push(DuplicateGroup { size, files: views });
     }
-    progress(seen, compared);
-    Ok(Duplicates {
+    Duplicates {
         report: r,
         files,
         group,
-    })
+    }
 }
 
 /// Résout les dossiers intouchables. Un dossier absent est ignoré ; un dossier présent mais

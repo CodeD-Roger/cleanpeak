@@ -15,9 +15,12 @@ export function useReadings(assistant: boolean) {
   const quarantine = useAnalysis(a.quarantine);
   const security = useAnalysis(a.security);
   const startup = useAnalysis(a.startup);
-  const phases = [history, snap, ...(assistant ? [quarantine, ...(c.security ? [security] : []), ...(c.startup ? [startup] : [])] : [])];
+  const hardware = useAnalysis(a.hardware);
+  const windows = c.os === "windows";
+  const phases = [history, snap, ...(assistant ? [quarantine, ...(c.security ? [security] : []), ...(c.startup ? [startup] : []), ...(windows ? [hardware] : [])] : [])];
   const pending = phases.some(p => p.s === "intro" || p.s === "scanning");
   const errors = phases.flatMap(p => p.s === "error" ? [p.error instanceof Error ? p.error.message : String(p.error)] : []);
+  errors.push(...(assistant ? (a.hardware.data?.errors ?? []) : []));
   const dates = phases.flatMap(p => p.s === "results" ? [p.at] : []);
   function read(restart: boolean) {
     a.history.start(api.historyList, { restart });
@@ -26,6 +29,7 @@ export function useReadings(assistant: boolean) {
     a.quarantine.start(api.quarantineList, { restart });
     if (c.security) a.security.start(api.securityStatus, { restart });
     if (c.startup) a.startup.start(api.startupList, { restart });
+    if (windows) a.hardware.start(api.hardwareStatus, { restart });
   }
   useEffect(() => { read(false); }, [a, assistant, c]);
   useChrome({
@@ -35,6 +39,6 @@ export function useReadings(assistant: boolean) {
   });
   return { errors, readings: pending ? null : {
     history: a.history.data, snap: a.snapshot.data, quarantine: a.quarantine.data,
-    security: c.security ? a.security.data : undefined, startup: c.startup ? a.startup.data : undefined,
+    security: c.security ? a.security.data : undefined, startup: c.startup ? a.startup.data : undefined, hardware: windows ? a.hardware.data : undefined,
   } };
 }

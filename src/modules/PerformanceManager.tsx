@@ -18,6 +18,9 @@ export interface PerformanceData {
   tasks: MaintenanceTask[];
   /** Tâches illisibles : dit à l'écran, sans cacher les éléments d'ouverture. */
   tasksError: string | null;
+  /** Tâches planifiées lancées avec Windows ou avec la session. */
+  background?: StartupEntry[];
+  backgroundError?: string | null;
 }
 /** Courtes et sans effet durable : cochées d'avance, les longues jamais. */
 const RECOMMENDED: MaintenanceId[] = ["dns", "optimize"];
@@ -70,8 +73,12 @@ export function PerformanceManager({ data, active, onActive, run, onChange }: { 
   const [picked, setPicked] = useState<Set<string>>(() => new Set(recommended(data.tasks).map((x) => x.id)));
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState<string | null>(null);
-  const group = active === "tasks" && data.tasks.length ? "tasks" : active === "common" ? "common" : "user";
-  const list = data.entries.filter((e) => mine(e) === (group === "user"));
+  const group = active === "tasks" && data.tasks.length ? "tasks" : active === "common" || active === "background" || active === "broken" ? active : "user";
+  const background = data.background ?? [];
+  const every = [...data.entries, ...background];
+  // Un élément tout juste désactivé reste dans la liste : on voit que c'est fait, et on peut revenir.
+  const broken = every.filter((e) => e.broken === true);
+  const list = group === "broken" ? broken : group === "background" ? background : data.entries.filter((e) => mine(e) === (group === "user"));
   // Ce qui s'affiche est toujours l'état relu par Windows après l'écriture, jamais l'état demandé.
   const toggle = (e: StartupEntry) => {
     setError(null);
@@ -87,6 +94,8 @@ export function PerformanceManager({ data, active, onActive, run, onChange }: { 
     ...(data.tasks.length ? [{ id: "tasks", name: t("cm.pf.tasks"), icon: icon("maintenance-tasks"), badge: formatNumber(data.tasks.length, locale) }] : []),
     { id: "user", name: t("cm.pf.user"), icon: icon("login-items"), badge: formatNumber(count(mine), locale) },
     { id: "common", name: t("cm.pf.common"), icon: icon("launch-agents"), badge: formatNumber(count((e) => !mine(e)), locale) },
+    ...(background.length ? [{ id: "background", name: t("cm.pf.background"), icon: icon("launch-agents"), badge: formatNumber(background.length, locale) }] : []),
+    ...(broken.length || group === "broken" ? [{ id: "broken", name: t("cm.pf.broken"), icon: icon("login-items"), badge: formatNumber(broken.length, locale) }] : []),
   ];
   const items: MItem[] =
     group === "tasks"
@@ -104,6 +113,7 @@ export function PerformanceManager({ data, active, onActive, run, onChange }: { 
           id: e.id,
           name: e.name,
           sub: e.command,
+          note: e.broken && group !== "broken" ? t("cm.pf.gone") : undefined,
           icon: icon(group === "user" ? "login-items" : "launch-agents"),
           right:
             e.enabled === null ? (
@@ -115,7 +125,7 @@ export function PerformanceManager({ data, active, onActive, run, onChange }: { 
                 className="wm-switch"
                 aria-checked={e.enabled}
                 aria-label={t("startup.toggle", { name: e.name })}
-                title={group === "common" ? t("startup.admin") : undefined}
+                title={mine(e) ? undefined : t("startup.admin")}
                 disabled={demo || pending !== null}
                 onClick={() => toggle(e)}
               >
@@ -136,7 +146,9 @@ export function PerformanceManager({ data, active, onActive, run, onChange }: { 
       onSelected={setPicked}
       empty={t("cm.live.pf.none")}
       head={
-        error || data.tasksError ? <ErrorNote error={error ?? new Error(t("cm.pf.error", { message: data.tasksError! }))} /> : undefined
+        error || data.tasksError || data.backgroundError ? (
+          <ErrorNote error={error ?? new Error([data.tasksError && t("cm.pf.error", { message: data.tasksError }), data.backgroundError && t("cm.pf.backgroundError", { message: data.backgroundError })].filter(Boolean).join(" "))} />
+        ) : undefined
       }
       summary={
         group === "tasks"

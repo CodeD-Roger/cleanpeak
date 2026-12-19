@@ -210,10 +210,10 @@ describe("contrôleur Junk Cleanup CMM 5", () => {
 
 describe("groupes Junk Cleanup CMM 5", () => {
   it("compte exact : 12 System Junk + 3 Mail + 2 Trash = 17", () => {
-    expect(groupsByCategory("system_junk")).toHaveLength(13);
+    expect(groupsByCategory("system_junk")).toHaveLength(14);
     expect(groupsByCategory("mail")).toHaveLength(3);
     expect(groupsByCategory("trash")).toHaveLength(2);
-    expect(CLEANUP_GROUPS).toHaveLength(18);
+    expect(CLEANUP_GROUPS).toHaveLength(19);
   });
 
   it("identifiants et clés i18n uniques", () => {
@@ -240,6 +240,7 @@ describe("groupes Junk Cleanup CMM 5", () => {
     expect(available.sort()).toEqual([
       "system_junk_app_caches",
       "system_junk_browser_caches",
+      "system_junk_browser_traces",
       "system_junk_crash_reports",
       "system_junk_log_files",
       "system_junk_user_cache",

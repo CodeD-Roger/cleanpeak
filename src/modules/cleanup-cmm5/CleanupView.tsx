@@ -24,6 +24,7 @@
 // de nettoyage ou de lecture des Réglages affichée).
 
 import { outcomeComplete, scanHealth } from "../../app/scanHealth";
+import { chime } from "../../lib/chime";
 import { ExecCard } from "../../cmm5/Exec";
 import { Manager, byFolder, type ManagerProps } from "../../cmm5/Manager";
 import { ModuleIntro } from "../../cmm5/ModuleIntro";
@@ -98,7 +99,7 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     return viaDict === key ? labelFor(key, locale, vars) : viaDict;
   };
 
-  const { startScan, cancelScan, clean: cleanApi, cleaning: storeCleaning, cleanSteps, stopClean, freshDeletionMode, route, info, demo, scan, go, setSelection, planExpired } = useStore();
+  const { startScan, cancelScan, ignore, clean: cleanApi, cleaning: storeCleaning, cleanSteps, stopClean, freshDeletionMode, route, info, demo, scan, go, setSelection, planExpired } = useStore();
 
   const feed = useMemo(() => {
     const f = new ScanFeed();
@@ -278,6 +279,16 @@ export function CleanupView(_props: CleanupViewProps = {}) {
     badgeProgress: phase === "scanning" && prog !== null ? Math.round(prog * 20) / 20 : null,
   });
 
+  // Son de fin : seulement au passage nettoyage → terminé, jamais au retour sur un bilan déjà vu.
+  const before = useRef(phase);
+  useEffect(() => {
+    if (before.current === "cleaning" && phase === "done") {
+      const o = controller.current?.outcome;
+      chime(!o || outcomeComplete(o));
+    }
+    before.current = phase;
+  }, [phase]);
+
   const closeApps = useCloseApps();
   const onPrimary = async () => {
     const c = controller.current;
@@ -454,6 +465,15 @@ export function CleanupView(_props: CleanupViewProps = {}) {
           selectedText={canClean ? `${selectedText} · ${modeText}` : selectedText}
           notice={notice}
           action={{ label: deletion.mode === "permanent" ? tr("cc5.btn.delete") : tr("cc5.btn.clean"), onClick: () => void onPrimary(), disabled: primaryDisabled, reason: disabledReason || undefined }}
+          onIgnore={
+            demo || storeCleaning
+              ? undefined
+              : (l) =>
+                  void ignore(l.map((x) => x.id)).then(
+                    () => setNotice(tr(l.length === 1 ? "mg.ignored.one" : "mg.ignored", { count: formatNumber(l.length, locale) })),
+                    (e: unknown) => setNotice(e instanceof Error ? e.message : String(e)),
+                  )
+          }
           tr={tr}
           locale={locale}
         />
@@ -680,6 +700,7 @@ function ReviewPanel({
   selectedText,
   action,
   notice,
+  onIgnore,
   tr,
   locale,
 }: {
@@ -691,6 +712,7 @@ function ReviewPanel({
   selectedText: string;
   action: ManagerProps["action"];
   notice: string | null;
+  onIgnore: ManagerProps["onIgnore"];
   tr: Tr;
   locale: "fr" | "en";
 }) {
@@ -735,6 +757,7 @@ function ReviewPanel({
         )
       }
       action={action}
+      onIgnore={onIgnore}
     />
   );
 }

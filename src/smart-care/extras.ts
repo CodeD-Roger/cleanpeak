@@ -7,11 +7,12 @@ import { useStore } from "../app/store";
 import { useAnalysis, type Phase } from "../app/analyses";
 import { applications, clutter, performanceData, protectionData } from "../modules/live/loaders";
 import { useI18n } from "../i18n";
-import type { FileView, InstalledApp, SecurityStatus, StartupEntry } from "../bridge/types";
+import type { AppUpdate, FileView, InstalledApp, SecurityStatus, StartupEntry } from "../bridge/types";
 import type { T } from "../i18n";
 import { formatBytes, formatNumber } from "../lib/format";
 import { securityLevel } from "../modules/Home";
-import { activeAntivirus, defenderPaused, filterStartup, sum } from "../modules/live/facts";
+import { api } from "../bridge/api";
+import { activeAntivirus, brokenStartup, defenderPaused, filterStartup, sum } from "../modules/live/facts";
 
 export interface ExtraData {
   protection: SecurityStatus;
@@ -48,7 +49,11 @@ export function useCareExtras() {
   const start = useCallback(() => {
     if (c.security) a.protection.start(() => protectionData(a, true));
     if (c.startup) a.performance.start(performanceData(a));
-    if (c.apps) a.applications.start(applications);
+    if (c.apps) {
+      a.applications.start(applications);
+      // Lues à part : la carte n'attend pas winget, elle se complète quand il répond.
+      a.updates.start(api.appUpdates);
+    }
     const files = clutter(a, "home", i18n.current.t, i18n.current.locale);
     walking.current = a.myclutter.snapshot().s !== "scanning" && a.spacelens.snapshot().s !== "scanning" && !a.myclutter.data;
     a.myclutter.start(files.load, { stop: files.stop });
@@ -63,8 +68,23 @@ export function useCareExtras() {
     applications: card(c.apps, useAnalysis(a.applications), d => d.apps),
     myclutter: card(true, useAnalysis(a.myclutter), d => d.summary.cancelled ? null : d.files),
   };
-  return { extras, start, stop };
+  const performance = useAnalysis(a.performance);
+  const updates = useAnalysis(a.updates);
+  const todo: CareTodo = {
+    performance: performance.s === "results" ? fixable([...performance.data.entries, ...(performance.data.background ?? [])]) : [],
+    applications: updates.s === "results" ? updates.data.list : [],
+  };
+  return { extras, todo, start, stop };
 }
+
+/** Ce qu'« Exécuter » peut faire en plus du nettoyage : uniquement des actions réelles. */
+export interface CareTodo {
+  performance: StartupEntry[];
+  applications: AppUpdate[];
+}
+export type CareAct = keyof CareTodo;
+/** Éléments cassés que l'utilisateur peut désactiver sans droits administrateur ; réversible. */
+export const fixable = (l: StartupEntry[]) => brokenStartup(l).filter((e) => e.source === "run_user" || e.source === "startup_folder_user" || e.source === "task");
 
 /** Constat réellement bon : seule la protection peut être « bonne » ou non, le reste est un inventaire. */
 export function extraGood(id: ExtraId, extras: Extras): boolean {

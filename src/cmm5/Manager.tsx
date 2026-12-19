@@ -2,7 +2,7 @@
 // en haut à droite, colonne de groupes facultative, « Sélectionner : Tout », lignes dépliables, puis le
 // total et le bouton d'action en bas. Le même pour tous les modules ; chaque module fournit ses lignes.
 
-import { ChevronRight, Info, Search, X } from "lucide-react";
+import { ChevronRight, EyeOff, Info, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { formatBytes, formatDay, formatNumber } from "../lib/format";
@@ -57,12 +57,16 @@ export interface ManagerProps {
   /** Phrase du pied ; à défaut « n éléments sélectionnés | taille ». */
   summary?: ReactNode;
   action?: { label: string; onClick: () => void; disabled?: boolean; reason?: string; danger?: boolean };
+  /** « Ignorer » : ne plus jamais proposer ces lignes. Au-delà de `IGNORE_MAX` fichiers, c'est un dossier à exclure. */
+  onIgnore?: (l: readonly MItem[]) => void;
   /** Messages au-dessus de la liste (erreur, réserve). */
   head?: ReactNode;
   empty?: string;
 }
 
 const PAGE = 200;
+/** Même borne que le moteur. */
+const IGNORE_MAX = 200;
 export const leaves = (l: readonly MItem[]): MItem[] => l.flatMap((i) => (i.children ? leaves(i.children) : [i]));
 const pickable = (l: readonly MItem[]) => leaves(l).filter((i) => !i.blocked);
 
@@ -230,7 +234,7 @@ export function Manager(p: ManagerProps) {
               </select>
             </label>
           )}
-          {items.length === 0 ? <p className="mg-empty">{q ? t("mg.nothing", { q }) : p.empty}</p> : <Rows items={items} selected={selected} onSet={setMany} open={!!q} />}
+          {items.length === 0 ? <p className="mg-empty">{q ? t("mg.nothing", { q }) : p.empty}</p> : <Rows items={items} selected={selected} onSet={setMany} onIgnore={p.onIgnore} open={!!q} />}
         </div>
         {(p.summary !== undefined || p.action || selected) && (
           <footer className="mg-foot">
@@ -258,11 +262,12 @@ interface RowsProps {
   items: MItem[];
   selected?: ReadonlySet<string>;
   onSet: (l: readonly MItem[], value: boolean) => void;
+  onIgnore?: ManagerProps["onIgnore"];
   /** Recherche en cours : les dossiers trouvés s'ouvrent. */
   open: boolean;
 }
 
-function Rows({ items, selected, onSet, open }: RowsProps) {
+function Rows({ items, selected, onSet, onIgnore, open }: RowsProps) {
   const { t, locale } = useI18n();
   const [shown, setShown] = useState(PAGE);
   const rest = items.length - shown;
@@ -270,7 +275,7 @@ function Rows({ items, selected, onSet, open }: RowsProps) {
     <>
       <ul className="mg-rows" role="list">
         {items.slice(0, shown).map((i) => (
-          <Row key={i.id} item={i} selected={selected} onSet={onSet} open={open} />
+          <Row key={i.id} item={i} selected={selected} onSet={onSet} onIgnore={onIgnore} open={open} />
         ))}
       </ul>
       {rest > 0 && (
@@ -282,7 +287,7 @@ function Rows({ items, selected, onSet, open }: RowsProps) {
   );
 }
 
-function Row({ item: i, selected, onSet, open }: { item: MItem } & Omit<RowsProps, "items">) {
+function Row({ item: i, selected, onSet, onIgnore, open }: { item: MItem } & Omit<RowsProps, "items">) {
   const { t, locale } = useI18n();
   const [wanted, setWanted] = useState(false);
   const [about, setAbout] = useState(false);
@@ -317,6 +322,11 @@ function Row({ item: i, selected, onSet, open }: { item: MItem } & Omit<RowsProp
         {(i.note || i.date) && <span className="mg-date">{i.note ?? formatDay(i.date!, locale)}</span>}
         {i.size != null && <span className="mg-size">{formatBytes(i.size, locale)}</span>}
         {i.right}
+        {onIgnore && mine.length > 0 && mine.length <= IGNORE_MAX && (
+          <button type="button" className="mg-i mg-ignore" aria-label={t("mg.ignoreOne", { name: i.name })} title={t("mg.ignore")} onClick={() => onIgnore(mine)}>
+            <EyeOff aria-hidden />
+          </button>
+        )}
         {i.info && (
           <button type="button" className="mg-i" aria-expanded={about} aria-label={t("mg.about", { name: i.name })} onClick={() => setAbout((v) => !v)}>
             <Info aria-hidden />
@@ -330,7 +340,7 @@ function Row({ item: i, selected, onSet, open }: { item: MItem } & Omit<RowsProp
       </div>
       {i.children && unfolded && (
         <div className="mg-kids">
-          <Rows items={i.children} selected={selected} onSet={onSet} open={open} />
+          <Rows items={i.children} selected={selected} onSet={onSet} onIgnore={onIgnore} open={open} />
         </div>
       )}
     </li>

@@ -6,12 +6,15 @@ use crate::personal::PersonalFile;
 use crate::safefs::{self, canonical_root, Expected, RootError};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const MAX_ENTRIES: u64 = 2_000_000;
 pub const TOP_FILES: usize = 200;
+/// Fichiers rendus pour un dossier (les plus gros), et total gardé en mémoire.
+pub const FOLDER_FILES: usize = 500;
+const LISTED_MAX: usize = 10_000;
 
 #[derive(Clone, Debug)]
 struct Node {
@@ -53,6 +56,9 @@ pub struct StorageTree {
     top: Vec<BigFile>,
     /// État constaté à l'analyse, même index que `top` ; `None` : fichier non relu.
     facts: Vec<Option<Expected>>,
+    /// Fichiers listés dossier par dossier après l'analyse. Un numéro ne resservira jamais à un autre.
+    listed: BTreeMap<u32, (u32, String, Expected)>,
+    next: u32,
     pub summary: StorageSummary,
 }
 
@@ -214,6 +220,8 @@ pub fn analyze(
         nodes,
         top,
         facts: vec![],
+        listed: BTreeMap::new(),
+        next: TOP_FILES as u32,
         summary: s,
     };
     tree.facts = (0..tree.top.len() as u32)
@@ -323,14 +331,111 @@ impl StorageTree {
 
     /// Fichier à mettre à la Corbeille, avec son état constaté à l'analyse.
     pub fn personal(&self, id: u32) -> Option<PersonalFile> {
+        let expected = match self.listed.get(&id) {
+            Some((_, _, e)) => *e,
+            None => (*self.facts.get(id as usize)?)?,
+        };
         Some(PersonalFile {
             path: self.file_path(id)?,
             root: self.root.clone(),
-            expected: (*self.facts.get(id as usize)?)?,
+            expected,
         })
     }
 
+    /// Dossier de l'arbre situé à ce chemin.
+    pub fn node_at(&self, path: &Path) -> Option<u32> {
+        let path = std::fs::canonicalize(path).ok()?;
+        let mut id = 0;
+        for part in path.strip_prefix(&self.root).ok()?.components() {
+            let name = part.as_os_str().to_string_lossy();
+            id = *self.nodes[id as usize]
+                .children
+                .iter()
+                .find(|c| self.nodes[**c as usize].name == name)?;
+        }
+        Some(id)
+    }
+
+    /// Plus gros fichiers d'un dossier (et de ses sous-dossiers si `deep`), relus sur le disque avec leur
+    /// état actuel. `bool` : liste incomplète (plafond atteint ou dossier illisible).
+    pub fn folder_files(&mut self, id: u32, deep: bool) -> Option<(Vec<FileView>, bool)> {
+        self.nodes.get(id as usize)?;
+        let mut found: Vec<(u32, String, Expected)> = vec![];
+        let (mut partial, mut seen) = (false, 0u32);
+        let mut stack = vec![id];
+        'all: while let Some(dir) = stack.pop() {
+            if deep {
+                stack.extend(&self.nodes[dir as usize].children);
+            }
+            let path = self.node_path(dir)?;
+            // Un dossier remplacé par un lien depuis l'analyse n'est pas suivi.
+            let real = std::fs::symlink_metadata(&path)
+                .is_ok_and(|m| safefs::kind_of(&m) == FileKind::Directory);
+            let Some(entries) = real.then(|| std::fs::read_dir(&path).ok()).flatten() else {
+                partial = true;
+                continue;
+            };
+            for entry in entries {
+                seen += 1;
+                if seen > 50_000 {
+                    partial = true;
+                    break 'all;
+                }
+                let Ok(entry) = entry else {
+                    partial = true;
+                    continue;
+                };
+                let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+                    partial = true;
+                    continue;
+                };
+                if safefs::kind_of(&meta) != FileKind::Regular {
+                    continue;
+                }
+                match (safefs::probe(&entry.path()), entry.file_name().to_str()) {
+                    (Ok(f), Some(name)) if f.kind == FileKind::Regular => {
+                        found.push((dir, name.to_string(), Expected::from_facts(&f)))
+                    }
+                    _ => partial = true,
+                }
+            }
+        }
+        found.sort_by_key(|f| Reverse(f.2.size));
+        partial |= found.len() > FOLDER_FILES;
+        found.truncate(FOLDER_FILES);
+        let mut out = vec![];
+        for f in found {
+            let id = self.next;
+            self.next = self.next.checked_add(1)?;
+            self.listed.insert(id, f);
+            out.push(id);
+        }
+        while self.listed.len() > LISTED_MAX {
+            self.listed.pop_first();
+        }
+        let views = out
+            .into_iter()
+            .filter_map(|id| {
+                let (parent, name, e) = self.listed.get(&id)?;
+                Some(FileView {
+                    id,
+                    name: name.clone(),
+                    folder: self.relative(*parent),
+                    size: e.size,
+                    modified: std::fs::symlink_metadata(self.file_path(id)?)
+                        .ok()
+                        .and_then(|m| safefs::mtime_secs(&m)),
+                    removable: true,
+                })
+            })
+            .collect();
+        Some((views, partial))
+    }
+
     pub fn file_path(&self, id: u32) -> Option<PathBuf> {
+        if let Some((parent, name, _)) = self.listed.get(&id) {
+            return Some(self.node_path(*parent)?.join(name));
+        }
         let f = self.top.get(id as usize)?;
         Some(self.node_path(f.parent)?.join(&f.name))
     }

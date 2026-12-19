@@ -154,6 +154,22 @@ fn same_mount(system: &str, mount: &Path) -> bool {
     }
 }
 
+/// Langue de l'utilisateur (« fr-FR ») ; `None` si Windows ne la donne pas.
+pub fn locale() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
+        let mut buf = [0u16; 85];
+        // SAFETY: tampon de LOCALE_NAME_MAX_LENGTH caractères, taille transmise exacte.
+        let n = unsafe { GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+        (n > 1).then(|| String::from_utf16_lossy(&buf[..n as usize - 1]))
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var("LANG").ok()
+    }
+}
+
 #[cfg(windows)]
 fn battery() -> Option<BatteryInfo> {
     use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
