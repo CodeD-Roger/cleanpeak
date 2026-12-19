@@ -57,7 +57,7 @@ describe("sidebar — reproduction modèle", () => {
   });
 
   it("ne montre pas Batterie sur un PC fixe", async () => {
-    const read = vi.spyOn(api, "batteryStatus").mockResolvedValue({ cells: [], maker: "Acme", limit: "unsupported", detail: null, chosen: null, full_once: false, reapply_error: null });
+    const read = vi.spyOn(api, "batteryStatus").mockResolvedValue({ cells: [], maker: "Acme", resume: null, model: null, capability: "none", controls: null, holding: false, limit: "unsupported", detail: null, chosen: null, full_once: false, reapply_error: null });
     const { container } = mount();
     await waitFor(() => expect(read).toHaveBeenCalled());
     await act(async () => {});

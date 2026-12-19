@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BatteryCell } from "../../bridge/types";
-import { chargeLevel, doing, minutesLeft, wearLevel } from "./facts";
+import { chargeLevel, doing, manufacturerTool, minutesLeft, wearLevel } from "./facts";
 
 const cell: BatteryCell = { percent: 50, charging: false, on_ac: false, remaining_mwh: 30_000, full_mwh: 60_000, design_mwh: 70_000, health: 85, cycles: null, rate_mw: -10_000 };
 
@@ -24,4 +24,12 @@ describe("batterie", () => {
     expect([wearLevel(80), wearLevel(79), wearLevel(40), wearLevel(null)]).toEqual(["good", "watch", "critical", null]);
     expect([chargeLevel(50), chargeLevel(20), chargeLevel(5)]).toEqual(["good", "watch", "critical"]);
   });
+});
+
+it("oriente vers le bon outil sans inventer de prise en charge", () => {
+  expect(manufacturerTool("ASUSTeK COMPUTER INC.")).toBe("MyASUS");
+  expect(manufacturerTool("LENOVO")).toBe("Lenovo Vantage");
+  expect(manufacturerTool("Micro-Star International Co., Ltd.")).toBe("MSI Center");
+  expect(manufacturerTool(null)).toBeUndefined();
+  expect(manufacturerTool("Acme")).toBeUndefined();
 });

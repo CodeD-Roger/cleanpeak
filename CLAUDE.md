@@ -1237,3 +1237,9 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
   coup sous celle qui sort. Toute vue plein cadre hors `Swap` porte `mv-solo`, ses blocs portent `mv`. La sortante est éteinte à 260 ms, l'entrante commence à 270 ms.
 - **Publiées le 19/12** : v0.2.76 (nom CleanPeak, pastilles) ; v0.2.80 (VPN refait, images fixes, chat avec l'IA, batterie ; run 50482279666 vert). Run suivant
   50484228864 = passage entre les pages corrigé. Jamais essayés en vrai : limite de charge Asus, vrai VPN, clés API payantes, Hermes, OpenClaw.
+
+## Suite de la parité (2026-12-19)
+
+- Batterie, sources et limites dans `docs/batterie.md`. ASUS RSOC ne force pas la décharge, peut rester à 60 après fermeture et ne se relit pas. Dell exige les attributs WMI du BIOS et des droits administrateur. Aucun essai physique ASUS ou Dell, y compris veille, conflits avec les utilitaires et charge unique.
+- `battery_limit` conserve son nom et reçoit aussi `enabled` et `resume`. L'ancien `charge_limit` reste fixe (100 désactive). Plan et phase de pause sont persistés après acquittement. Suivi toutes les 15 s, réarmement ASUS après un intervalle supérieur à 45 s. Un refus d'écriture bloque les tentatives automatiques de la session. Dell revient en Standard à la désactivation. Plusieurs batteries bloquent toute écriture.
+- Captures de démonstration vérifiées dans `e2e-out/parite-2/`. Tauri relu, compilation et scénario Windows à vérifier en CI.

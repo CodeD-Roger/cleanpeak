@@ -869,8 +869,12 @@ async function windows() {
     assert(b.cells.every((c) => c.percent === null || (c.percent >= 0 && c.percent <= 100)), JSON.stringify(b.cells));
     const shown = await js(`return !!document.querySelector('.cp-foot [title="Batterie"]')`);
     assert(shown === b.cells.length > 0, "entrée Batterie");
-    await refused("battery_limit", { percent: 70, fullOnce: false });
-    if (b.limit !== "available") await refused("battery_limit", { percent: 80, fullOnce: false });
+    assert((b.limit === "available") === !!b.controls, "capacités incohérentes");
+    for (const [resume, percent] of [[49, 80], [79, 80], [85, 80], [60, 101]]) {
+      await refused("battery_limit", { enabled: true, resume, percent, fullOnce: false });
+    }
+    await refused("battery_limit", { enabled: false, resume: 60, percent: 80, fullOnce: true });
+    if (!b.cells.length) await refused("battery_limit", { enabled: true, resume: 60, percent: 80, fullOnce: false });
     assert((await invoke("battery_status")).chosen === null, "un choix refusé a été enregistré");
   });
 

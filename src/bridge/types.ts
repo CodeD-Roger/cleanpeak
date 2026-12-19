@@ -579,7 +579,13 @@ export interface BatteryCell {
   /** Positive en charge, négative en décharge. */
   rate_mw: number | null;
 }
-export type ChargeLimit = 60 | 80 | 100;
+export interface ChargeControls {
+  provider: "asus" | "dell";
+  starts: number[];
+  stops: number[];
+  gap: number;
+  current: "standard" | "other" | { custom: { start: number; stop: number } } | null;
+}
 export interface BatteryStatus {
   /** Vide : PC fixe. */
   cells: BatteryCell[];
@@ -587,8 +593,13 @@ export interface BatteryStatus {
   /** `unsupported` : fabricant sans moyen connu. `unavailable` : pilote muet, voir `detail`. */
   limit: "available" | "unsupported" | "unavailable";
   detail: string | null;
-  /** Dernière limite donnée par CleanPeak : le portable ne sait pas dire la sienne. */
-  chosen: ChargeLimit | null;
+  /** Consigne enregistrée, distincte de la relecture matérielle. */
+  chosen: number | null;
+  resume: number | null;
+  model: string | null;
+  capability: "native" | "stop_only" | "suspend" | "none";
+  controls: ChargeControls | null;
+  holding: boolean;
   /** Charge complète demandée une fois, puis retour à `chosen`. */
   full_once: boolean;
   reapply_error: string | null;

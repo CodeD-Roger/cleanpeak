@@ -1,9 +1,11 @@
 //! Batterie d'un portable : niveau, usure et cycles demandés au pilote de Windows (lecture seule), et limite
-//! de charge quand le fabricant donne un moyen de la régler. Windows n'a pas de réglage commun : seul Asus
-//! est pris en charge ; ailleurs on le dit, sans faux bouton.
+//! de charge quand le fabricant donne un moyen de la régler. Windows n'a pas de réglage commun : voir docs/batterie.md.
 #![cfg_attr(not(windows), allow(dead_code))]
 use crate::types::PlatformError;
 use serde::Serialize;
+mod control;
+mod dell;
+pub use control::{Capability, Controls, Plan, Provider, Setting};
 
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 pub struct Cell {
@@ -28,7 +30,7 @@ pub enum LimitSupport {
     Available,
     /// Fabricant sans moyen connu de CleanPeak : son application le propose peut-être.
     Unsupported,
-    /// Portable Asus, mais son pilote ne répond pas ou refuse : `detail` dit pourquoi.
+    /// Portable reconnu, mais son pilote ne répond pas ou refuse : `detail` dit pourquoi.
     Unavailable,
 }
 
@@ -37,12 +39,12 @@ pub struct Battery {
     /// Vide : pas de batterie (PC fixe).
     pub cells: Vec<Cell>,
     pub maker: Option<String>,
+    pub model: Option<String>,
+    pub capability: Capability,
+    pub controls: Option<Controls>,
     pub limit: LimitSupport,
     pub detail: Option<String>,
 }
-
-/// Seules valeurs acceptées par tous les portables Asus qui ont ce réglage.
-pub const LIMITS: [u8; 3] = [60, 80, 100];
 
 const UNKNOWN: u32 = u32::MAX;
 const ON_LINE: u32 = 1;
@@ -89,7 +91,10 @@ fn decode(r: &Raw) -> Cell {
 }
 
 fn is_asus(maker: &str) -> bool {
-    maker.to_uppercase().starts_with("ASUS")
+    matches!(
+        maker.to_ascii_uppercase().as_str(),
+        "ASUS" | "ASUSTEK COMPUTER INC." | "ASUSTEK COMPUTER INC"
+    )
 }
 
 /// Message du pilote d'Asus : méthode, taille des arguments, arguments.
@@ -110,20 +115,45 @@ pub fn status() -> Result<Battery, PlatformError> {
     #[cfg(windows)]
     {
         let cells = win::cells()?;
-        let maker = win::maker();
-        let asus = maker.as_deref().is_some_and(is_asus);
-        let (limit, detail) = if cells.is_empty() || !asus {
-            (LimitSupport::Unsupported, None)
-        } else {
-            match win::asus_present() {
-                Ok(true) => (LimitSupport::Available, None),
-                Ok(false) => (LimitSupport::Unsupported, None),
-                Err(e) => (LimitSupport::Unavailable, Some(e.to_string())),
+        let maker = win::identity("SystemManufacturer");
+        let model = win::identity("SystemProductName").filter(|m| {
+            !matches!(
+                m.to_ascii_lowercase().as_str(),
+                "system product name" | "default string" | "to be filled by o.e.m."
+            )
+        });
+        let probe = match (cells.as_slice(), maker.as_deref(), model.as_ref()) {
+            ([], _, _) => Ok(None),
+            ([_, _, ..], _, _) => Err(PlatformError::Failed(
+                "plusieurs batteries, réglage global bloqué".into(),
+            )),
+            (_, None, _) | (_, _, None) => {
+                Err(PlatformError::Failed("modèle non identifié".into()))
             }
+            (_, Some(m), _) if is_asus(m) => {
+                win::asus_present().map(|yes| yes.then(Controls::asus))
+            }
+            (_, Some(m), _) if m.eq_ignore_ascii_case("Dell Inc.") => {
+                dell::query(None, None).map(Some)
+            }
+            _ => Ok(None),
+        };
+        let (limit, controls, detail) = match probe {
+            Ok(Some(c)) => (LimitSupport::Available, Some(c), None),
+            Ok(None) => (LimitSupport::Unsupported, None, None),
+            Err(e) => (LimitSupport::Unavailable, None, Some(e.to_string())),
+        };
+        let capability = match controls.as_ref().map(|c| c.provider) {
+            Some(Provider::Asus) => Capability::StopOnly,
+            Some(Provider::Dell) => Capability::Native,
+            None => Capability::None,
         };
         Ok(Battery {
             cells,
             maker,
+            model,
+            capability,
+            controls,
             limit,
             detail,
         })
@@ -132,19 +162,29 @@ pub fn status() -> Result<Battery, PlatformError> {
     Err(PlatformError::Unsupported)
 }
 
-/// Écrit la limite dans le micrologiciel. Il ne sait pas la relire, et l'oublie quand le PC est éteint :
-/// l'application la redonne à chaque démarrage.
-pub fn set_limit(percent: u8) -> Result<(), PlatformError> {
-    if !LIMITS.contains(&percent) {
-        return Err(PlatformError::Failed("limite de charge refusée".into()));
+/// Revalide le modèle et la fonction juste avant la mutation, même pour une restauration.
+pub fn apply(before: &Battery, target: Setting) -> Result<(), PlatformError> {
+    let now = status()?;
+    if before.model != now.model || before.controls != now.controls {
+        return Err(PlatformError::Failed(
+            "configuration de charge modifiée entre-temps".into(),
+        ));
+    }
+    let c = now.controls.as_ref().ok_or(PlatformError::Unsupported)?;
+    match (c.provider, target) {
+        (Provider::Asus, Setting::Ceiling(n)) if c.stops.contains(&n) => {
+            #[cfg(windows)]
+            return win::asus_set(n);
+        }
+        (Provider::Dell, Setting::Standard) => {}
+        (Provider::Dell, Setting::Custom { start, stop })
+            if c.starts.contains(&start)
+                && c.stops.contains(&stop)
+                && stop.saturating_sub(start) >= c.gap => {}
+        _ => return Err(PlatformError::Failed("limite de charge refusée".into())),
     }
     #[cfg(windows)]
-    {
-        if status()?.limit != LimitSupport::Available {
-            return Err(PlatformError::Unsupported);
-        }
-        win::asus_set(percent)
-    }
+    return dell::query(Some(target), c.current).map(|_| ());
     #[cfg(not(windows))]
     Err(PlatformError::Unsupported)
 }
@@ -294,7 +334,12 @@ mod win {
         unsafe {
             let mut tag = 0u32;
             match d.call(IOCTL_BATTERY_QUERY_TAG, &0u32, &mut tag) {
-                Ok(_) => {}
+                Ok(4) => {}
+                Ok(_) => {
+                    return Err(PlatformError::Failed(
+                        "identifiant de batterie incomplet".into(),
+                    ))
+                }
                 Err(ERROR_FILE_NOT_FOUND) => return Ok(None),
                 Err(code) => return Err(because("batterie illisible", code)),
             }
@@ -307,8 +352,14 @@ mod win {
                 AtRate: 0,
             };
             let mut info: BATTERY_INFORMATION = zeroed();
-            d.call(IOCTL_BATTERY_QUERY_INFORMATION, &query, &mut info)
-                .map_err(|c| because(REFUSED, c))?;
+            if d.call(IOCTL_BATTERY_QUERY_INFORMATION, &query, &mut info)
+                .map_err(|c| because(REFUSED, c))?
+                != size_of::<BATTERY_INFORMATION>() as u32
+            {
+                return Err(PlatformError::Failed(
+                    "réponse de batterie incomplète".into(),
+                ));
+            }
             const SYSTEM: u32 = 0x8000_0000;
             const SHORT_TERM: u32 = 0x2000_0000;
             if info.Capabilities & SYSTEM == 0 || info.Capabilities & SHORT_TERM != 0 {
@@ -317,8 +368,14 @@ mod win {
             let mut wait: BATTERY_WAIT_STATUS = zeroed();
             wait.BatteryTag = tag;
             let mut st: BATTERY_STATUS = zeroed();
-            d.call(IOCTL_BATTERY_QUERY_STATUS, &wait, &mut st)
-                .map_err(|c| because(REFUSED, c))?;
+            if d.call(IOCTL_BATTERY_QUERY_STATUS, &wait, &mut st)
+                .map_err(|c| because(REFUSED, c))?
+                != size_of::<BATTERY_STATUS>() as u32
+            {
+                return Err(PlatformError::Failed(
+                    "réponse de batterie incomplète".into(),
+                ));
+            }
             Ok(Some(decode(&Raw {
                 capabilities: info.Capabilities,
                 design: info.DesignedCapacity,
@@ -338,10 +395,10 @@ mod win {
             .collect()
     }
 
-    pub fn maker() -> Option<String> {
+    pub fn identity(key: &str) -> Option<String> {
         winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
             .open_subkey(r"HARDWARE\DESCRIPTION\System\BIOS")
-            .and_then(|k| k.get_value::<String, _>("SystemManufacturer"))
+            .and_then(|k| k.get_value::<String, _>(key))
             .ok()
             .map(|m| m.trim().to_string())
             .filter(|m| !m.is_empty())
@@ -453,10 +510,7 @@ mod tests {
             [0x44, 0x53, 0x54, 0x53, 4, 0, 0, 0, 0x57, 0, 0x12, 0]
         );
         for bad in [0, 59, 70, 101] {
-            assert!(
-                matches!(set_limit(bad), Err(PlatformError::Failed(_))),
-                "{bad}"
-            );
+            assert!(Plan::legacy(bad, false).is_err(), "{bad}");
         }
     }
 
@@ -467,7 +521,7 @@ mod tests {
         assert!(b.cells.iter().all(|c| c.percent.is_none_or(|p| p <= 100)));
         if b.cells.is_empty() {
             assert_eq!(b.limit, LimitSupport::Unsupported);
-            assert_eq!(set_limit(80), Err(PlatformError::Unsupported));
+            assert!(b.controls.is_none());
         }
     }
 }

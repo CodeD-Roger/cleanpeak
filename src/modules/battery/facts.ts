@@ -24,3 +24,13 @@ export function doing(c: BatteryCell, limit: number | null): Doing {
   if (!c.on_ac) return "discharging";
   return limit != null && limit < 100 && c.percent != null && c.percent >= limit - 2 ? "held" : "plugged";
 }
+
+export function manufacturerTool(maker: string | null) {
+  const apps: [RegExp, string][] = [
+    [/asus/i, "MyASUS"], [/lenovo/i, "Lenovo Vantage"], [/dell/i, "Dell Power Manager"],
+    [/hewlett|^hp\b/i, "HP Battery Health Manager (BIOS)"], [/acer/i, "Acer Care Center"],
+    [/micro.star|^msi/i, "MSI Center"], [/samsung/i, "Samsung Settings"], [/^lg/i, "LG Smart Assistant"],
+    [/huawei/i, "Huawei PC Manager"], [/microsoft/i, "Surface UEFI"], [/framework/i, "Framework BIOS"],
+  ];
+  return apps.find(([pattern]) => pattern.test(maker ?? ""))?.[1];
+}

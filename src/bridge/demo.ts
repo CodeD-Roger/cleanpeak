@@ -448,7 +448,8 @@ export const demo = {
       case "battery_status":
         return r({
           cells: [{ percent: 76, charging: false, on_ac: false, remaining_mwh: 43_300, full_mwh: 57_000, design_mwh: 63_000, health: 90, cycles: 214, rate_mw: -11_400 }],
-          maker: "Portable (démo)", limit: "available", detail: null, chosen: 80, full_once: false, reapply_error: null,
+          maker: "Portable (démo)", model: null, limit: "available", detail: null, chosen: 80, resume: 60, holding: true, full_once: false, reapply_error: null,
+          capability: "stop_only", controls: { provider: "asus", starts: Array.from({ length: 36 }, (_, i) => 60 + i), stops: [60, 80, 100], gap: 5, current: null },
         });
       case "battery_limit":
         throw refused("la limite de charge");

@@ -14,6 +14,7 @@ use cleanpeak_core::personal::{find_duplicates, DuplicateReport, Duplicates};
 use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
+use cleanpeak_platform::battery::{self, Plan};
 use cleanpeak_platform::system::Sampler;
 use cleanpeak_platform::{clamav, maintenance, privacy};
 use cleanpeak_platform::{
@@ -77,12 +78,13 @@ struct Prefs {
     /// Alertes de Windows quand l'application est rangée près de l'horloge.
     #[serde(default = "yes")]
     notifications: bool,
-    /// Limite de charge choisie sur la page Batterie ; absente = jamais touchée par l'application.
+    /// Anciennes préférences ASUS, lues uniquement pour la migration.
     #[serde(default)]
     charge_limit: Option<u8>,
-    /// « Charger à 100 % cette fois » : la limite revient dès que la batterie est pleine.
     #[serde(default)]
     charge_full_once: bool,
+    #[serde(default)]
+    charge_plan: Option<Plan>,
 }
 
 fn yes() -> bool {
@@ -105,6 +107,7 @@ impl Default for Prefs {
             notifications: true,
             charge_limit: None,
             charge_full_once: false,
+            charge_plan: None,
         }
     }
 }
@@ -146,8 +149,7 @@ struct Inner {
     /// déjà reçues s'arrêtent.
     ai: Mutex<()>,
     /// Une seule écriture de la limite de charge à la fois.
-    charge: Mutex<()>,
-    charge_error: Mutex<Option<String>>,
+    charge: Mutex<ChargeMonitor>,
     ai_access: cleanpeak_ai::Ai,
     ai_stop: AtomicU64,
     maintenance: Mutex<std::sync::Weak<AtomicBool>>,
@@ -232,6 +234,15 @@ fn load_prefs(data_dir: &Option<PathBuf>) -> (Prefs, Option<String>) {
                         Some("durée de purge automatique invalide : purge automatique désactivée".into()),
                     );
                     }
+                    if let Some(stop) = p.charge_limit.take() {
+                        let once = std::mem::take(&mut p.charge_full_once);
+                        if p.charge_plan.is_none() {
+                            match Plan::legacy(stop, once) {
+                                Ok(plan) => p.charge_plan = plan,
+                                Err(e) => return (p, Some(e.to_string())),
+                            }
+                        }
+                    }
                     (p, None)
                 }
                 // Réglages illisibles : on repart des défauts, mais on le signale.
@@ -312,110 +323,185 @@ async fn system_snapshot(state: State<'_, AppState>) -> Res<SystemSnapshot> {
     blocking(move || Ok(s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample())).await
 }
 
+#[derive(Default)]
+struct ChargeMonitor {
+    blocked: bool,
+    error: Option<String>,
+    armed: bool,
+}
+
 #[derive(Serialize)]
 struct BatteryView {
     #[serde(flatten)]
-    battery: cleanpeak_platform::battery::Battery,
-    /// Dernière limite donnée par CleanPeak : le portable ne sait pas dire la sienne.
+    battery: battery::Battery,
     chosen: Option<u8>,
+    resume: Option<u8>,
+    holding: bool,
     full_once: bool,
-    /// La dernière remise en place automatique a échoué.
     reapply_error: Option<String>,
 }
 
 impl Inner {
-    fn battery_view(&self) -> Res<BatteryView> {
-        let battery = cleanpeak_platform::battery::status().map_err(platform_err)?;
-        let p = self.prefs.lock().unwrap_or_else(|e| e.into_inner());
-        let (chosen, full_once) = (p.charge_limit, p.charge_full_once);
-        drop(p);
-        let reapply_error = self
-            .charge_error
+    fn plan(&self) -> Option<Plan> {
+        self.prefs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .clone();
+            .charge_plan
+            .clone()
+    }
+
+    fn battery_view(&self, monitor: &ChargeMonitor) -> Res<BatteryView> {
+        let battery = battery::status().map_err(platform_err)?;
+        let plan = self.plan();
+        let p = plan.as_ref();
+        let reapply_error = monitor.error.clone().or_else(|| {
+            let plan = p?;
+            plan.step(&battery, false, !monitor.armed)
+                .err()
+                .map(|e| e.to_string())
+        });
         Ok(BatteryView {
             battery,
-            chosen,
-            full_once,
+            chosen: p.map(|p| p.stop),
+            resume: p.and_then(|p| p.start),
+            holding: p.is_some_and(|p| p.holding),
+            full_once: p.is_some_and(|p| p.once),
             reapply_error,
         })
+    }
+
+    fn commit_charge(
+        &self,
+        monitor: &mut ChargeMonitor,
+        before: &battery::Battery,
+        next: Option<Plan>,
+        write: Option<battery::Setting>,
+    ) -> Res<()> {
+        self.engine()?;
+        // Un refus ou une sauvegarde incertaine exige une action explicite.
+        monitor.blocked = true;
+        if let Some(target) = write {
+            battery::apply(before, target).map_err(platform_err)?;
+        }
+        if self.plan() != next {
+            self.update_prefs(|p| {
+                p.charge_plan = next;
+                Ok(())
+            })
+            .map_err(|e| {
+                let warning = "Consigne éventuellement active mais non enregistrée. Vérifiez le réglage du fabricant.";
+                err("io", format!("{warning} {}", e.message))
+            })?;
+        }
+        monitor.blocked = false;
+        monitor.armed = true;
+        monitor.error = None;
+        Ok(())
+    }
+
+    fn follow_charge(&self, monitor: &mut ChargeMonitor) -> Res<()> {
+        let Some(plan) = self.plan() else {
+            return Ok(());
+        };
+        if monitor.blocked || (plan.provider == battery::Provider::Dell && !plan.once) {
+            return Ok(());
+        }
+        let b = battery::status().map_err(platform_err)?;
+        let (next, write) = plan.step(&b, false, !monitor.armed).map_err(platform_err)?;
+        self.commit_charge(monitor, &b, Some(next), write)
     }
 }
 
 #[tauri::command]
 async fn battery_status(state: State<'_, AppState>) -> Res<BatteryView> {
     let s = state.0.clone();
-    blocking(move || s.battery_view()).await
-}
-
-/// `full_once` : 100 % maintenant, puis retour à `percent` une fois la batterie pleine.
-#[tauri::command]
-async fn battery_limit(
-    state: State<'_, AppState>,
-    percent: u8,
-    full_once: bool,
-) -> Res<BatteryView> {
-    let s = state.0.clone();
     blocking(move || {
-        let _one = s.charge.lock().unwrap_or_else(|e| e.into_inner());
-        if !cleanpeak_platform::battery::LIMITS.contains(&percent) {
-            return Err(err("platform", "limite de charge refusée"));
-        }
-        // Le portable d'abord : un choix refusé n'est jamais enregistré.
-        cleanpeak_platform::battery::set_limit(if full_once { 100 } else { percent })
-            .map_err(platform_err)?;
-        s.update_prefs(|p| {
-            p.charge_limit = Some(percent);
-            p.charge_full_once = full_once && percent < 100;
-            Ok(())
-        })?;
-        *s.charge_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        s.battery_view()
+        let monitor = s.charge.lock().unwrap_or_else(|e| e.into_inner());
+        s.battery_view(&monitor)
     })
     .await
 }
 
-/// Le portable oublie sa limite une fois éteint : elle est redonnée au démarrage. Puis, pour une charge complète
-/// demandée une seule fois, attend qu'elle soit finie.
+#[tauri::command]
+async fn battery_limit(
+    state: State<'_, AppState>,
+    percent: u8,
+    resume: Option<u8>,
+    full_once: bool,
+    enabled: bool,
+) -> Res<BatteryView> {
+    let s = state.0.clone();
+    blocking(move || {
+        let mut monitor = s.charge.lock().unwrap_or_else(|e| e.into_inner());
+        let b = battery::status().map_err(platform_err)?;
+        let c = b
+            .controls
+            .as_ref()
+            .ok_or_else(|| err("unsupported", "réglage indisponible"))?;
+        let (next, write) = if enabled {
+            let previous = s.plan();
+            let plan = Plan {
+                provider: c.provider,
+                model: b
+                    .model
+                    .clone()
+                    .ok_or_else(|| err("platform", "modèle inconnu"))?,
+                start: resume,
+                stop: percent,
+                once: full_once,
+                holding: previous.as_ref().is_some_and(|p| {
+                    p.holding
+                        && p.stop == percent
+                        && resume.is_some()
+                        && p.provider == c.provider
+                        && b.model.as_ref() == Some(&p.model)
+                }),
+            };
+            let (next, mut write) = plan.step(&b, true, false).map_err(platform_err)?;
+            if monitor.armed
+                && monitor.error.is_none()
+                && previous.as_ref() == Some(&next)
+                && c.current.is_none()
+                && plan.step(&b, false, false).is_ok()
+            {
+                write = None;
+            }
+            (Some(next), write)
+        } else {
+            if full_once || resume.is_some() || percent != 100 {
+                return Err(err("platform", "désactivation invalide"));
+            }
+            (None, (c.current != Some(c.off())).then_some(c.off()))
+        };
+        if let Err(e) = s.commit_charge(&mut monitor, &b, next, write) {
+            monitor.error = Some(e.message.clone());
+            return Err(e);
+        }
+        s.battery_view(&monitor)
+    })
+    .await
+}
+
 fn spawn_charge_limit(s: Arc<Inner>) {
-    use cleanpeak_platform::battery;
+    if s.engine().is_err() {
+        return;
+    }
     std::thread::spawn(move || {
-        let mut first = true;
+        use std::time::{Duration, SystemTime};
+        let mut last = SystemTime::now();
         loop {
             {
-                let _one = s.charge.lock().unwrap_or_else(|e| e.into_inner());
-                let (limit, once) = {
-                    let p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
-                    (p.charge_limit, p.charge_full_once)
-                };
-                if let Some(limit) = limit.filter(|_| first || once) {
-                    let full = || -> Result<bool, cleanpeak_platform::PlatformError> {
-                        let cells = battery::status()?.cells;
-                        Ok(!cells.is_empty()
-                            && cells.iter().all(|c| c.percent.is_some_and(|p| p >= 99)))
-                    };
-                    let step = || -> Res<()> {
-                        let done = once && full().map_err(platform_err)?;
-                        if first || done {
-                            battery::set_limit(if once && !done { 100 } else { limit })
-                                .map_err(platform_err)?;
-                        }
-                        if done {
-                            s.update_prefs(|p| {
-                                p.charge_full_once = false;
-                                Ok(())
-                            })?;
-                        }
-                        Ok(())
-                    };
-                    let e = step().err().map(|e| e.message);
-                    // Pilote pas encore prêt au démarrage : réessayé à la minute suivante.
-                    first &= e.is_some();
-                    *s.charge_error.lock().unwrap_or_else(|e| e.into_inner()) = e;
+                let mut monitor = s.charge.lock().unwrap_or_else(|e| e.into_inner());
+                // Horloge murale, car la veille peut suspendre l'horloge monotone.
+                if last.elapsed().is_ok_and(|d| d > Duration::from_secs(45)) {
+                    monitor.armed = false;
                 }
+                if let Err(e) = s.follow_charge(&mut monitor) {
+                    monitor.error = Some(e.message);
+                }
+                last = SystemTime::now();
             }
-            std::thread::sleep(std::time::Duration::from_secs(60));
+            std::thread::sleep(Duration::from_secs(15));
         }
     });
 }
@@ -2156,8 +2242,7 @@ pub fn run() {
         tray_change: Mutex::new(()),
         clam: ClamState::default(),
         ai: Mutex::new(()),
-        charge: Mutex::new(()),
-        charge_error: Mutex::new(None),
+        charge: Mutex::default(),
         ai_access: cleanpeak_ai::Ai::default(),
         ai_stop: AtomicU64::new(0),
         maintenance: Mutex::default(),
