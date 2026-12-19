@@ -106,7 +106,7 @@ export function useAnalysis<T>(entry: Analysis<T>) {
 }
 
 export type Tree = { gone?: FileView[]; summary: StorageSummary; files: FileView[]; level: StorageLevel };
-export type ClutterDups = Tree & { dups: DuplicateReport | null; downloads?: FolderFiles | null; /** Téléchargements illisibles : dit à l'écran. */ downloadsError?: string | null };
+export type ClutterDups = Tree & { dups: DuplicateReport | null; similar?: DuplicateReport | null; downloads?: FolderFiles | null; /** Téléchargements illisibles : dit à l'écran. */ downloadsError?: string | null };
 export type AppsData = { apps: InstalledApp[]; removed: Removed[]; /** Applications du Store illisibles : dit à l'écran. */ storeError?: string | null };
 
 export class Analyses {

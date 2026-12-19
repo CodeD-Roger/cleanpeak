@@ -8,6 +8,8 @@ import type { DuplicateReport, FileView } from "../bridge/types";
 import { useStore } from "../app/store";
 import { ErrorNote, Note } from "../components/ui";
 import { useI18n } from "../i18n";
+import { sum } from "./live/facts";
+import { extra } from "./ClutterManager";
 import { formatBytes, formatDay, formatNumber } from "../lib/format";
 import "./duplicates.css";
 
@@ -17,15 +19,14 @@ const MAX = 25 * 2 ** 20;
 const PAGE = 100;
 const ext = (n: string) => /\.([^.\\/]{1,5})$/.exec(n)?.[1]?.toUpperCase() ?? "";
 
-/** Aperçu lu par le moteur, par identifiant de l'analyse. Les copies d'un groupe sont identiques : une
- *  seule lecture par groupe. `null` : pas une image, trop lourde, ou illisible (l'icône reste). */
-function usePreview(f: FileView): string | null {
+/** Aperçu lu par le moteur, par identifiant de l'analyse. `null` : pas une image, trop lourde, ou illisible (l'icône reste). */
+function usePreview(f: FileView, similar: boolean): string | null {
   const [shown, setShown] = useState<{ id: number; url: string } | null>(null);
   useEffect(() => {
     if (!IMAGE.test(f.name) || f.size > MAX) return;
     let url: string | null = null;
     let live = true;
-    api.duplicatesPreview(f.id).then(
+    api.duplicatesPreview(f.id, similar).then(
       (b) => {
         if (!live) return;
         url = URL.createObjectURL(new Blob([b]));
@@ -37,7 +38,7 @@ function usePreview(f: FileView): string | null {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [f.id, f.name, f.size]);
+  }, [f.id, f.name, f.size, similar]);
   return shown?.id === f.id ? shown.url : null;
 }
 
@@ -53,7 +54,14 @@ function Picture({ url, name }: { url: string | null; name: string }) {
   );
 }
 
+/** Vignette d'une image similaire : chacune a la sienne. */
+function Own({ f }: { f: FileView }) {
+  return <Picture url={usePreview(f, true)} name={f.name} />;
+}
+
 export interface DuplicatesSheetProps {
+  /** Images qui se ressemblent, au lieu de copies exactes. */
+  similar?: boolean;
   report: DuplicateReport;
   selected: ReadonlySet<string>;
   /** Demande de sélection : l'appelant garantit un exemplaire par groupe. */
@@ -64,7 +72,7 @@ export interface DuplicatesSheetProps {
   action: { label: string; onClick: () => void; disabled: boolean; reason?: string };
 }
 
-export function DuplicatesSheet({ report, selected, onSelected, error, onError, canReveal, action }: DuplicatesSheetProps) {
+export function DuplicatesSheet({ similar = false, report, selected, onSelected, error, onError, canReveal, action }: DuplicatesSheetProps) {
   const { t, locale } = useI18n();
   const { demo } = useStore();
   const [sort, setSort] = useState<"size" | "name">("size");
@@ -72,7 +80,7 @@ export function DuplicatesSheet({ report, selected, onSelected, error, onError, 
   const [file, setFile] = useState<number | null>(null);
   const [shown, setShown] = useState(PAGE);
   const groups = useMemo(() => {
-    const total = (g: DuplicateReport["groups"][number]) => g.size * (g.files.length - 1);
+    const total = (g: DuplicateReport["groups"][number]) => extra(g.files);
     return [...report.groups].sort((a, b) => (sort === "size" ? total(b) - total(a) : 0) || a.files[0]!.name.localeCompare(b.files[0]!.name, locale));
   }, [report, sort, locale]);
   // L'exemplaire le plus ancien identifie le groupe ; s'il part, le premier groupe reprend la main.
@@ -104,8 +112,8 @@ export function DuplicatesSheet({ report, selected, onSelected, error, onError, 
         </label>
       </div>
       <aside className="mg-side">
-        <h1>{t("dup.found")}</h1>
-        <p>{t("dup.foundText")}</p>
+        <h1>{t(similar ? "sim.found" : "dup.found")}</h1>
+        <p>{t(similar ? "sim.foundText" : "dup.foundText")}</p>
         {report.groups.length < report.total_groups && <Note>{t("dup.limited", { shown: formatNumber(report.groups.length, locale), count: formatNumber(report.total_groups, locale) })}</Note>}
         <ul role="list">
           {groups.slice(0, shown).map((g) => {
@@ -116,7 +124,7 @@ export function DuplicatesSheet({ report, selected, onSelected, error, onError, 
                   <i className="mg-glyph" aria-hidden="true" />
                   <span>
                     <b>{g.files[0]!.name}</b>
-                    <small>{formatBytes(g.size * g.files.length, locale)}</small>
+                    <small>{formatBytes(sum(g.files.map((f) => f.size)), locale)}</small>
                   </span>
                   <em className={n ? "dp-on" : "dp-off"}>{n ? `${n} / ${g.files.length}` : g.files.length}</em>
                 </button>
@@ -149,6 +157,7 @@ export function DuplicatesSheet({ report, selected, onSelected, error, onError, 
               </select>
             </label>
             <Copies
+              similar={similar}
               files={group.files}
               current={current}
               selected={selected}
@@ -160,14 +169,14 @@ export function DuplicatesSheet({ report, selected, onSelected, error, onError, 
                 onSelected(n);
               }}
               reveal={
-                <button type="button" className="mg-i" disabled={!canReveal} title={demo ? t("app.demo") : t("storage.reveal")} aria-label={`${t("storage.reveal")} : ${current.name}`} onClick={() => (onError(null), api.duplicatesReveal(current.id).catch(onError))}>
+                <button type="button" className="mg-i" disabled={!canReveal} title={demo ? t("app.demo") : t("storage.reveal")} aria-label={`${t("storage.reveal")} : ${current.name}`} onClick={() => (onError(null), api.duplicatesReveal(current.id, similar).catch(onError))}>
                   <FolderOpen aria-hidden />
                 </button>
               }
             />
           </div>
         ) : (
-          <p className="mg-empty dp-none">{t("dup.none")}</p>
+          <p className="mg-empty dp-none">{t(similar ? "sim.none" : "dup.none")}</p>
         )}
         <footer className="mg-foot">
           <p aria-live="polite">
@@ -183,17 +192,17 @@ export function DuplicatesSheet({ report, selected, onSelected, error, onError, 
   );
 }
 
-function Copies({ files, current, selected, onLook, onToggle, reveal }: { files: FileView[]; current: FileView; selected: ReadonlySet<string>; onLook: (f: FileView) => void; onToggle: (f: FileView) => void; reveal: React.ReactNode }) {
+function Copies({ similar, files, current, selected, onLook, onToggle, reveal }: { similar: boolean; files: FileView[]; current: FileView; selected: ReadonlySet<string>; onLook: (f: FileView) => void; onToggle: (f: FileView) => void; reveal: React.ReactNode }) {
   const { t, locale } = useI18n();
-  // Contenu identique : l'aperçu du premier exemplaire vaut pour tous.
-  const url = usePreview(files[0]!);
+  // Copies exactes : l'aperçu du premier exemplaire vaut pour tous.
+  const url = usePreview(similar ? current : files[0]!, similar);
   return (
     <div className="dp-view">
       <ul className="dp-thumbs" role="list">
         {files.map((f) => (
           <li key={f.id} className={f.id === current.id ? "dp-now" : undefined}>
             <button type="button" aria-label={t("dup.look", { name: f.name, folder: f.folder || "." })} aria-pressed={f.id === current.id} onClick={() => onLook(f)}>
-              <Picture url={url} name={f.name} />
+              {similar ? <Own f={f} /> : <Picture url={url} name={f.name} />}
             </button>
             <input type="checkbox" checked={selected.has(String(f.id))} disabled={!f.removable} title={f.removable ? undefined : t("trash.protected")} aria-label={t("trash.pick", { name: f.name, folder: f.folder || "." })} onChange={() => onToggle(f)} />
           </li>

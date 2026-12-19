@@ -120,6 +120,8 @@ struct Inner {
     sampler: Mutex<Sampler>,
     storage: Mutex<Option<StorageTree>>,
     duplicates: Mutex<Option<Duplicates>>,
+    /// Images similaires : même forme de résultat, numéros distincts.
+    similar: Mutex<Option<Duplicates>>,
     /// Une recherche par application désinstallée (plusieurs à la suite), les plus récentes.
     leftovers: Mutex<Vec<LeftoverSearch>>,
     /// Dossier choisi pour l'analyse du stockage ; son chemin ne vient jamais de l'interface.
@@ -141,6 +143,14 @@ struct Inner {
 struct AppState(Arc<Inner>);
 
 impl Inner {
+    fn copies(&self, similar: bool) -> &Mutex<Option<Duplicates>> {
+        if similar {
+            &self.similar
+        } else {
+            &self.duplicates
+        }
+    }
+
     fn engine(&self) -> Res<&Engine> {
         self.engine
             .as_ref()
@@ -873,13 +883,14 @@ async fn storage_folder_files(
     .await
 }
 
-/// Doublons exacts (contenu identique), en lecture seule. Même verrou et même arrêt que l'analyse
+/// Doublons exacts (contenu identique), ou images qui se ressemblent, en lecture seule. Même verrou et même arrêt que l'analyse
 /// du stockage : une seule lecture intensive du disque à la fois.
 #[tauri::command]
 async fn duplicates_scan(
     app: AppHandle,
     state: State<'_, AppState>,
     target: StorageTarget,
+    similar: bool,
 ) -> Res<Option<DuplicateReport>> {
     let s = state.0.clone();
     if s.storage_running.swap(true, Ordering::SeqCst) {
@@ -895,7 +906,12 @@ async fn duplicates_scan(
         };
         let settings = s.settings();
         let mut last = std::time::Instant::now();
-        let mut found = find_duplicates(
+        let find = if similar {
+            cleanpeak_core::similar::find_similar
+        } else {
+            find_duplicates
+        };
+        let mut found = find(
             &root,
             cleanpeak_core::engine::random_id(),
             &|p| engine.personal_skipped(p, &settings),
@@ -912,7 +928,7 @@ async fn duplicates_scan(
         .map_err(|e| err("invalid", format!("dossier refusé : {e:?}")))?;
         found.check_removable(&|p| engine.personal_allowed(p));
         let report = found.report.clone();
-        *s.duplicates.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
+        *s.copies(similar).lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
         Ok(Some(report))
     })
     .await;
@@ -933,10 +949,14 @@ fn is_image(b: &[u8]) -> bool {
 
 /// Aperçu d'une image de la dernière recherche de doublons, désignée par son identifiant.
 #[tauri::command]
-async fn duplicates_preview(state: State<'_, AppState>, id: u32) -> Res<tauri::ipc::Response> {
+async fn duplicates_preview(
+    state: State<'_, AppState>,
+    id: u32,
+    similar: bool,
+) -> Res<tauri::ipc::Response> {
     let candidate = state
         .0
-        .duplicates
+        .copies(similar)
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
@@ -964,9 +984,13 @@ async fn duplicates_preview(state: State<'_, AppState>, id: u32) -> Res<tauri::i
 }
 
 #[tauri::command]
-fn duplicates_reveal(state: State<AppState>, id: u32) -> Res<()> {
+fn duplicates_reveal(state: State<AppState>, id: u32, similar: bool) -> Res<()> {
     let path = {
-        let g = state.0.duplicates.lock().unwrap_or_else(|e| e.into_inner());
+        let g = state
+            .0
+            .copies(similar)
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         g.as_ref()
             .and_then(|d| d.path(id))
             .ok_or_else(|| err("invalid", "élément inconnu"))?
@@ -980,6 +1004,7 @@ enum PersonalSource {
     /// Liste des plus gros fichiers.
     Largest,
     Duplicates,
+    Similar,
 }
 
 #[derive(Serialize)]
@@ -1027,8 +1052,9 @@ async fn personal_trash(
                     .collect();
                 (files, vec![])
             }
-            PersonalSource::Duplicates => {
-                let g = s.duplicates.lock().unwrap_or_else(|e| e.into_inner());
+            PersonalSource::Duplicates | PersonalSource::Similar => {
+                let similar = matches!(source, PersonalSource::Similar);
+                let g = s.copies(similar).lock().unwrap_or_else(|e| e.into_inner());
                 let d = g
                     .as_ref()
                     .filter(|d| d.report.scan_id == scan_id)
@@ -1850,6 +1876,7 @@ pub fn run() {
         sampler: Mutex::new(Sampler::new()),
         storage: Mutex::new(None),
         duplicates: Mutex::new(None),
+        similar: Mutex::new(None),
         leftovers: Mutex::new(vec![]),
         storage_picked: Mutex::new(None),
         storage_cancel: Arc::new(AtomicBool::new(false)),

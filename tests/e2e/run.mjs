@@ -5,6 +5,7 @@
 // DANGER : lance de vrais nettoyages du dossier temporaire. Refusé hors CI.
 //   APP_BIN=… NATIVE_DRIVER=… node tests/e2e/run.mjs
 
+import zlib from "node:zlib";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -205,6 +206,39 @@ function seed(name) {
   fs.utimesSync(p, old, old);
   return p;
 }
+/** Commande longue, suivie depuis la page : `invoke` a un délai trop court. */
+const long = async (cmd, args, what, ms) => {
+  await js("window.__c = null; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then(v => window.__c = { v }, e => window.__c = { err: e && e.message || String(e) })", [cmd, args]);
+  const r = await until(what, "return window.__c", [], ms);
+  if (r.err) throw new Error(`${cmd} → ${r.err}`);
+  return r.v;
+};
+
+/** PNG de synthèse (dégradé, disque, grain) ; `shift` décale un peu le sujet. */
+function photo(seed, shift, w = 600, h = 450) {
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const [u, v] = [(x * 400) / w, (y * 400) / w];
+      const inside = (u - (100 + seed * 90 + shift)) ** 2 + (v - (80 + seed * 50)) ** 2 < 3600;
+      const c = Math.min(255, Math.floor((inside ? 200 : u / 3) + ((x * 7919 + y * 104729 + ((x * y) % 97)) % 23)));
+      raw.set([c, Math.floor(c / (1 + seed)), 255 - c], y * (w * 3 + 1) + 1 + x * 3);
+    }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(zlib.crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  // Niveau 1 : le fichier dépasse la taille minimale de la recherche.
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(raw, { level: 1 })), chunk("IEND", Buffer.alloc(0))]);
+}
 /** Analyse, puis nettoie le SEUL fichier `name`. */
 async function cleanOne(name, mode) {
   const r = await invoke("scan_start");
@@ -375,12 +409,6 @@ async function common() {
 
 /** ClamAV réel : installation (Windows), base officielle, analyse, fichier d'essai EICAR détecté. */
 async function clam() {
-  const long = async (cmd, args, what, ms) => {
-    await js("window.__c = null; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then(v => window.__c = { v }, e => window.__c = { err: e && e.message || String(e) })", [cmd, args]);
-    const r = await until(what, "return window.__c", [], ms);
-    if (r.err) throw new Error(`${cmd} → ${r.err}`);
-    return r.v;
-  };
   const downloads = path.join(os.homedir(), "Downloads");
   const eicar = path.join(downloads, `${tag}-essai.com`);
   const sain = path.join(downloads, `${tag}-sain.txt`);
@@ -629,6 +657,26 @@ async function windows() {
     await shot("protection-systeme-liste");
     return `non lus ici : ${l.filter((x) => x.state === "unknown").map((x) => x.id).join(", ") || "aucun"}`;
   });
+  await test("Images similaires : deux photos proches réunies, une seule part à la Corbeille", async () => {
+    const dir = path.join(os.homedir(), "Pictures", `${tag}-photos`);
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      const names = ["a.png", "b.png", "autre.png"];
+      [[0, 0], [0, 4], [2, 0]].forEach(([seed, shift], i) => fs.writeFileSync(path.join(dir, names[i]), photo(seed, shift)));
+      const r = await long("duplicates_scan", { target: "home", similar: true }, "les images similaires", 120_000);
+      const g = r.groups.find((x) => x.files.some((f) => f.folder.includes(tag)));
+      assert(g, JSON.stringify(r).slice(0, 400));
+      const mine = g.files.filter((f) => f.folder.includes(tag));
+      assert(mine.map((f) => f.name).sort().join() === "a.png,b.png", JSON.stringify(g));
+      const all = await invoke("personal_trash", { source: "similar", scanId: r.scan_id, ids: g.files.map((f) => f.id) });
+      assert(all.gone.length === 0, "le dernier exemplaire est parti");
+      const one = await invoke("personal_trash", { source: "similar", scanId: r.scan_id, ids: [mine[1].id] });
+      assert(one.gone.length === 1 && fs.existsSync(path.join(dir, mine[0].name)) && !fs.existsSync(path.join(dir, mine[1].name)), JSON.stringify(one));
+      return `${r.total_groups} groupe(s)`;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
   await test("Doublons : un exemplaire à la Corbeille depuis l'écran, l'autre gardé", async () => {
     const dir = path.join(os.homedir(), `${tag}-doublons`);
     fs.mkdirSync(dir);
@@ -650,13 +698,13 @@ async function windows() {
       const bin = ps("(New-Object -ComObject Shell.Application).NameSpace(10).Items() | ForEach-Object { $_.ExtendedProperty('System.Recycle.DeletedFrom') + '|' + $_.Name }");
       // Le dernier exemplaire est refusé par le moteur, même demandé directement.
       fs.writeFileSync(b, data);
-      const r = await invoke("duplicates_scan", { target: "home" });
+      const r = await invoke("duplicates_scan", { target: "home", similar: false });
       const g = r.groups.find((x) => x.files.some((f) => f.name === "photo (1).jpg" && f.folder.endsWith(`${tag}-doublons`)));
       const out = await invoke("personal_trash", { source: "duplicates", scanId: r.scan_id, ids: g.files.map((f) => f.id) });
       assert(out.outcome.moved === 0 && out.outcome.skipped[0].reason === "last_copy", JSON.stringify(out));
       assert(fs.existsSync(a) && fs.existsSync(b), "dernier exemplaire touché");
       // Extension d'image mais pas une image ; dossier jamais choisi : refusés tous les deux.
-      await refused("duplicates_preview", { id: g.files[0].id }, "invalid");
+      await refused("duplicates_preview", { id: g.files[0].id, similar: false }, "invalid");
       await refused("storage_scan", { target: "picked" }, "invalid");
       await refused("personal_trash", { source: "duplicates", scanId: "perime", ids: [0] }, "plan_invalid");
       assert(bin.includes(`${tag}-doublons`), `absent de la Corbeille vue par Windows : ${bin.slice(0, 300)}`);

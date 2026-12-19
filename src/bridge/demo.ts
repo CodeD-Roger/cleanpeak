@@ -296,7 +296,7 @@ export const demo = {
           { id: 2, name: "installeur-jeu.iso", folder: "Downloads", size: 4.4 * 2 ** 30, modified: now() - 120 * DAY, removable: true },
         ]);
       case "duplicates_scan":
-        return r(demoDuplicates());
+        return r(_args?.similar ? ((d) => ({ ...d, scan_id: "demo-similar", groups: d.groups.filter((g) => /jpg$/.test(g.files[0]!.name)), total_groups: 1 }))(demoDuplicates()) : demoDuplicates());
       case "personal_trash":
         throw refused("la mise à la Corbeille");
       case "cleanup_execute":

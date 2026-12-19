@@ -204,11 +204,11 @@ describe("doublons et Corbeille", () => {
     cleanup();
     vi.restoreAllMocks();
   });
-  const f = (id: number, name: string, removable = true) => ({ id, name, folder: "Images", size: 10, modified: 1, removable });
+  const f = (id: number, name: string, removable = true, size = 10) => ({ id, name, folder: "Images", size, modified: 1, removable });
   const report = (): DuplicateReport => ({
     scan_id: "s1",
     root_display: "C:",
-    groups: [{ size: 10, files: [f(0, "a"), f(1, "b")] }, { size: 5, files: [f(2, "c"), f(3, "d", false), f(4, "e")] }],
+    groups: [{ size: 10, files: [f(0, "a"), f(1, "b")] }, { size: 5, files: [f(2, "c", true, 5), f(3, "d", false, 5), f(4, "e", true, 5)] }],
     wasted_bytes: 20,
     total_groups: 2,
     unreadable: 0,
@@ -255,7 +255,7 @@ describe("doublons et Corbeille", () => {
     expect(call).not.toHaveBeenCalled();
     group("x.jpg");
     await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
-    expect(call).toHaveBeenCalledWith(0);
+    expect(call).toHaveBeenCalledWith(0, false);
     expect(document.querySelector(".dp-big img")).toBeNull();
     group("c");
     expect(call).toHaveBeenCalledTimes(1);
@@ -307,6 +307,20 @@ describe("doublons et Corbeille", () => {
     expect(level.crumbs[0].files).toBe(4);
   });
 
+  it("images similaires : envoyées avec leur propre analyse, une image toujours gardée, chacune son aperçu", async () => {
+    const preview = vi.spyOn(api, "duplicatesPreview").mockRejectedValue(new Error("illisible"));
+    const call = vi.spyOn(api, "personalTrash").mockRejectedValue(new Error("stop"));
+    const r = { ...report(), scan_id: "sim1", groups: [{ size: 30, files: [f(0, "x.jpg", true, 30), f(1, "y.jpg", true, 20)] }], total_groups: 1 };
+    mount(<Host>{(run) => <ClutterManager scanId="l0" files={[]} dups={report()} similar={r} active="similar" onActive={() => {}} run={run} onGone={() => {}} />}</Host>);
+    await waitFor(() => expect(preview).toHaveBeenCalledWith(1, true));
+    fireEvent.click(box("x.jpg"));
+    fireEvent.click(box("y.jpg"));
+    expect([box("x.jpg").checked, box("y.jpg").checked].filter(Boolean)).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText("Sélectionner :"), { target: { value: "smart" } });
+    fireEvent.click(screen.getAllByText("Mettre à la Corbeille")[0]!);
+    fireEvent.click(screen.getAllByText("Mettre à la Corbeille").at(-1)!);
+    await waitFor(() => expect(call).toHaveBeenCalledWith("similar", "sim1", [1]));
+  });
   it("withoutFiles : un groupe à un seul exemplaire disparaît, la place gagnée suit", () => {
     const r = withoutFiles(report(), [1, 4]);
     expect(r.groups.map((g) => g.files.length)).toEqual([2]);

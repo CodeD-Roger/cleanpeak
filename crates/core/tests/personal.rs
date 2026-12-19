@@ -302,3 +302,59 @@ fn a_folder_replaced_by_a_link_is_not_followed() {
     let (files, partial) = tree.folder_files(1, false).unwrap();
     assert!(files.is_empty() && partial);
 }
+
+/// Photo de synthèse : un dégradé et un disque. `shift` décale le sujet, `light` éclaircit.
+fn photo(p: &Path, seed: u32, shift: u32, light: u8, side: u32) {
+    let img = image::RgbImage::from_fn(side, side * 3 / 4, |x, y| {
+        let (u, v) = (x * 400 / side, y * 400 / side);
+        let (cx, cy) = (100 + seed * 90 + shift, 80 + seed * 50);
+        let inside = u.abs_diff(cx).pow(2) + v.abs_diff(cy).pow(2) < 3600;
+        // Grain : sans lui, le fichier pèserait moins que la taille minimale.
+        let grain = ((x * 7919 + y * 104_729) % 23) as u8;
+        let base = if inside { 200 } else { (u / 3) as u8 };
+        let c = base.saturating_add(light).saturating_add(grain);
+        image::Rgb([c, c / (1 + seed as u8), 255 - c])
+    });
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    img.save(p).unwrap();
+}
+
+#[test]
+fn similar_images_are_grouped_and_one_is_always_kept() {
+    let e = env();
+    let h = &e.home;
+    photo(&h.join("a1.png"), 0, 0, 0, 900);
+    photo(&h.join("rafale/a2.png"), 0, 4, 3, 900);
+    photo(&h.join("a3-petite.png"), 0, 0, 0, 600);
+    photo(&h.join("autre.png"), 2, 0, 0, 900);
+    std::fs::copy(h.join("a1.png"), h.join("a1 - copie.png")).unwrap();
+    photo(&e.system.join("a4.png"), 0, 2, 0, 900);
+    // Illisible ou unie : jamais rapprochée.
+    put(&h.join("x.jpg"), 1, SIZE);
+    put(&h.join("y.jpg"), 2, SIZE);
+    let find = |cancel| {
+        cleanpeak_core::similar::find_similar(
+            h,
+            "s1".into(),
+            &|p| p.starts_with(&e.system),
+            &AtomicBool::new(cancel),
+            &mut |_, _| {},
+        )
+        .unwrap()
+    };
+    let d = find(false);
+    assert_eq!(d.report.total_groups, 1, "{:?}", d.report);
+    let files = &d.report.groups[0].files;
+    // Trois images : la copie exacte relève des doublons.
+    assert_eq!(files.len(), 3, "{files:?}");
+    assert!(files.windows(2).all(|w| w[0].size >= w[1].size));
+    assert!(!files
+        .iter()
+        .any(|f| f.name == "autre.png" || f.name == "a4.png"));
+    assert_eq!(d.report.wasted_bytes, files[1].size + files[2].size);
+    let all: Vec<u32> = files.iter().map(|f| f.id).collect();
+    let (ok, refused) = d.select(&all).unwrap();
+    assert!(ok.is_empty() && refused.len() == 3);
+    assert_eq!(d.select(&all[1..]).unwrap().0.len(), 2);
+    assert!(find(true).report.cancelled);
+}

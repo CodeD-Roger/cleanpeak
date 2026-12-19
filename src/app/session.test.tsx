@@ -55,5 +55,5 @@ it("Entretien → Examiner reprend les sources, y compris au retour d’un exame
   expect(container.querySelector(`${view} .scg-applications .scg-review`)).toBeTruthy();
   expect(cleanupScan).toHaveBeenCalledTimes(1);
   expect(storage).toHaveBeenCalledTimes(1);
-  expect(duplicates).toHaveBeenCalledTimes(1);
+  expect(duplicates).toHaveBeenCalledTimes(2);
 });

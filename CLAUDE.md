@@ -1189,7 +1189,9 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
   site d'origine ; Entretien intelligent « Exécuter » = nettoyage + éléments cassés (cochés) + mises à jour (à cocher) ; état des disques et usure de
   batterie (`platform/src/hardware.rs`) dans l'Assistant ; alertes Windows (`watch.rs`, seulement si le menu de l'horloge est activé).
 - « Ignorer » depuis les résultats de Nettoyage (`candidate_ignore`, 200 fichiers au plus, va dans les exclusions de Réglages).
-- Reste : sauvegardes iOS et images disque, images similaires, broyeur, sons. Cloud bloqué (comptes développeur).
+- Images similaires (`core/src/similar.rs`, 6 000 images les plus récentes au plus, JPEG/PNG/WebP/BMP, pas le HEIC) : même résultat et mêmes
+  garde-fous que les doublons ; commandes `duplicates_*` avec `similar: true`.
+- Reste : sauvegardes iOS, broyeur, sons. Cloud bloqué (comptes développeur).
 - Ajouter une commande IPC = `lib.rs` (fonction + `generate_handler!`), `build.rs`, `capabilities/default.json`, `api.ts`, `types.ts`, `demo.ts`,
   `fr.ts` + `en.ts`, scénario dans `tests/e2e/run.mjs`.
 - Piège : relancer la CI sur la même branche ANNULE le run en cours (`concurrency`).

@@ -374,7 +374,7 @@ export interface FolderFiles {
 export interface DuplicateReport {
   scan_id: string;
   root_display: string;
-  /** `size` : un exemplaire. `files` : du plus ancien au plus récent. */
+  /** `size` : un exemplaire. `files` : celui à garder d'abord (le plus ancien ; images similaires : la plus lourde). */
   groups: { size: number; files: FileView[] }[];
   wasted_bytes: number;
   total_groups: number;

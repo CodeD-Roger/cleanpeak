@@ -11,6 +11,7 @@ pub mod quarantine;
 pub mod rules;
 pub mod safefs;
 pub mod scan;
+pub mod similar;
 pub mod storage;
 
 pub use engine::{Engine, EngineError, Settings};

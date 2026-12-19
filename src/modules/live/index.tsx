@@ -15,7 +15,7 @@ import { formatBytes, formatNumber } from "../../lib/format";
 import { AppsManager, hasLeftovers, LeftoversManager, UpdatesManager } from "../AppsManager";
 import { useFolder } from "./folder";
 import { adjustedLevel, afterGone, afterTrash } from "./storageChanges";
-import { ClutterManager } from "../ClutterManager";
+import { ClutterManager, type ClutterSource } from "../ClutterManager";
 import { maintenanceJob, PerformanceManager, recommended, type PerformanceData } from "../PerformanceManager";
 import { Storage } from "../Storage";
 import { Board, type BoardCard } from "./Board";
@@ -240,7 +240,7 @@ export function ClutterLive() {
   const { target, menu } = useFolder();
   const current = useAnalysis(analyses.myclutter);
   const { load, stop } = clutter(analyses, target, t, locale, current.s === "results");
-  const gone = (source: "largest" | "duplicates" | "downloads", ids: number[]) => {
+  const gone = (source: ClutterSource, ids: number[]) => {
     if (!ids.length || current.s !== "results" || current.data !== analyses.myclutter.data) return;
     const next = afterTrash(current.data, source, ids);
     analyses.myclutter.update(() => next);
@@ -273,6 +273,7 @@ export function ClutterLive() {
           scanId={d.summary.scan_id}
           files={d.files}
           dups={d.dups}
+          similar={d.similar}
           downloads={d.downloads}
           active={key}
           onActive={ctl.show}
@@ -307,6 +308,15 @@ export function ClutterLive() {
                 actions: [{ label: t("cm.card.review"), onClick: () => review("dups") }],
               }
             : null,
+          d.similar && d.similar.total_groups > 0
+            ? {
+                id: "similar",
+                title: t(pl("cm.live.mc.similar", d.similar.total_groups), { count: formatNumber(d.similar.total_groups, locale) }),
+                text: t("cm.live.mc.similarText"),
+                icons: [art("similar-files")],
+                actions: [{ label: t("cm.card.review"), onClick: () => review("similar") }],
+              }
+            : null,
           d.downloads && d.downloads.files.length > 0
             ? {
                 id: "downloads",
@@ -325,7 +335,7 @@ export function ClutterLive() {
             title={t(analyses.target === "picked" ? "cm.live.mc.picked" : "cm.live.mc.title", { folder: s.root_display.split(/[\\/]/).pop() || s.root_display, count: formatNumber(s.files, locale), size: formatBytes(s.total_bytes, locale) })}
             action={{ label: t("cm.live.mc.review"), onClick: () => review("all") }}
             cards={cards.filter((c) => c !== null)}
-            note={s.cancelled ? t("storage.cancelled") : d.downloadsError ? t("cm.mc.downloadsError", { message: d.downloadsError }) : d.dups?.cancelled ? t("dup.cancelled") : s.truncated || d.dups?.truncated ? t("storage.truncated") : d.dups?.total_groups === 0 ? t("dup.none") : null}
+            note={s.cancelled ? t("storage.cancelled") : d.downloadsError ? t("cm.mc.downloadsError", { message: d.downloadsError }) : d.dups?.cancelled ? t("dup.cancelled") : d.similar?.cancelled ? t("sim.cancelled") : s.truncated || d.dups?.truncated ? t("storage.truncated") : d.dups?.total_groups === 0 ? t("dup.none") : null}
           />
         );
       }}
