@@ -158,10 +158,10 @@ export function Vpn() {
       {provider?.level === "open" && <p className="vpn-note">{txt("Le pilotage complet n’est pas disponible pour cette application sur ce système.", "Full control is unavailable for this app on this system.")}</p>}
     </div>
     {provider?.level === "open" ? <ScanButton module="protection" className="vpn-start" label={txt(`Ouvrir ${provider.name}`, `Open ${provider.name}`)} disabled={demo || !provider.can_open || busy} reason={!provider.can_open ? txt("Exécutable officiel introuvable", "Official executable not found") : undefined} onClick={() => void action(true)}/> :
-      <ScanButton module="protection" className="vpn-start" label={connected ? txt("Arrêter", "Stop") : txt("Démarrer", "Start")} disabled={!canAct} onClick={() => void action()} live={!connected} reason={!provider ? txt("Non installé", "Not installed") : demo ? txt("Mode démo", "Demo mode") : undefined} />}
+      <ScanButton module="protection" className="vpn-start" label={connected ? txt("Arrêter", "Stop") : txt("Démarrer", "Start")} disabled={!canAct} onClick={() => void action()} live={!connected} reason={!provider ? txt("Non installé", "Not installed") : undefined} />}
     {sheet === "providers" && <Sheet title={txt("Ton fournisseur VPN", "Your VPN provider")} close={() => setSheet(null)}>
       <p>{txt("Le compte se configure dans l’application du fournisseur.", "Set up your account in the provider’s app.")}</p>
-      <div className="vpn-options">{providers?.map(p => <button type="button" key={p.id} disabled={p.level === "absent"} onClick={() => choose(p)}><span>{p.name}</span><small>{p.level === "control" ? txt("Pilotable", "Controllable") : p.level === "open" ? txt("Détecté seulement", "Detected only") : txt("Non installé", "Not installed")}</small></button>)}</div>
+      <div className="vpn-options" tabIndex={0}>{providers?.map(p => <button type="button" key={p.id} disabled={p.level === "absent"} onClick={() => choose(p)}><span>{p.name}</span><small>{p.level === "control" ? txt("Pilotable", "Controllable") : p.level === "open" ? txt("Détecté seulement", "Detected only") : txt("Non installé", "Not installed")}</small></button>)}</div>
     </Sheet>}
     {sheet === "locations" && <Sheet title={txt("Sélecteur d’emplacement", "Location selector")} close={() => setSheet(null)}>
       <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={txt("Rechercher", "Search")} aria-label={txt("Rechercher un emplacement", "Search locations")}/>

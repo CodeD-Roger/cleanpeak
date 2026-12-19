@@ -38,3 +38,4 @@
 .vpn-blue-glass { opacity: 0; transition: opacity 1s; }
 .vpn-on .vpn-blue-glass { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .vpn-blue-glass { transition: none; } }
+.vpn-copy { max-height: calc(100% - 573 * var(--u)); overflow-y: auto; scrollbar-width: thin; }
