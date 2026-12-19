@@ -22,7 +22,7 @@ export type Route =
   | "storage"
   | "spacelens"
   | "cloud"
-  | "tools"
+  | "battery"
   | "activity"
   | "assistant"
   | "monitor"

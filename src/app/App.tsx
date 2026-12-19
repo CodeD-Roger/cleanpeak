@@ -1,4 +1,5 @@
 import { LINKS, type Link } from "../modules/assistant/chat";
+import { BatteryView } from "../modules/battery";
 import { AssistantView } from "../modules/assistant";
 import "./shell.css";
 import { Activity, Sparkles, Archive, FlaskConical, Settings2, TriangleAlert } from "lucide-react";
@@ -18,7 +19,7 @@ import { Monitor } from "../modules/Monitor";
 // Protection, Performances, Applications, Mes fichiers inutiles et Télescope : accueil modèle, puis
 // écran branché sur le moteur (src/modules/live). Les vues `*-peak/` de la Vague 3, sans pilote,
 // restent sur disque, plus montées (règle projet : ne rien supprimer sans accord).
-import { ActivityView, ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from "../modules/live";
+import { ActivityView, ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive } from "../modules/live";
 import { Recovery } from "../modules/Recovery";
 import { Settings } from "../modules/Settings";
 import { Sidebar } from "./Sidebar";
@@ -226,7 +227,7 @@ function ShellInner() {
     storage: <ClutterLive />,
     spacelens: <SpaceLensLive />,
     cloud: <SoonIntroView module="cloud" />,
-    tools: <ToolsView />,
+    battery: <BatteryView />,
     activity: <ActivityView />,
     assistant: <AssistantView request={request} />,
     monitor: <Monitor />,

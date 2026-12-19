@@ -17,7 +17,8 @@ import { maintenanceJob, PerformanceManager } from "../PerformanceManager";
 import { SystemSheet, reviewable } from "../moonlock/Guide";
 import { ScanConfig, TypeMenu, readPrefs } from "../moonlock/ScanType";
 import { HABITS, SETTINGS } from "../moonlock/guides";
-import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive, ToolsView } from ".";
+import { ApplicationsLive, ClutterLive, PerformanceLive, ProtectionLive, SpaceLensLive } from ".";
+import { WindowsPanels } from "../WindowsPanels";
 
 const info = (on: boolean): AppInfo => ({
   version: "t",
@@ -98,14 +99,14 @@ describe("modules branchés sur le moteur", () => {
     expect(cancel).not.toHaveBeenCalled();
   });
 
-  it("Mes outils ouvre chaque panneau Windows, et les désactive ailleurs", () => {
+  it("Réglages ouvre chaque panneau Windows, et les désactive ailleurs", () => {
     const open = vi.spyOn(api, "openPanel").mockResolvedValue(undefined);
-    const v = mount(<ToolsView />);
+    const v = mount(<WindowsPanels />);
     for (const n of ["Stockage", "Corbeille", "Applications installées", "Applications au démarrage", "Sécurité Windows"])
       fireEvent.click(screen.getByRole("button", { name: n }));
     expect(open.mock.calls.flat()).toEqual(["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security"]);
     v.unmount();
-    mount(<ToolsView />, false);
+    mount(<WindowsPanels />, false);
     expect((screen.getByRole("button", { name: "Corbeille" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

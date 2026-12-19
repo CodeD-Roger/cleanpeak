@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- Dessinée au style de activity.svg : blanc, opacité de haut en bas, socle, motif évidé. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".4"/>
+    </linearGradient>
+    <mask id="m">
+      <rect width="48" height="48" fill="#fff"/>
+      <path d="M23.5 11l-7 10.5h5.5l-1.500 7.500 7.500-10.500h-5.500z" fill="#000" fill-opacity=".62"/>
+    </mask>
+  </defs>
+  <path d="M11 6h22a7 7 0 0 1 7 7v1.500h1.500a2.500 2.500 0 0 1 2.500 2.500v6a2.500 2.500 0 0 1-2.500 2.500H40V27a7 7 0 0 1-7 7H11a7 7 0 0 1-7-7V13a7 7 0 0 1 7-7z" fill="url(#g)" mask="url(#m)"/>
+  <rect x="4" y="37" width="36" height="5" rx="2.5" fill="#fff" fill-opacity=".6"/>
+</svg>

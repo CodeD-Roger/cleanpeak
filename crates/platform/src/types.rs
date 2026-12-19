@@ -166,6 +166,7 @@ pub enum SystemPanel {
     WindowsSecurity,
     StorageSettings,
     RecycleBin,
+    BatteryUsage,
     WindowsUpdate,
 }
 

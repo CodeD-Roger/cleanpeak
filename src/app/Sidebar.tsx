@@ -2,7 +2,7 @@ import { LayoutDashboard, ScanLine, ShieldCheck, GraduationCap, Globe } from "lu
 import { useMoonlockNavigation, type MoonlockTool } from "../modules/moonlock/navigation";
 // Barre latérale modèle — d'après le kit presse officiel (smartCare.intro.jpg,
 // 2026-12-18) : Smart Care, Cleanup, Protection, Performance, Applications, My Clutter, Space Lens,
-// Cloud Cleanup ; en bas, My Tools et My Activity. Pas de logo ni de titre de groupe. L'Assistant
+// Cloud Cleanup ; en bas, Batterie et My Activity. Pas de logo ni de titre de groupe. L'Assistant
 // vient de la démonstration de 20 min (17 min 46 s), tout en bas de la barre.
 //
 // Deux états (src/peak/chrome.tsx) : déployée sur l'accueil d'un module, rail d'icônes pendant
@@ -10,13 +10,16 @@ import { useMoonlockNavigation, type MoonlockTool } from "../modules/moonlock/na
 // actif (`Active=On`), blanche translucide sinon (`Active=Off`). Une entrée sans moteur Windows
 // reste visible, annoncée « Bientôt disponible » et sans action.
 
-import { Fragment, type CSSProperties } from "react";
+import { Fragment, useEffect, type CSSProperties } from "react";
+import { api } from "../bridge/api";
+import { useAnalysis } from "./analyses";
 import { useI18n, type T } from "../i18n";
 import { useStore, type Route } from "./store";
 import { useUnseen, working, type Unseen } from "./activity";
 import { useChromes } from "../peak/chrome";
 import { sidebarIcon } from "../peak/modules";
 import assistantIcon from "../peak/assets/sidebar/assistant.svg";
+import batteryIcon from "../peak/assets/sidebar/battery.svg";
 import activityIcon from "../peak/assets/sidebar/activity.svg";
 
 interface Entry {
@@ -46,7 +49,8 @@ export const MODULES: Entry[] = [
 const TINT: Partial<Record<Route, string>> = { home: "#fc6ce4", cleanup: "#7dfc7d", security: "#ff5c9a", startup: "#fccc6c", apps: "#6cb4fc", storage: "#6ce4fc", spacelens: "#a98bff" };
 
 export const FOOT: Entry[] = [
-  { key: "menu.peak.toolbox", slug: "tools", route: "tools" },
+  // Portables seulement (remplace « Mes outils », dont les raccourcis sont dans Réglages).
+  { key: "bt.title", icon: batteryIcon, route: "battery" },
   // Journal réel des analyses, nettoyages et restaurations.
   { key: "cm.menu.myActivity", icon: activityIcon, route: "activity", also: ["recovery"] },
   { key: "as.title", icon: assistantIcon, route: "assistant" },
@@ -101,7 +105,14 @@ function Item({ e, t, unseen }: { e: Entry; t: T; unseen: Unseen }) {
 
 export function Sidebar() {
   const { t, locale } = useI18n();
-  const { route } = useStore();
+  const { route, analyses, info, demo } = useStore();
+  const battery = useAnalysis(analyses.battery);
+  const windows = demo || info.capabilities.os === "windows";
+  useEffect(() => {
+    if (windows) analyses.battery.start(api.batteryStatus);
+  }, [windows, analyses]);
+  // Lecture en échec : l'entrée reste, son écran dit pourquoi.
+  const laptop = battery.s === "error" || !!analyses.battery.data?.cells.length;
   const unseen = useUnseen(useChromes(), route);
   const moon = useMoonlockNavigation();
   const expanded = route === "security";
@@ -132,7 +143,7 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="cp-foot">
-        {FOOT.map((e) => (
+        {FOOT.filter((e) => e.route !== "battery" || laptop).map((e) => (
           <Item key={e.key} e={e} t={t} unseen={unseen} />
         ))}
       </div>

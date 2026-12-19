@@ -27,7 +27,7 @@ export const ROUTE_MODULE: Record<Route, PeakModule> = {
   storage: "myclutter",
   spacelens: "spacelens",
   cloud: "cloud",
-  tools: "tools",
+  battery: "tools",
   attachments: "cleanup",
   trash: "cleanup",
   threats: "protection",

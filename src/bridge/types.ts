@@ -323,7 +323,8 @@ export type SystemPanel =
   | "startup_apps"
   | "windows_security"
   | "storage_settings"
-  | "recycle_bin";
+  | "recycle_bin"
+  | "battery_usage";
 
 export interface StorageSummary {
   scan_id: string;
@@ -562,4 +563,33 @@ export interface AiReply {
   stopped: boolean;
   /** Longueur maximale atteinte. */
   cut: boolean;
+}
+
+// ---- Batterie. `null` : le pilote ne donne pas cette valeur.
+export interface BatteryCell {
+  percent: number | null;
+  charging: boolean | null;
+  on_ac: boolean | null;
+  remaining_mwh: number | null;
+  full_mwh: number | null;
+  design_mwh: number | null;
+  /** Part de la capacité d'origine (0 à 100). */
+  health: number | null;
+  cycles: number | null;
+  /** Positive en charge, négative en décharge. */
+  rate_mw: number | null;
+}
+export type ChargeLimit = 60 | 80 | 100;
+export interface BatteryStatus {
+  /** Vide : PC fixe. */
+  cells: BatteryCell[];
+  maker: string | null;
+  /** `unsupported` : fabricant sans moyen connu. `unavailable` : pilote muet, voir `detail`. */
+  limit: "available" | "unsupported" | "unavailable";
+  detail: string | null;
+  /** Dernière limite donnée par CleanPeak : le portable ne sait pas dire la sienne. */
+  chosen: ChargeLimit | null;
+  /** Charge complète demandée une fois, puis retour à `chosen`. */
+  full_once: boolean;
+  reapply_error: string | null;
 }
