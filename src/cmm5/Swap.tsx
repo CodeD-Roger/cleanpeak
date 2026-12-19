@@ -11,6 +11,8 @@
 // L'écran sortant reste monté (inerte) le temps de sa sortie. Sans animations (mouvement réduit,
 // environnement de test), le changement est immédiat.
 
+import { Disc3D } from "./hero3d/Disc3D";
+import "./hero3d/hero3d.css";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ticker, useReducedMotion } from "../motion-engine";
 import { HeroImage, type HeroModule } from "../components/HeroImage";
@@ -172,9 +174,16 @@ export function ScanHero({ module, className = "" }: { module: HeroModule; class
   }, []);
   return (
     <div className={`sw-hero ${className}`} data-morph aria-hidden="true">
-      <div className="sw-rock">
-        <HeroImage module={module} state={state} size={290} />
-      </div>
+      {module === "cleanup" ? (
+        // Vrai disque 3D : la bascule vient de la scène elle-même, pas d'une image inclinée en CSS.
+        <div className="sw-3d">
+          <Disc3D fallback={<div className="sw-rock"><HeroImage module={module} state={state} size={290} /></div>} />
+        </div>
+      ) : (
+        <div className="sw-rock">
+          <HeroImage module={module} state={state} size={290} />
+        </div>
+      )}
     </div>
   );
 }

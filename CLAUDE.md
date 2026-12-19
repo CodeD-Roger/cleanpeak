@@ -1131,3 +1131,14 @@ Image 1080p 60 i/s ; planches : `~/atelier/projet-nettoyeur/2026-12-18-videos-yo
 - **Publiée : v0.2.51** (18/12 22:31 UTC, run main 50399588768 vert : Windows et Linux bout en bout). Fusion de `animations-video` après revue Codex (`e2e-out/final/revue.md`, non suivi). À tester par CodeD-Roger.
 - **Publiée : v0.2.54** (18/12 23:34 UTC, run main 50409835810 vert) = mémoire des analyses (`src/app/analyses.ts`, Codex) + rond de chargement commun `src/components/Spin.tsx` (l'ancien `cm-spin` ne faisait que 270° : saut de 90° par tour). Suite : mission VPN prête pour Codex (`~/atelier/projet-nettoyeur/2026-12-18-vpn/lance.sh`), à lancer à 1 h 42 (heure de Paris) quand sa limite revient.
 - **Publiée : v0.2.55** (18/12 23:58 UTC, run 50412725528 vert) : analyse antivirus gardée hors de l'écran (`src/modules/moonlock/antivirus.ts`, `analyses.antivirus`) ; écran ouvert d'un module mémorisé (`Analysis.view`).
+
+## Disque 3D de Nettoyage (2026-12-19, branche `disque-3d`)
+Demande de CodeD-Roger : pendant l'analyse de Nettoyage, sentir une vraie 3D (avant : image plate inclinée en CSS).
+`src/cmm5/hero3d/` : `disc.ts` = WebGL 2 brut, lancer de rayons sur formes analytiques (disque de verre épais bombé,
+pastille percée), réfraction réelle dans l'épaisseur + teinte selon la distance parcourue, reflets d'un studio fixe (ils
+glissent quand le disque bascule), fresnel, filet blanc sur la tranche ; `motion.ts` = précession relevée sur la
+démonstration (3 min 37 s), testée ; `Disc3D.tsx` = repli sur l'image fixe (pas de WebGL 2, contexte perdu, niveau
+`low`, mouvement réduit). Branché dans `ScanHero` pour `cleanup` seulement. Références : `e2e-out/disque-ref/` (dépôt
+principal) ; captures et planches : `~/atelier/projet-nettoyeur/2026-12-19-disque-3d/` (`cap.sh <nom> <instants ms>`).
+Piège : sous SwiftShader une image prend plusieurs secondes, les captures montrent l'instant PRÉCÉDENT si on n'attend
+pas ≥ 7 s ; `window.__T` (dev seulement) fige l'instant du mouvement. Fluidité à juger sur le vrai PC.
