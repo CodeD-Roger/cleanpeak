@@ -608,3 +608,5 @@
   stroke-width: 1.5;
   filter: drop-shadow(0 6px 10px #14164a99);
 }
+.ml-tools-error { position: absolute; top: 45px; left: 20px; right: 20px; z-index: 4; color: #ffcfcc; }
+.ml-tools-loading { position: absolute; inset: 45% 0 auto; text-align: center; }

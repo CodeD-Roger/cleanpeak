@@ -1,3 +1,5 @@
+import { LayoutDashboard, ScanLine, ShieldCheck, GraduationCap, Globe } from "lucide-react";
+import { useMoonlockNavigation, type MoonlockTool } from "../modules/moonlock/navigation";
 // Barre latérale CleanMyMac 5 — d'après le kit presse officiel (cmm.smartCare.intro.jpg,
 // 2026-12-18) : Smart Care, Cleanup, Protection, Performance, Applications, My Clutter, Space Lens,
 // Cloud Cleanup ; en bas, My Tools et My Activity. Pas de logo ni de titre de groupe. L'Assistant
@@ -8,7 +10,7 @@
 // actif (`Active=On`), blanche translucide sinon (`Active=Off`). Une entrée sans moteur Windows
 // reste visible, annoncée « Bientôt disponible » et sans action.
 
-import type { CSSProperties } from "react";
+import { Fragment, type CSSProperties } from "react";
 import { useI18n, type T } from "../i18n";
 import { useStore, type Route } from "./store";
 import { useChromeOf } from "../cmm5/chrome";
@@ -49,6 +51,7 @@ export const FOOT: Entry[] = [
 function Item({ e, t }: { e: Entry; t: T }) {
   const { route, go } = useStore();
   const chrome = useChromeOf(route);
+  const moon = useMoonlockNavigation();
   const label = t(e.key);
   const active = e.route != null && (route === e.route || !!e.also?.includes(route));
   const src = e.icon ?? (e.slug ? sidebarIcon(e.slug, active) : undefined);
@@ -69,7 +72,9 @@ function Item({ e, t }: { e: Entry; t: T }) {
       className={`cp-item${active ? " active" : ""}`}
       aria-current={active ? "page" : undefined}
       title={label}
-      onClick={() => go(e.route!)}
+      aria-expanded={e.route === "security" ? active : undefined}
+      aria-controls={e.route === "security" ? "protection-tools" : undefined}
+      onClick={() => { if (e.route === "security" && active && !moon.busy) moon.show(null); go(e.route!); }}
     >
       {icon}
       <span className="cp-label">{label}</span>
@@ -85,12 +90,34 @@ function Item({ e, t }: { e: Entry; t: T }) {
 }
 
 export function Sidebar() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { route } = useStore();
+  const moon = useMoonlockNavigation();
+  const expanded = route === "security";
+  const entries = [
+    ["dash", "Tableau de bord", "Dashboard", LayoutDashboard],
+    ["scanner", "Détecteur de logiciels malveillants", "Malware scanner", ScanLine],
+    ["system", "Protection du système", "System protection", ShieldCheck],
+    ["coach", "Coach sécurité", "Security coach", GraduationCap],
+    ["vpn", "VPN", "VPN", Globe],
+  ] as const;
   return (
-    <aside className="cp-side">
+    <aside className={`cp-side${expanded ? " cp-protection-open" : ""}`}>
       <nav className="cp-nav" aria-label={t("app.name")}>
         {MODULES.map((e) => (
-          <Item key={e.key} e={e} t={t} />
+          <Fragment key={e.key}>
+          <Item e={e} t={t} />
+          {e.route === "security" && <div id="protection-tools" className={`cp-submenu${expanded ? " expanded" : ""}`} inert={!expanded} aria-hidden={!expanded}>
+            <div>{entries.map(([key, fr, en, Icon]) => {
+              const active = moon.tool === key || (key === "system" && moon.tool === "systemList") || (key === "coach" && moon.tool === "coachList");
+              const label = locale === "fr" ? fr : en;
+              return <button key={key} type="button" className={`cp-item cp-subitem${active ? " active" : ""}`} title={label} aria-label={label} aria-current={active ? "page" : undefined} disabled={moon.busy} onClick={() => moon.show(key as MoonlockTool)}>
+                <Icon className="cp-icon" aria-hidden="true"/><span className="cp-label">{label}</span>
+                {active && <span className={`cp-dot cm-badge-${moon.busy ? "progress" : "ready"}`} aria-hidden="true"/>}
+              </button>;
+            })}</div>
+          </div>}
+          </Fragment>
         ))}
       </nav>
       <div className="cp-foot">

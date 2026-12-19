@@ -1159,6 +1159,45 @@ async fn security_status() -> Res<SecurityStatus> {
 }
 
 #[tauri::command]
+async fn vpn_list() -> Res<Vec<cleanpeak_platform::vpn::Provider>> {
+    blocking(move || cleanpeak_platform::vpn::list().map_err(|e| err("vpn", e))).await
+}
+
+#[tauri::command]
+async fn vpn_locations(id: String) -> Res<Vec<cleanpeak_platform::vpn::Location>> {
+    blocking(move || cleanpeak_platform::vpn::locations(&id).map_err(|e| err("vpn", e))).await
+}
+
+#[tauri::command]
+async fn vpn_status(id: String, location: Option<String>) -> Res<cleanpeak_platform::vpn::Status> {
+    blocking(move || {
+        cleanpeak_platform::vpn::status(&id, location.as_deref()).map_err(|e| err("vpn", e))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn vpn_connect(id: String, location: Option<String>) -> Res<()> {
+    blocking(move || {
+        cleanpeak_platform::vpn::change(&id, location.as_deref(), true).map_err(|e| err("vpn", e))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn vpn_disconnect(id: String, location: Option<String>) -> Res<()> {
+    blocking(move || {
+        cleanpeak_platform::vpn::change(&id, location.as_deref(), false).map_err(|e| err("vpn", e))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn vpn_open(id: String) -> Res<()> {
+    blocking(move || cleanpeak_platform::vpn::open(&id).map_err(|e| err("vpn", e))).await
+}
+
+#[tauri::command]
 async fn hardening_check() -> Res<Vec<cleanpeak_platform::hardening::Setting>> {
     if !cfg!(windows) {
         return Err(platform_err(PlatformError::Unsupported));
@@ -1655,6 +1694,12 @@ pub fn run() {
             registry_backups_reveal,
             startup_list,
             startup_set_enabled,
+            vpn_list,
+            vpn_status,
+            vpn_locations,
+            vpn_connect,
+            vpn_disconnect,
+            vpn_open,
             hardening_check,
             hardening_open,
             privacy_permissions,

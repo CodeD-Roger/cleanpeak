@@ -482,3 +482,24 @@
   font-weight: 400;
   opacity: .85;
 }
+
+/* Outils Protection dans la même colonne. La hauteur libérée par les lignes principales
+   garde le pied visible, y compris à 980 × 640. En rail, icônes et titres accessibles. */
+.cp-submenu { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 260ms ease, opacity 180ms ease; }
+.cp-submenu.expanded { grid-template-rows: 1fr; opacity: 1; }
+.cp-submenu > div { overflow: hidden; min-height: 0; }
+.cp-protection-open .cp-nav > .cp-item, .cp-protection-open .cp-nav > :is(button) { height: calc(41 * var(--pt)); }
+.cp-protection-open .cp-nav > .cp-item::before { height: calc(38 * var(--pt)); }
+.cp-protection-open .cp-nav { padding-top: calc(55 * var(--pt)); }
+.cp-subitem { height: calc(31 * var(--pt)); font-size: calc(12 * var(--pt)); font-weight: 400; }
+.cp-subitem .cp-icon { width: calc(16 * var(--pt)); height: calc(16 * var(--pt)); margin-left: calc(49 * var(--pt)); opacity: .8; }
+.cp-subitem .cp-label { margin-left: calc(13 * var(--pt)); white-space: normal; line-height: 1.15; max-width: calc(157 * var(--pt)); }
+.cp-subitem::before { left: calc(35 * var(--pt)); width: calc(211 * var(--pt)); height: calc(29 * var(--pt)); border-radius: calc(8 * var(--pt)); }
+.cp-subitem:disabled { opacity: .5; cursor: wait; }
+.cm-railed .cp-subitem .cp-icon { margin-left: calc(41 * var(--pt)); }
+.cm-railed .cp-subitem::before { left: calc(31 * var(--pt)); width: calc(36 * var(--pt)); height: calc(29 * var(--pt)); }
+.cm-railed .cp-subitem .cp-dot { left: calc(64 * var(--pt)); top: calc(6 * var(--pt)); }
+@media (prefers-reduced-motion: reduce) { .cp-submenu { transition: none; } }
+.cp-subitem .cp-dot { left: calc(62 * var(--pt)); top: calc(4 * var(--pt)); width: calc(6 * var(--pt)); height: calc(6 * var(--pt)); box-shadow: 0 0 0 calc(1 * var(--pt)) #ffffff4d; }
+.cp-subitem.active::before { background: #ffffff16; border-color: #ffffff20; }
+.cm-at-protection .cp-subitem.active::before { background: #ffffff16; border-color: #ffffff20; }

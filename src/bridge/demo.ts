@@ -303,6 +303,16 @@ export const demo = {
       case "maintenance_run":
       case "maintenance_cancel":
         throw refused("l'entretien Windows");
+      case "vpn_list":
+        return r(["Mullvad", "Proton VPN", "NordVPN", "CyberGhost", "Surfshark", "ExpressVPN", "Private Internet Access", "Windscribe", "IVPN", "WireGuard", "OpenVPN", "VPN du système"].map((name, i) => ({
+          id: ["mullvad", "proton", "nord", "cyberghost", "surfshark", "express", "pia", "windscribe", "ivpn", "wireguard", "openvpn", "system"][i],
+          name, level: "absent", profiles: i === 11, can_open: false,
+        })));
+      case "vpn_locations": return r([]);
+      case "vpn_status": return r({ state: "unknown", observed_since: null });
+      case "vpn_connect":
+      case "vpn_disconnect":
+      case "vpn_open": throw refused("le pilotage du VPN");
       case "hardening_check":
         return r([
           { id: "windows_update", state: "ok", panel: "updates", detail: null },

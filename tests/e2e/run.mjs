@@ -234,6 +234,45 @@ async function common() {
     return `version ${i.version}, système ${i.capabilities.os}`;
   });
 
+  await test("VPN : inventaire réel, refus des entrées inconnues et navigation Protection", async () => {
+    const rows = await invoke("vpn_list");
+    assert(rows.length === 12 && new Set(rows.map(p => p.id)).size === 12, JSON.stringify(rows));
+    const dir = path.join(OUT, "vpn"); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "inventaire.json"), JSON.stringify(rows, null, 2));
+    for (const name of ["vpn_status", "vpn_locations", "vpn_connect", "vpn_disconnect", "vpn_open"]) {
+      await refused(name, { id: "../../cmd.exe", location: "--help" });
+    }
+    for (const p of rows) {
+      if (p.level === "absent") {
+        await refused("vpn_connect", { id: p.id });
+        await refused("vpn_disconnect", { id: p.id });
+        await refused("vpn_open", { id: p.id });
+      }
+      await refused("vpn_connect", { id: p.id, location: "emplacement-inconnu" });
+      await refused("vpn_disconnect", { id: p.id, location: "emplacement-inconnu" });
+    }
+    await nav("Protection");
+    await click("VPN", ".cp-side");
+    await seen("VPN");
+    await until("inventaire visible", `return !!document.querySelector("${VIEW} .vpn-provider")`);
+    if (rows.every(p => p.level === "absent")) {
+      await seen("Aucun VPN installé détecté");
+      assert(await js(`return document.querySelector("${VIEW} .vpn-start button").disabled`), "Démarrer doit être inactif");
+    }
+    await js(`document.querySelector("${VIEW} .vpn-provider").click()`);
+    await until("sélecteur de fournisseurs", `return document.querySelectorAll("dialog.vpn-sheet .vpn-options button").length === 12`);
+    assert(await js(`return [...document.querySelectorAll("dialog.vpn-sheet .vpn-options button")].filter(b => b.disabled).length`) === rows.filter(p => p.level === "absent").length, "fournisseurs absents désactivés");
+    await shot("vpn/fournisseurs");
+    await js(`document.querySelector("dialog.vpn-sheet header button").click()`);
+    await shot("vpn/ecran");
+    await click("Tableau de bord", ".cp-side");
+    await until("Moonlock sans analyse préalable", `return !!document.querySelector("${VIEW} .ml-dash")`, [], 30000);
+    await nav("Protection");
+    await nav("Entretien intelligent");
+    assert(await js(`return document.querySelector("#protection-tools").getAttribute("aria-hidden") === "true"`), "sous-menu replié");
+    return rows.map(p => p.name + "=" + p.level).join(", ");
+  });
+
   await test("Règles et purge automatique : enregistrées, valeurs interdites refusées", async () => {
     await invoke("rule_set_enabled", { ruleId: "user_crash_dumps", enabled: false });
     await invoke("auto_purge_set", { days: 14 });
@@ -303,7 +342,7 @@ async function common() {
   });
 
   await test("Toutes les entrées du menu s'ouvrent, sans erreur JavaScript", async () => {
-    const names = await js("return [...document.querySelectorAll('.cp-side .cp-label')].map(x => x.textContent.trim())");
+    const names = await js("return [...document.querySelectorAll('.cp-side .cp-item:not(.cp-subitem) .cp-label')].map(x => x.textContent.trim())");
     assert(names.length === 11, names.join());
     for (const n of names) {
       await nav(n);

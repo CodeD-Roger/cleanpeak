@@ -20,6 +20,7 @@ pub mod startup;
 pub mod system;
 pub mod types;
 pub mod uninstall;
+pub mod vpn;
 
 pub use types::*;
 

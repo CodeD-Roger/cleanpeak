@@ -1,3 +1,4 @@
+import { MoonlockNavigation } from "../modules/moonlock/navigation";
 import { Analyses, expired } from "./analyses";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "../bridge/api";
@@ -242,7 +243,7 @@ export function StoreProvider({ info, demo, children }: { info: AppInfo; demo: b
     () => ({ analyses, folder, setFolder, invalidatePlan, info, demo, route, go: setRoute, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired }),
     [analyses, folder, invalidatePlan, info, demo, route, scan, startScan, cancelScan, setSelection, clean, cleaning, cleanSteps, stopClean, freshDeletionMode, planExpired],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}><MoonlockNavigation>{children}</MoonlockNavigation></Ctx.Provider>;
 }
 
 export function useStore(): Store {

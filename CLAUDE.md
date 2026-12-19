@@ -1143,3 +1143,15 @@ démonstration (3 min 37 s), testée ; `Disc3D.tsx` = repli sur l'image fixe (pa
 principal) ; captures et planches : `~/atelier/projet-nettoyeur/2026-12-19-disque-3d/` (`cap.sh <nom> <instants ms>`).
 Piège : sous SwiftShader une image prend plusieurs secondes, les captures montrent l'instant PRÉCÉDENT si on n'attend
 pas ≥ 7 s ; `window.__T` (dev seulement) fige l'instant du mouvement. Fluidité à juger sur le vrai PC.
+
+## VPN installé et sous-menu Protection (2026-12-19, branche vpn)
+Sous-menu intégré sous Protection, replié hors du module, rail et mouvement réduit traités. Aucun accès ajouté à l'accueil général. Le VPN utilise exclusivement les outils installés, aucun compte ni secret demandé. Matrice fournisseur × système et sources de chaque commande dans [docs/vpn.md](docs/vpn.md), captures et rapports dans `e2e-out/vpn/`. P = pilotable si CLI présente, D = détecté et ouverture si exécutable validé, sinon absent.
+
+| Fournisseur | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Mullvad, ExpressVPN, PIA, Windscribe, IVPN | P | P | P |
+| Proton VPN, NordVPN | D | D | P |
+| CyberGhost, Surfshark, WireGuard, OpenVPN | D | D | D |
+| Profils système | P (RAS) | P (scutil) | P (NetworkManager, VPN/WireGuard) |
+
+Minuteur depuis connexion constatée, état inconnu en cas de réponse illisible, défaut conservé depuis l'application du fournisseur. Charges et géolocalisation non inventées. CyberGhost Linux exige root, intégration élevée restante. Aucun cycle VPN réel testé en CI à ce stade. Dernier run vert de cette branche à renseigner après vérification.

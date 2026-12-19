@@ -474,3 +474,8 @@ export interface BrowserStatus {
   /** Inclut les processus en arrière-plan, même sans fenêtre visible. */
   still_open: boolean;
 }
+
+export type VpnProviderId = "mullvad" | "proton" | "nord" | "cyberghost" | "surfshark" | "express" | "pia" | "windscribe" | "ivpn" | "wireguard" | "openvpn" | "system";
+export interface VpnProvider { id: VpnProviderId; name: string; level: "control" | "open" | "absent"; profiles: boolean; can_open: boolean }
+export interface VpnLocation { id: string; label: string }
+export interface VpnStatus { state: "unknown" | "disconnected" | "connecting" | "disconnecting" | "connected"; observed_since: number | null }

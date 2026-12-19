@@ -1,3 +1,5 @@
+import { useMoonlockNavigation } from "./navigation";
+import { MoonlockTools } from "./Tools";
 import { useAnalysis } from "../../app/analyses";
 import { protectionData } from "../live/loaders";
 // Module Protection : accueil CleanMyMac 5, puis tableau de bord et analyse au dessin de Moonlock
@@ -27,6 +29,8 @@ export function ProtectionLive() {
   const mine = useRef(false);
   const restart = useAnalysis(analyses.protection).s === "results";
   const windows = info.capabilities.security;
+  const moon = useMoonlockNavigation();
+  if (moon.tool) return <MoonlockTools />;
   return (
     <>
     <LiveModule<ProtectionData>
@@ -57,7 +61,7 @@ export function ProtectionLive() {
         return out;
       }}
       alert={(d) => protectionLevel(d) !== "ok"}
-      results={(d, review, update, run) => <ProtectionBoard data={d} review={review} update={update} run={run} />}
+      results={(d, review, update, run) => <ProtectionBoard data={d} review={(key) => key === "dash" || key === "scanner" ? moon.show(key) : review(key)} update={update} run={run} />}
       scene={(d, key, ctl) => {
         if (key === "dash") return <Dashboard data={d} review={(to) => ctl.show(to === "scanner" ? "dashScanner" : to)} onClam={(clam) => ctl.update((x) => ({ ...x, clam, clamError: null }))} />;
         if (key === "scanner" || key === "dashScanner") return <Scanner data={d} home={ctl.back} setBusy={ctl.setBusy} lock={ctl.lock} />;

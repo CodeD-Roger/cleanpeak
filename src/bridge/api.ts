@@ -3,6 +3,7 @@
 // fictives et refuse toute mutation : il ne peut rien modifier.
 
 import type {
+  VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
   AppPermission,
   PrivacyDevice,
@@ -156,6 +157,12 @@ export const api = {
   maintenanceCancel: () => call<void>("maintenance_cancel"),
   onMaintenanceProgress: (cb: (p: MaintenanceProgress) => void) =>
     listen<MaintenanceProgress>("maintenance-progress", cb),
+  vpnList: () => call<VpnProvider[]>("vpn_list"),
+  vpnLocations: (id: VpnProviderId) => call<VpnLocation[]>("vpn_locations", { id }),
+  vpnStatus: (id: VpnProviderId, location?: string) => call<VpnStatus>("vpn_status", { id, location }),
+  vpnConnect: (id: VpnProviderId, location?: string) => call<void>("vpn_connect", { id, location }),
+  vpnDisconnect: (id: VpnProviderId, location?: string) => call<void>("vpn_disconnect", { id, location }),
+  vpnOpen: (id: VpnProviderId) => call<void>("vpn_open", { id }),
   hardeningCheck: () => call<HardeningSetting[]>("hardening_check"),
   hardeningOpen: (id: HardeningPanel) => call<void>("hardening_open", { id }),
   privacyPermissions: () => call<AppPermission[]>("privacy_permissions"),
