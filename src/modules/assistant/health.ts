@@ -1,7 +1,7 @@
 // Santé du PC et recommandations de l'Assistant. Fonctions pures, testées : uniquement des lectures
 // réelles, et une lecture qui manque empêche « Excellent » au lieu d'être comptée comme bonne.
 
-import type { HistoryPage, QuarantineList, SecurityStatus, StartupEntry, SystemSnapshot } from "../../bridge/types";
+import type { Hardware, HistoryPage, QuarantineList, SecurityStatus, StartupEntry, SystemSnapshot } from "../../bridge/types";
 import type { Route } from "../../app/store";
 import { securityLevel } from "../Home";
 import { diskHealth } from "../live/Activity";
@@ -14,11 +14,12 @@ export interface Readings {
   quarantine: QuarantineList | null;
   security: SecurityStatus | null | undefined;
   startup: StartupEntry[] | null | undefined;
+  hardware?: Hardware | null;
 }
 
 export type CheckState = "good" | "watch" | "bad" | "unknown";
 export interface HealthCheck {
-  id: "disk" | "memory" | "protection";
+  id: "disk" | "memory" | "protection" | "drives" | "battery";
   state: CheckState;
 }
 export type HealthLevel = "excellent" | "good" | "fair" | "poor" | "unknown";
@@ -35,8 +36,18 @@ export function checksOf(r: Readings): HealthCheck[] {
     const l = securityLevel(r.security);
     out.push({ id: "protection", state: l === "ok" ? "good" : l === "check" ? "bad" : "unknown" });
   }
+  // Un PC sans disque lisible (machine virtuelle) ou sans batterie n'a pas la ligne.
+  const drives = r.hardware?.drives ?? [];
+  const any = (h: string) => drives.some((x) => x.health === h);
+  if (r.hardware === null) out.push({ id: "drives", state: "unknown" });
+  else if (drives.length) out.push({ id: "drives", state: any("unhealthy") ? "bad" : any("warning") ? "watch" : any("unknown") ? "unknown" : "good" });
+  const battery = r.hardware?.battery_percent;
+  if (battery != null) out.push({ id: "battery", state: battery >= WORN ? "good" : "watch" });
   return out;
 }
+
+/** En dessous de 80 % de la capacité d'origine, l'autonomie baisse nettement. */
+const WORN = 80;
 
 export function levelOf(checks: readonly HealthCheck[]): HealthLevel {
   const n = (s: CheckState) => checks.filter((c) => c.state === s).length;
@@ -47,7 +58,7 @@ export function levelOf(checks: readonly HealthCheck[]): HealthLevel {
 }
 
 export interface Tip {
-  id: "protection" | "disk" | "scan" | "quarantine" | "startup";
+  id: "drives" | "battery" | "protection" | "disk" | "scan" | "quarantine" | "startup";
   route: Route;
   icon: string;
   bytes?: number;
@@ -61,6 +72,7 @@ const BIG_QUARANTINE = 500 * 2 ** 20;
 
 export function tipsOf(r: Readings, now = Date.now() / 1000): Tip[] {
   const out: Tip[] = [];
+  if (r.hardware?.drives.some((x) => x.health === "unhealthy" || x.health === "warning")) out.push({ id: "drives", route: "monitor", icon: "spacelens" });
   if (r.security && securityLevel(r.security) === "check") out.push({ id: "protection", route: "security", icon: "protection" });
   const d = diskHealth(r.snap);
   if (d && d.level !== "good") out.push({ id: "disk", route: "spacelens", icon: "spacelens" });
@@ -72,5 +84,7 @@ export function tipsOf(r: Readings, now = Date.now() / 1000): Tip[] {
   if (kept >= BIG_QUARANTINE) out.push({ id: "quarantine", route: "recovery", icon: "cleanup", bytes: kept });
   const on = r.startup ? filterStartup(r.startup, "on").length : 0;
   if (on > MANY_STARTUP) out.push({ id: "startup", route: "startup", icon: "performance", count: on });
+  const worn = r.hardware?.battery_percent;
+  if (worn != null && worn < WORN) out.push({ id: "battery", route: "monitor", icon: "performance", count: worn });
   return out;
 }

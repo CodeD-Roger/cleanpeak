@@ -1182,5 +1182,13 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - Dépôt public avec images MacPaw et notes de décompilation : repassage en privé proposé deux fois, **sans réponse**.
 - **Audit de parité fonctionnelle (agent Sonnet, référence = .DMG, Moonlock exclu) : 55,6 %** (42 faits, 15 partiels, 32 absents).
   Rapport : `~/atelier/projet-nettoyeur/2026-12-19-parite/rapport.md`. CodeD-Roger demande de développer ce qui manque.
-- **Lot 1 en cours** (agent, branche `parite-lot1`, worktree séparé) : caches d'applications et de développement, éléments de
-  démarrage cassés, fermeture de l'application avant désinstallation, lien Windows Update. À relire avant fusion ; rien à publier sans accord.
+- **Mission du 19/12 (CodeD-Roger dort)** : enchaîner seul, SANS agent, les fonctions manquantes, puis publier sans redemander si la CI
+  est verte (bout en bout Windows compris). Tout est sur la branche **`parite`**, un commit par fonction. `parite-lot1` = abandonnée.
+- Fait : caches d'applications et de développement, traces de navigation (jamais cochées d'avance) ; éléments de démarrage cassés, tâches
+  planifiées ; Store, mises à jour winget, fermeture propre avant désinstallation ; fichiers de Télescope à la Corbeille ; téléchargements par
+  site d'origine ; Entretien intelligent « Exécuter » = nettoyage + éléments cassés (cochés) + mises à jour (à cocher) ; état des disques et usure de
+  batterie (`platform/src/hardware.rs`) dans l'Assistant ; alertes Windows (`watch.rs`, seulement si le menu de l'horloge est activé).
+- Reste : « Ignorer » depuis les résultats, sauvegardes iOS et images disque, images similaires, broyeur, sons. Cloud bloqué (comptes développeur).
+- Ajouter une commande IPC = `lib.rs` (fonction + `generate_handler!`), `build.rs`, `capabilities/default.json`, `api.ts`, `types.ts`, `demo.ts`,
+  `fr.ts` + `en.ts`, scénario dans `tests/e2e/run.mjs`.
+- Piège : relancer la CI sur la même branche ANNULE le run en cours (`concurrency`).

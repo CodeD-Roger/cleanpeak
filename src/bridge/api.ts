@@ -5,6 +5,7 @@
 import type {
   VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
+  Hardware,
   FolderFiles,
   AppUpdates,
   AppUpgrade,
@@ -122,6 +123,8 @@ export const api = {
   quarantineReveal: () => call<void>("quarantine_reveal"),
   historyList: () => call<HistoryPage>("history_list"),
   settingsGet: () => call<SettingsView>("settings_get"),
+  notificationsSet: (enabled: boolean) => call<void>("notifications_set", { enabled }),
+  hardwareStatus: () => call<Hardware>("hardware_status"),
   exclusionAdd: () => call<boolean>("exclusion_add"),
   exclusionRemove: (path: string) => call<void>("exclusion_remove", { path }),
   ruleSetEnabled: (ruleId: string, enabled: boolean) =>

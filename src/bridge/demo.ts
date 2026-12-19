@@ -170,6 +170,7 @@ const settings: SettingsView = {
   recycle_bin_available: true,
   tray: false,
   tray_available: true,
+  notifications: true,
   rules: RULES.map(([id, category, risk, min_age_days, root_display]) => ({ id, category, risk, min_age_days, root_display })),
 };
 
@@ -390,6 +391,9 @@ export const demo = {
         throw refused("la désinstallation");
       case "startup_set_enabled":
         throw refused("la modification du démarrage");
+      case "hardware_status":
+        return r({ drives: [{ name: "SSD (démo)", health: "healthy" }], battery_percent: 91, errors: [] });
+      case "notifications_set":
       case "exclusion_add":
       case "exclusion_remove":
       case "rule_set_enabled":

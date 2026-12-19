@@ -224,6 +224,13 @@ export interface SystemSnapshot {
   sampled_at: number;
 }
 
+export interface Hardware {
+  drives: { name: string; health: "healthy" | "warning" | "unhealthy" | "unknown" }[];
+  /** Part de la capacité d'origine encore disponible ; `null` sans batterie lisible. */
+  battery_percent: number | null;
+  errors: string[];
+}
+
 export interface InstalledApp {
   id: string;
   name: string;
@@ -402,6 +409,8 @@ export interface SettingsView {
   /** Menu près de l'horloge : activé, et possible sur ce système. */
   tray: boolean;
   tray_available: boolean;
+  /** Alertes de Windows quand l'application est rangée près de l'horloge. */
+  notifications: boolean;
 }
 
 export interface IpcError {

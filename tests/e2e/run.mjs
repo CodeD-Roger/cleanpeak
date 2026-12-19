@@ -542,6 +542,15 @@ async function windows() {
       execFileSync("schtasks.exe", ["/Delete", "/F", "/TN", name], { stdio: "ignore" });
     }
   });
+  await test("Matériel et alertes : lus ou dits illisibles, réglage enregistré", async () => {
+    const h = await invoke("hardware_status");
+    assert(Array.isArray(h.drives) && h.drives.every((d) => ["healthy", "warning", "unhealthy", "unknown"].includes(d.health)), JSON.stringify(h));
+    assert(h.battery_percent === null || h.battery_percent <= 100, JSON.stringify(h));
+    await invoke("notifications_set", { enabled: false });
+    assert((await invoke("settings_get")).notifications === false, "réglage non enregistré");
+    await invoke("notifications_set", { enabled: true });
+    return JSON.stringify(h);
+  });
   await test("Applications : Store et winget lus ou refusés avec leur motif, rien d'inventé", async () => {
     const read = (cmd) => invoke(cmd).then((v) => ({ v }), (e) => ({ e: e.message }));
     const [store, up] = [await read("store_list"), await read("app_updates")];

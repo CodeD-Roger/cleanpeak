@@ -16,6 +16,8 @@ const COMMANDS: &[&str] = &[
     "quarantine_reveal",
     "history_list",
     "settings_get",
+    "notifications_set",
+    "hardware_status",
     "exclusion_add",
     "exclusion_remove",
     "rule_set_enabled",

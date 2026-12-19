@@ -9,6 +9,7 @@ pub mod clamav;
 pub mod closing;
 pub mod defender;
 pub mod hardening;
+pub mod hardware;
 pub mod maintenance;
 pub mod origin;
 pub mod panels;
@@ -24,6 +25,7 @@ pub mod system;
 pub mod types;
 pub mod uninstall;
 pub mod vpn;
+pub mod watch;
 pub mod winget;
 
 pub use types::*;

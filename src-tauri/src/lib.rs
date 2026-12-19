@@ -74,6 +74,13 @@ struct Prefs {
     /// Menu près de l'horloge : choix explicite dans Réglages ou l'Assistant.
     #[serde(default)]
     tray: bool,
+    /// Alertes de Windows quand l'application est rangée près de l'horloge.
+    #[serde(default = "yes")]
+    notifications: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Bornes de la purge automatique (jours). 0 n'est JAMAIS « tout » : c'est refusé.
@@ -89,6 +96,7 @@ impl Default for Prefs {
             auto_purge_days: None,
             auto_purge_since: None,
             tray: false,
+            notifications: true,
         }
     }
 }
@@ -278,6 +286,11 @@ async fn system_snapshot(state: State<'_, AppState>) -> Res<SystemSnapshot> {
     blocking(move || Ok(s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample())).await
 }
 
+#[tauri::command]
+async fn hardware_status() -> Res<cleanpeak_platform::hardware::Hardware> {
+    blocking(|| cleanpeak_platform::hardware::status().map_err(platform_err)).await
+}
+
 // ---------------------------------------------------------------- analyse et nettoyage
 
 #[tauri::command]
@@ -448,6 +461,7 @@ struct SettingsView {
     recycle_bin_available: bool,
     tray: bool,
     tray_available: bool,
+    notifications: bool,
 }
 
 #[derive(Serialize)]
@@ -496,7 +510,16 @@ fn settings_get(state: State<AppState>) -> Res<SettingsView> {
             .clone(),
         recycle_bin_available: cfg!(windows),
         tray: p.tray,
+        notifications: p.notifications,
         tray_available: cfg!(not(target_os = "linux")),
+    })
+}
+
+#[tauri::command]
+fn notifications_set(state: State<AppState>, enabled: bool) -> Res<()> {
+    state.0.update_prefs(|p| {
+        p.notifications = enabled;
+        Ok(())
     })
 }
 
@@ -1729,6 +1752,36 @@ fn spawn_auto_purge(s: Arc<Inner>) {
     });
 }
 
+/// Surveille le PC tant que le menu près de l'horloge est activé. Une lecture impossible n'alerte pas.
+fn spawn_watch(app: AppHandle, s: Arc<Inner>) {
+    use cleanpeak_platform::{hardware, security, watch};
+    use tauri_plugin_notification::NotificationExt;
+    std::thread::spawn(move || {
+        let mut shown = std::collections::HashMap::new();
+        std::thread::sleep(std::time::Duration::from_secs(180));
+        loop {
+            let (on, locale) = {
+                let p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
+                (p.tray && p.notifications, p.locale.clone())
+            };
+            if on {
+                let snap = s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample();
+                let (sec, hw) = (security::status().ok(), hardware::status().ok());
+                let found = watch::alerts(Some(&snap), sec.as_ref(), hw.as_ref());
+                let locale = locale.or_else(cleanpeak_platform::system::locale);
+                let french = locale.is_none_or(|l| l.to_lowercase().starts_with("fr"));
+                for a in watch::due(&found, &mut shown, cleanpeak_core::model::now_secs()) {
+                    let (title, body) = a.text(french);
+                    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+                        eprintln!("cleanpeak: alerte non affichée : {e}");
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1800));
+        }
+    });
+}
+
 // ---------------------------------------------------------------- démarrage
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1791,6 +1844,7 @@ pub fn run() {
     }));
     builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Pending::default())
         .manage(state)
@@ -1811,6 +1865,8 @@ pub fn run() {
             quarantine_reveal,
             history_list,
             settings_get,
+            notifications_set,
+            hardware_status,
             exclusion_add,
             exclusion_remove,
             rule_set_enabled,
@@ -1886,6 +1942,7 @@ pub fn run() {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title("CleanMyMac");
             }
+            spawn_watch(app.handle().clone(), app.state::<AppState>().0.clone());
             if tray {
                 if let Err(e) = tray::start(app.handle()) {
                     eprintln!("cleanpeak: {}", e.message);

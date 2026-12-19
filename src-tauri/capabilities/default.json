@@ -23,6 +23,8 @@
     "allow-quarantine-reveal",
     "allow-history-list",
     "allow-settings-get",
+    "allow-notifications-set",
+    "allow-hardware-status",
     "allow-exclusion-add",
     "allow-exclusion-remove",
     "allow-rule-set-enabled",

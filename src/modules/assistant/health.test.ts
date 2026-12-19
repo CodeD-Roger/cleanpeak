@@ -24,6 +24,16 @@ describe("Assistant — santé", () => {
     expect(level({ snap: null })).toBe("good");
     expect(level({ snap: null, security: null })).toBe("unknown");
   });
+  it("matériel : une panne alerte, une absence ne compte pas", () => {
+    const hw = (health: string, battery_percent: number | null = null) => ({ drives: [{ name: "D", health }], battery_percent, errors: [] }) as unknown as NonNullable<Readings["hardware"]>;
+    expect(level({ hardware: hw("healthy", 95) })).toBe("excellent");
+    expect(level({ hardware: hw("unhealthy") })).toBe("poor");
+    expect(level({ hardware: hw("unknown") })).toBe("good");
+    expect(level({ hardware: null })).toBe("good");
+    expect(level({ hardware: hw("healthy", 70) })).toBe("fair");
+    expect(level({ hardware: { drives: [], battery_percent: null, errors: [] } })).toBe("excellent");
+    expect(tipsOf({ ...base, hardware: hw("warning", 70) }, 2000).map((x) => x.id)).toEqual(["drives", "battery"]);
+  });
   it("signale ce qui ne va pas", () => {
     expect(level({ snap: snap(10) })).toBe("fair");
     expect(level({ snap: snap(50, 0.95) })).toBe("fair");
