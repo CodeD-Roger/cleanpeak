@@ -1,6 +1,7 @@
+import { LINKS, type Link } from "../modules/assistant/chat";
 import { AssistantView } from "../modules/assistant";
 import "./shell.css";
-import { Activity, Archive, FlaskConical, Settings2, TriangleAlert } from "lucide-react";
+import { Activity, Sparkles, Archive, FlaskConical, Settings2, TriangleAlert } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type ReactElement } from "react";
 import { api, isTauri } from "../bridge/api";
 import type { AppInfo } from "../bridge/types";
@@ -167,6 +168,8 @@ function ShellInner() {
   const reduced = useReducedMotion();
   const { caps } = useTier();
   const chrome = useChromeOf(route);
+  const [request, setRequest] = useState<{ topic: Link }>();
+  const topic = LINKS.find(link => link === route);
   const { status: updateStatus } = useUpdate();
   // Le menu près de l'horloge ouvre un écran précis (liste fermée, vérifiée aussi par le moteur).
   useEffect(() => {
@@ -225,7 +228,7 @@ function ShellInner() {
     cloud: <SoonIntroView module="cloud" />,
     tools: <ToolsView />,
     activity: <ActivityView />,
-    assistant: <AssistantView />,
+    assistant: <AssistantView request={request} />,
     monitor: <Monitor />,
     apps: <ApplicationsLive />,
     startup: <PerformanceLive />,
@@ -277,6 +280,12 @@ function ShellInner() {
           {chrome.analysedAt && <ResultAge at={chrome.analysedAt} />}
         </span>}
         <nav className="cm-tools" aria-label={t("cm.settings")}>
+          {topic && chrome.rail && chrome.badge !== "progress" && (
+            <button type="button" className="ai-ask" title={t("ai.ask")} aria-label={t("ai.ask")}
+              onClick={() => { setRequest({ topic }); go("assistant"); }}>
+              <Sparkles aria-hidden /><span>{t("ai.ask")}</span>
+            </button>
+          )}
           {TOOLS.map(({ route: r, key, Icon }) => (
             <button
               key={r}

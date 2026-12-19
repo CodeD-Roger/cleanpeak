@@ -1,203 +1,45 @@
-// Assistant (démonstration, 17 min 46 s) : à gauche la santé du PC dans son anneau lumineux, à droite les
-// recommandations ; « Parfait ! Aucune recommandation » quand rien ne justifie d'en faire.
-
-import { ChevronDown } from "lucide-react";
-import { useEffect, useState, type CSSProperties } from "react";
-import { api } from "../../bridge/api";
-import { useStore } from "../../app/store";
-import { Dialog, ErrorNote } from "../../components/ui";
+import { useEffect, useRef } from "react";
 import { useReadings } from "../../app/useReadings";
-import { sidebarIcon } from "../../peak/modules";
+import { useStore } from "../../app/store";
 import { useI18n } from "../../i18n";
-import { formatBytes } from "../../lib/format";
-import { checksOf, levelOf, tipsOf } from "./health";
+import { useChat, type Link } from "./chat";
+import { briefOf, type Topic } from "./facts";
+import { ChatPanel } from "./ChatPanel";
+import { HealthCard } from "./HealthCard";
 import "./assistant.css";
 
-export function AssistantView() {
-  const { t, locale } = useI18n();
-  const { demo, go } = useStore();
-  const { readings: r, errors } = useReadings(true);
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const [why, setWhy] = useState(false);
-  // Le menu près de l'horloge se propose une fois ; refusé, il reste dans Réglages.
-  const [menu, setMenu] = useState<"no" | "tip" | "ask">("no");
-  const [menuError, setMenuError] = useState<unknown>(null);
-  useEffect(() => {
-    if (menuDismissed()) return;
-    let live = true;
-    api
-      .settingsGet()
-      .then((s) => live && s.tray_available && !s.tray && setMenu("tip"))
-      .catch((e: unknown) => console.error("settings_get", e));
-    return () => {
-      live = false;
-    };
-  }, []);
-  const refuseMenu = () => {
-    dismissMenu();
-    setMenu("no");
-  };
-  const enableMenu = () => {
-    setMenuError(null);
-    api.traySet(true).then(() => setMenu("no"), setMenuError);
+export type Ask = (question: string, topic: Topic | "tray" | null) => void;
+
+export function AssistantView({ request }: { request?: { topic: Link } }) {
+  const { analyses, scan } = useStore();
+  const { chat } = analyses;
+  const state = useChat(chat);
+  const { readings, errors } = useReadings(true, state.busy);
+  const { locale, t } = useI18n();
+  const handled = useRef<typeof request>(undefined);
+  const ask: Ask = (question, topic) => {
+    const brief = briefOf(topic === "tray" ? null : topic, { analyses, scan: scan.report, readings, locale });
+    if (topic === "tray") {
+      const text = t("tray.hint");
+      brief.system += "\n" + text;
+      brief.builtin = { text, links: [] };
+    }
+    void chat.ask(question, brief);
   };
 
-  const checks = r ? checksOf(r) : [];
-  const level = r ? levelOf(checks) : null;
-  const tips = r ? tipsOf(r).filter((x) => !closed.has(x.id)) : [];
+  useEffect(() => { void chat.check(); }, [chat]);
+  useEffect(() => {
+    // Relire le contrôleur après l'effet de détection, y compris au second passage de StrictMode.
+    const current = chat.snapshot();
+    if (!request || handled.current === request || !readings || current.checking || current.busy || current.setup) return;
+    handled.current = request;
+    ask(t("ai.results"), request.topic);
+  });
 
   return (
-    <section className={`as as-${level ?? "loading"}`} aria-labelledby="as-health">
-      {demo && (
-        <p className="cm-demo" role="status">
-          {t("app.demo")}
-        </p>
-      )}
-      <div className="as-main mv">
-        <div className="as-ring" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <svg viewBox="0 0 120 70">
-            <defs>
-              <linearGradient id="as-pc" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#2b4bd8" />
-                <stop offset="1" stopColor="#38c9ff" />
-              </linearGradient>
-            </defs>
-            <rect x="22" y="4" width="76" height="50" rx="6" fill="#10143a" stroke="url(#as-pc)" strokeWidth="3" />
-            <path d="M25 12a5 5 0 0 1 5-5h60a5 5 0 0 1 5 5v39H25z" fill="url(#as-pc)" opacity=".85" />
-            <path d="M8 56h104l-5 7a5 5 0 0 1-4 2H17a5 5 0 0 1-4-2z" fill="url(#as-pc)" />
-          </svg>
-          <b>{r?.snap?.os_name ?? ""}</b>
-        </div>
-        <div className="as-text" aria-live="polite">
-          <h1 id="as-health">{t("as.health")}</h1>
-          <p className="as-level">
-            <strong>{level ? t(`as.level.${level}`) : t("as.reading")}</strong>
-            {level && (
-              <button type="button" aria-expanded={why} aria-controls="as-why" onClick={() => setWhy((w) => !w)}>
-                {t("as.why")}
-                <ChevronDown aria-hidden />
-              </button>
-            )}
-          </p>
-          {why ? (
-            <ul id="as-why" role="list">
-              {checks.map((c) => (
-                <li key={c.id} className={`as-c-${c.state}`}>
-                  {t(`as.check.${c.id}`)}
-                  <span>{t(`as.state.${c.state}`)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            level && <p id="as-why">{t(`as.level.${level}.text`)}</p>
-          )}
-          {errors.length > 0 && (
-            <p className="as-error" role="alert">
-              {t("as.partial", { message: errors[0] })}
-            </p>
-          )}
-        </div>
-      </div>
-      <div className="as-side mv" style={{ "--mv-i": 1 } as CSSProperties}>
-        {tips.length > 0 || menu !== "no" ? (
-          <ul role="list">
-            {tips.map((x) => (
-              <li key={x.id}>
-                <img src={sidebarIcon(x.icon, true)} alt="" draggable={false} />
-                <div>
-                  <h2>{t(`as.tip.${x.id}`, { count: x.count ?? 0 })}</h2>
-                  <p>{t(`as.tip.${x.id}.text`, { size: formatBytes(x.bytes ?? 0, locale) })}</p>
-                  <footer>
-                    <button type="button" className="as-flat" onClick={() => setClosed((c) => new Set(c).add(x.id))}>
-                      {t("as.ignore")}
-                    </button>
-                    <button type="button" className="lb-btn" onClick={() => go(x.route)}>
-                      {t(`as.tip.${x.id}.go`)}
-                    </button>
-                  </footer>
-                </div>
-              </li>
-            ))}
-            {menu !== "no" && (
-              <li>
-                <img src={sidebarIcon("smart-care", true)} alt="" draggable={false} />
-                <div>
-                  <h2>{t("tray.title")}</h2>
-                  <p>{t("tray.text")}</p>
-                  <footer>
-                    <button type="button" className="as-flat" onClick={refuseMenu}>
-                      {t("as.ignore")}
-                    </button>
-                    <button type="button" className="lb-btn" onClick={() => setMenu("ask")}>
-                      {t("tray.discover")}
-                    </button>
-                  </footer>
-                </div>
-              </li>
-            )}
-          </ul>
-        ) : (
-          r &&
-          // Sans l'essentiel des lectures, « aucune recommandation » ne voudrait rien dire.
-          (errors.length === 0 ? (
-            <div className="as-none">
-              <svg viewBox="0 0 96 96" aria-hidden="true">
-                <defs>
-                  <linearGradient id="as-hand" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#ffffff" />
-                    <stop offset="1" stopColor="#c8b5f5" />
-                  </linearGradient>
-                </defs>
-                <rect x="10" y="46" width="22" height="38" rx="9" fill="#a98ee6" />
-                <path d="M34 48c10-6 14-16 15-30 1-9 15-9 16 2 1 8-1 14-3 20h17c8 0 11 8 7 13 4 4 3 10-1 12 2 5 0 9-4 11 0 6-4 9-10 9H50c-7 0-12-3-16-5z" fill="url(#as-hand)" />
-              </svg>
-              <h2>{t(closed.size ? "as.none.ignored" : "as.none")}</h2>
-              <p>{t(closed.size ? "as.none.ignoredText" : "as.none.text")}</p>
-            </div>
-          ) : (
-            <p className="as-none">{t("as.noneUnknown")}</p>
-          ))
-        )}
-      </div>
-      {menu === "ask" && (
-        <Dialog
-          title={t("tray.title")}
-          onClose={() => setMenu("tip")}
-          actions={
-            <>
-              <button className="btn" onClick={() => setMenu("tip")}>
-                {t("tray.later")}
-              </button>
-              <button className="btn primary" onClick={enableMenu} disabled={demo}>
-                {t("tray.go")}
-              </button>
-            </>
-          }
-        >
-          <p>{t("tray.hint")}</p>
-          {menuError ? <ErrorNote error={menuError} /> : null}
-        </Dialog>
-      )}
+    <section className="as" aria-label={t("as.title")}>
+      <ChatPanel state={state} readings={readings} ask={ask} />
+      <HealthCard readings={readings} errors={errors} />
     </section>
   );
-}
-
-const MENU_KEY = "cleanpeak.menu.refused";
-function menuDismissed(): boolean {
-  try {
-    return localStorage.getItem(MENU_KEY) === "1";
-  } catch (e) {
-    console.warn("préférence illisible", e);
-    return false;
-  }
-}
-function dismissMenu() {
-  try {
-    localStorage.setItem(MENU_KEY, "1");
-  } catch (e) {
-    console.warn("préférence non enregistrée", e);
-  }
 }

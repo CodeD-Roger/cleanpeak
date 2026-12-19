@@ -551,3 +551,23 @@
 .cp-nav > .cp-item { transition: height 260ms var(--cm-window-ease); }
 .cp-nav { transition: padding-top 260ms var(--cm-window-ease); }
 @media (prefers-reduced-motion: reduce) { .cp-nav, .cp-nav > .cp-item { transition: none; } }
+
+.ai-ask {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  margin-right: .65em;
+  padding: .48em .85em;
+  border-radius: 2em;
+  border: 1px solid #ffffff45;
+  background: #281c5e70;
+  color: white;
+  font: 500 max(12px, 13 * var(--pt)) Inter, sans-serif;
+  cursor: pointer;
+}
+.ai-ask svg { width: 1.2em; height: 1.2em; }
+.ai-ask:hover { background: #55429d; }
+.ai-ask:focus-visible { outline: 2px solid currentColor; }
+@media (max-width: 1100px) {
+  .ai-ask span { display: none; }
+}

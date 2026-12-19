@@ -7,7 +7,7 @@ import { useStore } from "./store";
 
 /** Les deux tableaux lisent les mêmes instantanés. Une action ou une actualisation
  * remplace la source, et les deux vues reçoivent le changement ensemble. */
-export function useReadings(assistant: boolean) {
+export function useReadings(assistant: boolean, replying = false) {
   const { analyses: a, info: { capabilities: c } } = useStore();
   const { t } = useI18n();
   const history = useAnalysis(a.history);
@@ -33,6 +33,7 @@ export function useReadings(assistant: boolean) {
   }
   useEffect(() => { read(false); }, [a, assistant, c]);
   useChrome({
+    badge: assistant ? (replying ? "progress" : "ready") : undefined,
     rail: true, bg: "results", title: t(assistant ? "as.title" : "cm.menu.myActivity"),
     analysedAt: !pending && dates.length ? Math.min(...dates) : undefined,
     back: pending ? undefined : { label: t("cm.startOver"), icon: "restart", onClick: () => read(true) },
