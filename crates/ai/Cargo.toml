@@ -1,0 +1,16 @@
+[package]
+name = "cleanpeak-ai"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Liaison de l'Assistant avec l'IA choisie par l'utilisateur."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+cleanpeak-platform.workspace = true
+# Déjà présents dans l'application par la mise à jour à distance.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio = { version = "1", features = ["rt", "time", "net"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }

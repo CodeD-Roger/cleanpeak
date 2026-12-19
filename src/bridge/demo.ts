@@ -1,7 +1,7 @@
 // Mode démo : données FICTIVES, affichées avec un bandeau explicite, pour développer
 // l'interface dans un navigateur et pour les tests. Aucune mutation n'est possible.
 
-import type { AiReply, AiRequest, AiStatus,
+import type { AiReply, AiRequest, AiSource, AiStatus,
   DuplicateReport,
   AppInfo,
   AppPermission,
@@ -221,13 +221,31 @@ const demoDuplicates = (): DuplicateReport => {
 };
 
 let aiStopped = false;
-/** `cleanpeak.demo.ai` = "ready" : montre le chat avec un modèle factice, étiqueté. Sinon, aucune IA. */
-const demoAi = (): AiStatus => ({
-  engines: localStorage.getItem("cleanpeak.demo.ai") === "ready" ? [{ id: "ollama", models: [{ id: "modele-demo", size: 3.3e9 }, { id: "autre-demo", size: 6.5e9 }] }] : [],
-  ollama_installed: false,
-  can_setup: true,
-  suggested: { id: "qwen3.5:4b", bytes: 3_324_173_757 },
-});
+/** `cleanpeak.demo.ai` = "ready" : montre le chat avec des modèles factices, étiquetés. Sinon, aucune IA. */
+const demoAi = (): AiStatus => {
+  const on = localStorage.getItem("cleanpeak.demo.ai") === "ready";
+  const m = (id: string, size: number | null = null) => ({ id, label: null, size });
+  const source = (id: AiSource["id"], kind: AiSource["kind"], models: AiSource["models"] = [], more: Partial<AiSource> = {}): AiSource =>
+    ({ id, kind, state: models.length ? "ready" : "absent", models, saved: false, url: null, error: null, ...more });
+  return {
+    sources: [
+      source("ollama", "local", on ? [m("modele-demo", 3.3e9), m("autre-demo", 6.5e9)] : []),
+      source("lmstudio", "local"),
+      source("hermes", "agent", [], on ? { state: "needs_key" } : {}),
+      source("openclaw", "agent"),
+      source("anthropic", "cloud", on ? [m("claude-demo")] : [], { saved: on }),
+      source("openai", "cloud", [], on ? { state: "error", saved: true, error: "l'IA a refusé la demande (code 401)" } : {}),
+      source("gemini", "cloud"),
+      source("mistral", "cloud"),
+      source("openrouter", "cloud"),
+      source("custom", "custom"),
+    ],
+    keeps_keys: true,
+    ollama_installed: false,
+    can_setup: true,
+    suggested: { id: "qwen3.5:4b", bytes: 3_324_173_757 },
+  };
+};
 
 export const demo = {
   async call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -278,6 +296,9 @@ export const demo = {
       case "ai_cancel":
         aiStopped = true;
         return r(undefined);
+      case "ai_connect":
+      case "ai_forget":
+        throw refused("la connexion d'une IA");
       case "ai_install":
       case "ai_start":
       case "ai_pull":

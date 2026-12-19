@@ -17,6 +17,7 @@ pub mod privacy;
 pub mod recycle;
 pub mod registry;
 pub mod roots;
+pub mod secrets;
 pub mod security;
 pub mod shortcuts;
 pub mod startup;

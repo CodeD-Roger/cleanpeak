@@ -76,6 +76,14 @@ const COMMANDS: &[&str] = &[
     "update_check",
     "update_install",
     "tray_set",
+    "ai_status",
+    "ai_connect",
+    "ai_forget",
+    "ai_chat",
+    "ai_cancel",
+    "ai_install",
+    "ai_start",
+    "ai_pull",
     "menu_open",
 ];
 

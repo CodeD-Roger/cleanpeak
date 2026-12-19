@@ -1,11 +1,11 @@
 // Conversation de l'Assistant. Deux sources, toujours distinguées à l'écran (`source`) :
-//   « ai »      : modèle installé sur ce PC (Ollama ou LM Studio), joint par le moteur en 127.0.0.1 ;
+//   « ai »      : l'IA branchée par l'utilisateur (moteur de ce PC, agent, service en ligne avec sa clé) ;
 //   « builtin » : explications écrites dans l'application, à partir des mêmes lectures réelles.
-// L'IA ne peut rien exécuter : elle propose au plus des boutons vers un module de la liste fermée `LINKS`.
+// L'application n'exécute rien de ce que dit une IA : une réponse propose au plus des boutons vers un module de la liste fermée `LINKS`.
 
 import { useSyncExternalStore } from "react";
 import { api } from "../../bridge/api";
-import type { AiEngine, AiStatus } from "../../bridge/types";
+import type { AiProvider, AiSource, AiStatus } from "../../bridge/types";
 import type { Route } from "../../app/store";
 
 /** Modules vers lesquels une réponse peut proposer un bouton. */
@@ -21,12 +21,14 @@ export interface ChatMessage {
   links: Link[];
   /** Nom du modèle qui a répondu. */
   model?: string;
+  /** Motif d'une réponse en erreur (`AiErrorCode`), pour dire quoi faire. */
+  error?: string;
   /** La réponse a atteint la longueur maximale. */
   cut?: boolean;
 }
 
 export interface Choice {
-  engine: AiEngine;
+  provider: AiProvider;
   model: string;
 }
 
@@ -78,6 +80,8 @@ export class Chat {
   private listeners = new Set<() => void>();
   private next = 1;
   private run = 0;
+  /** « Annuler » pendant la préparation : l'étape en cours se termine, les suivantes ne partent pas. */
+  private halted = false;
 
   snapshot = () => this.state;
   subscribe = (f: () => void) => {
@@ -99,15 +103,16 @@ export class Chat {
     return id;
   }
 
-  /** Cherche Ollama et LM Studio sur ce PC et garde le dernier modèle choisi s'il existe encore. */
+  /** Cherche les IA de ce PC et celles dont la clé est enregistrée. Le modèle choisi n'est jamais remplacé en
+   *  silence par un autre : il pourrait être en ligne, ou payant. */
   async check(): Promise<void> {
     if (this.state.checking) return;
     this.set({ checking: true, statusError: null });
     try {
       const status = await api.aiStatus();
-      const all = status.engines.flatMap((e) => e.models.map((m) => ({ engine: e.id, model: m.id })));
+      const all = choicesOf(status);
       const wanted = this.state.choice ?? savedChoice();
-      const choice = all.find((c) => c.engine === wanted?.engine && c.model === wanted.model) ?? all[0] ?? null;
+      const choice = all.find((c) => c.provider === wanted?.provider && c.model === wanted.model) ?? (wanted ? null : (all[0] ?? null));
       this.set({ status, choice });
     } catch (e) {
       this.set({ statusError: e, choice: null });
@@ -124,11 +129,32 @@ export class Chat {
     }
   }
 
-  /** Installe Ollama (winget), le démarre s'il dort, télécharge le modèle conseillé : ce qui manque seulement. */
+  /** Essaie la clé, puis la garde. Rejette avec un code `AiErrorCode` ; le premier modèle est choisi. */
+  async connect(provider: AiProvider, key: string, url: string | null): Promise<AiSource> {
+    const s = await api.aiConnect(provider, key, url);
+    const status = this.state.status;
+    if (status) this.set({ status: { ...status, sources: status.sources.map((x) => (x.id === provider ? s : x)) } });
+    if (s.models[0]) this.choose({ provider, model: s.models[0].id });
+    return s;
+  }
+  async forget(provider: AiProvider): Promise<void> {
+    await api.aiForget(provider);
+    if (this.state.choice?.provider === provider) {
+      this.set({ choice: null });
+      dropChoice();
+    }
+    await this.check();
+  }
+
+  /** IA locale en un clic, sur demande seulement. Installe Ollama (winget), le démarre s'il dort, télécharge le modèle conseillé : ce qui manque seulement. */
   async prepare(): Promise<void> {
     if (this.state.setup) return;
-    const step = (s: "install" | "start" | "pull") => this.set({ setup: { step: s, done: 0, total: 0 } });
-    const ollama = () => this.state.status?.engines.find((e) => e.id === "ollama");
+    this.halted = false;
+    const step = (s: "install" | "start" | "pull") => {
+      if (this.halted) throw Object.assign(new Error("arrêté"), { code: "cancelled" });
+      this.set({ setup: { step: s, done: 0, total: 0 } });
+    };
+    const ollama = () => this.state.status?.sources.find((s) => s.id === "ollama" && s.state === "ready");
     this.set({ setupError: null });
     let off: (() => void) | undefined;
     try {
@@ -149,6 +175,7 @@ export class Chat {
         off = await api.onAiPull((p) => this.state.setup?.step === "pull" && this.set({ setup: { step: "pull", ...p } }));
         await api.aiPull(model.id);
         await this.check();
+        this.choose({ provider: "ollama", model: model.id });
       }
     } catch (e) {
       if ((e as { code?: string }).code !== "cancelled") this.set({ setupError: e });
@@ -180,13 +207,13 @@ export class Chat {
         raw += p.text;
         this.patch(id, { ...splitLinks(raw), state: "streaming" });
       });
-      const end = await api.aiChat({ run, engine: choice.engine, model: choice.model, messages: [{ role: "system", content: brief.system }, ...history, { role: "user", content: text }] });
+      const end = await api.aiChat({ run, provider: choice.provider, model: choice.model, messages: [{ role: "system", content: brief.system }, ...history, { role: "user", content: text }] });
       if (this.run !== run) return;
       const { text: said, links } = splitLinks(end.text);
       this.patch(id, { text: said, links: links.length ? links : (brief.builtin?.links ?? []), state: end.stopped ? "stopped" : said ? "done" : "error", cut: end.cut });
     } catch (e) {
       console.error("ai_chat", e);
-      if (this.run === run) this.patch(id, { state: "error" });
+      if (this.run === run) this.patch(id, { state: "error", error: (e as { code?: string }).code ?? "ai_failed" });
     } finally {
       off?.();
       if (this.run === run) this.set({ busy: false });
@@ -194,6 +221,7 @@ export class Chat {
   }
   /** Arrête la réponse ou la préparation en cours. */
   stop = () => {
+    this.halted = true;
     api.aiCancel().catch((e: unknown) => console.error("ai_cancel", e));
   };
   /** Nouvelle conversation. */
@@ -204,10 +232,20 @@ export class Chat {
   }
 }
 
+/** Modèles utilisables maintenant. Ceux de ce PC d'abord : c'est le choix par défaut. */
+export const choicesOf = (s: AiStatus): Choice[] => s.sources.flatMap((x) => (x.state === "ready" ? x.models.map((m) => ({ provider: x.id, model: m.id })) : []));
+
+function dropChoice() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch (e) {
+    console.warn("préférence non effacée", e);
+  }
+}
 function savedChoice(): Choice | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Choice> | null;
-    return v && typeof v.model === "string" && (v.engine === "ollama" || v.engine === "lmstudio") ? { engine: v.engine, model: v.model } : null;
+    return v && typeof v.model === "string" && typeof v.provider === "string" ? { provider: v.provider, model: v.model } : null;
   } catch (e) {
     console.warn("préférence illisible", e);
     return null;

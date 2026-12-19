@@ -465,6 +465,7 @@ dependencies = [
 name = "cleanpeak"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "cleanpeak-ai",
  "cleanpeak-core",
  "cleanpeak-platform",
  "serde",
@@ -475,6 +476,19 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+]
+
+[[package]]
+name = "cleanpeak-ai"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "cleanpeak-platform",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tokio",
 ]
 
 [[package]]

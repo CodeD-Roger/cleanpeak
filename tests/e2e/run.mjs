@@ -5,6 +5,7 @@
 // DANGER : lance de vrais nettoyages du dossier temporaire. Refusé hors CI.
 //   APP_BIN=… NATIVE_DRIVER=… node tests/e2e/run.mjs
 
+import http from "node:http";
 import zlib from "node:zlib";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -268,6 +269,60 @@ async function common() {
     return `version ${i.version}, système ${i.capabilities.os}`;
   });
 
+  await test("Assistant : IA locale jointe sur ce PC, modèle distant refusé, réponse au fil de l'eau, arrêt", async () => {
+    const before = await invoke("ai_status");
+    assert(!before.sources.some((e) => e.id === "ollama" && e.state === "ready"), "un Ollama tourne déjà ici");
+    // Faux Ollama : seul le modèle est factice ; la liaison est celle de l'application installée.
+    const asked = [];
+    let auth;
+    const server = http.createServer((q, r) => {
+      let body = "";
+      q.on("data", (d) => (body += d));
+      q.on("end", async () => {
+        const line = (o) => r.write(`${JSON.stringify(o)}\n`);
+        if (q.url === "/api/tags") return r.end(JSON.stringify({ models: [{ name: "essai:1b", size: 5 }, { name: "loin:cloud", size: 0 }, { name: "ailleurs:1", remote_host: "https://ollama.com" }] }));
+        if (q.url === "/v1/models") {
+          auth = q.headers.authorization;
+          return r.end(JSON.stringify({ data: [{ id: "m" }] }));
+        }
+        if (q.url !== "/api/chat") return r.writeHead(404).end("{}");
+        asked.push(JSON.parse(body));
+        line({ message: { content: "Tout va " } });
+        if (body.includes("sans fin")) return;
+        await sleep(300);
+        line({ message: { content: "bien. [[cleanup]]" } });
+        r.end(`${JSON.stringify({ done: true, done_reason: "stop", message: { content: "" } })}\n`);
+      });
+    });
+    await new Promise((ok, no) => server.once("error", no).listen(11434, "127.0.0.1", ok));
+    try {
+      const st = await invoke("ai_status");
+      const models = st.sources.find((e) => e.id === "ollama")?.models;
+      assert(models?.length === 1 && models[0].id === "essai:1b", JSON.stringify(st));
+      const ask = (run, content, model = "essai:1b") => ({ request: { run, provider: "ollama", model, messages: [{ role: "user", content }] } });
+      const r = await invoke("ai_chat", ask(1, "Bonjour"));
+      assert(r.text === "Tout va bien. [[cleanup]]" && !r.stopped && !r.cut, JSON.stringify(r));
+      assert(asked[0].think === false && asked[0].messages[0].content === "Bonjour", JSON.stringify(asked[0]));
+      await refused("ai_chat", ask(2, "Bonjour", "ailleurs:1"), "ai_missing");
+      await refused("ai_connect", { provider: "custom", key: "k", url: "http://exemple.fr" }, "ai_address");
+      const own = await invoke("ai_connect", { provider: "custom", key: "cle-e2e", url: "http://127.0.0.1:11434" });
+      assert(own.saved && own.url === "http://127.0.0.1:11434/v1" && auth === "Bearer cle-e2e" && !JSON.stringify(own).includes("cle-e2e"), JSON.stringify(own));
+      if (WIN) assert(ps("cmdkey /list").includes("CleanPeak/ia/custom"), "clé absente du coffre de Windows");
+      await invoke("ai_forget", { provider: "custom" });
+      if (WIN) assert(!ps("cmdkey /list").includes("CleanPeak/ia/custom"), "clé encore dans le coffre");
+      await refused("ai_chat", { request: { run: 4, provider: "custom", model: "m", messages: [{ role: "user", content: "a" }] } }, "ai_key");
+      await refused("ai_pull", { model: "inconnu" }, "ai_missing");
+      await js("window.__ai = null; window.__TAURI_INTERNALS__.invoke('ai_chat', arguments[0]).then(v => window.__ai = v, e => window.__ai = { err: e.message })", [ask(3, "sans fin")]);
+      await sleep(1200);
+      await invoke("ai_cancel");
+      const cut = await until("l'arrêt de la réponse", "return window.__ai", [], 5_000);
+      assert(cut.stopped && cut.text === "Tout va", JSON.stringify(cut));
+      return `conseillé pour cette machine : ${st.suggested?.id ?? "aucun"}`;
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
   await test("VPN : inventaire réel, refus des entrées inconnues et navigation Protection", async () => {
     const rows = await invoke("vpn_list");
     assert(rows.length === 12 && new Set(rows.map(p => p.id)).size === 12, JSON.stringify(rows));
@@ -546,6 +601,27 @@ async function windows() {
     const back = await invoke("quarantine_restore", { operationId: op.operation_id, items: null });
     assert(back.restored === 2 && fs.existsSync(lnk) && fs.existsSync(path.join(rest[0], "reglages.ini")), `non restauré : ${JSON.stringify(back)}`);
     await refused("app_uninstall", { id: "user:..\\..\\x" }, "platform");
+  });
+  await test("Assistant : Ollama installé par l'application, vrai modèle téléchargé, vraie réponse", async () => {
+    /** Commande longue : lancée sans attendre la page, puis relue. */
+    const long = async (cmd, args, ms) => {
+      await js("window.__job = null; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then(v => window.__job = { v }, e => window.__job = { err: e.message })", [cmd, args]);
+      const r = await until(cmd, "return window.__job", [], ms);
+      if (r.err) throw new Error(`${cmd} : ${r.err}`);
+      return r.v;
+    };
+    if (!(await invoke("app_updates")).supported) return "winget absent de cette machine : installation non essayée";
+    await long("ai_install", {}, 600_000);
+    await long("ai_start", {}, 60_000);
+    const model = "qwen3.5:2b";
+    await long("ai_pull", { model }, 600_000);
+    const st = await invoke("ai_status");
+    assert(st.sources.find((e) => e.id === "ollama")?.models.some((m) => m.id === model), JSON.stringify(st));
+    const system = "Tu es l'Assistant de CleanPeak, une application d'entretien de PC. Réponds en français, en 60 mots au plus, uniquement d'après les FAITS.\n\nFAITS :\n- Disque système : 12 Go libres sur 256 Go.\n- Nettoyage : 3120 fichiers inutiles trouvés, 8,4 Go.";
+    const t0 = Date.now();
+    const r = await long("ai_chat", { request: { run: 9, provider: "ollama", model, messages: [{ role: "system", content: system }, { role: "user", content: "Mon PC est presque plein, que faire ?" }] } }, 300_000);
+    assert(r.text.length > 20 && !r.text.includes("<think>"), JSON.stringify(r));
+    return `${Math.round((Date.now() - t0) / 1000)} s : ${r.text.replace(/\s+/g, " ").slice(0, 600)}`;
   });
   await test("Performances : état activé / désactivé exact", async () => {
     // Les entrées d’essai ont été créées après la première visite de l’Assistant.

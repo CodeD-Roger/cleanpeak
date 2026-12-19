@@ -54,8 +54,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: cargo fmt --all --check
-      - run: cargo clippy -p cleanpeak-core -p cleanpeak-platform --tests -- -D warnings
-      - run: cargo test -p cleanpeak-core -p cleanpeak-platform
+      - run: cargo clippy -p cleanpeak-core -p cleanpeak-platform -p cleanpeak-ai --tests -- -D warnings
+      - run: cargo test -p cleanpeak-core -p cleanpeak-platform -p cleanpeak-ai
 
   windows:
     name: Tests et installateur Windows x64
@@ -84,7 +84,7 @@ jobs:
       - name: Tests du moteur et des adaptateurs sur Windows (verrous, jonctions, registre, Corbeille)
         env:
           CLEANPEAK_REQUIRE_RECYCLE: "1"
-        run: cargo test --no-fail-fast -p cleanpeak-core -p cleanpeak-platform
+        run: cargo test --no-fail-fast -p cleanpeak-core -p cleanpeak-platform -p cleanpeak-ai
       - name: Clippy sur l'application complète
         run: cargo clippy --workspace -- -D warnings
       - name: Version de la publication
@@ -275,7 +275,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm ci
       - name: Tests Rust (moteur et adaptateurs)
-        run: cargo test --no-fail-fast -p cleanpeak-core -p cleanpeak-platform
+        run: cargo test --no-fail-fast -p cleanpeak-core -p cleanpeak-platform -p cleanpeak-ai
       - name: Vérification types cleanpeak-core (cible macOS arm64)
         run: cargo check -p cleanpeak-core --target aarch64-apple-darwin
       - name: Génération icône .icns depuis les PNG

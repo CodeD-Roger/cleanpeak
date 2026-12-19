@@ -82,6 +82,14 @@
     "allow-open-panel",
     "allow-update-check",
     "allow-update-install",
-    "allow-tray-set"
+    "allow-tray-set",
+    "allow-ai-status",
+    "allow-ai-connect",
+    "allow-ai-forget",
+    "allow-ai-chat",
+    "allow-ai-cancel",
+    "allow-ai-install",
+    "allow-ai-start",
+    "allow-ai-pull"
   ]
 }

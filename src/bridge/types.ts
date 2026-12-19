@@ -518,11 +518,31 @@ export interface VpnProvider { id: VpnProviderId; name: string; level: "control"
 export interface VpnLocation { id: string; label: string; children?: boolean }
 export interface VpnStatus { state: "unknown" | "disconnected" | "connecting" | "disconnecting" | "connected"; observed_since: number | null }
 
-// ---- IA locale de l'Assistant : Ollama ou LM Studio, sur ce PC uniquement.
-export type AiEngine = "ollama" | "lmstudio";
+// ---- IA de l'Assistant : celle que l'utilisateur a déjà, ou une IA locale installée à sa demande.
+export type AiProvider = "ollama" | "lmstudio" | "hermes" | "openclaw" | "anthropic" | "openai" | "gemini" | "mistral" | "openrouter" | "custom";
+/** `local` : tourne sur ce PC, rien n'en sort. `agent` : a ses propres outils, et peut agir. */
+export type AiKind = "local" | "agent" | "cloud" | "custom";
+export interface AiModel {
+  id: string;
+  label: string | null;
+  size: number | null;
+}
+export interface AiSource {
+  id: AiProvider;
+  kind: AiKind;
+  /** `needs_key` : trouvé sur ce PC, mais demande sa clé. `absent` : pas lancé, ou aucune clé donnée. */
+  state: "ready" | "needs_key" | "absent" | "error";
+  models: AiModel[];
+  /** Une clé ou une adresse a été donnée : elle peut être oubliée. La clé elle-même ne revient jamais ici. */
+  saved: boolean;
+  url: string | null;
+  error: string | null;
+}
 export interface AiStatus {
-  /** Moteurs qui répondent, avec leurs modèles installés (ceux qui tournent à distance sont écartés). */
-  engines: { id: AiEngine; models: { id: string; size: number | null }[] }[];
+  /** Toujours les dix, dans un ordre fixe. */
+  sources: AiSource[];
+  /** Les clés survivent à la fermeture (coffre de Windows) ; sinon elles sont oubliées en quittant. */
+  keeps_keys: boolean;
   ollama_installed: boolean;
   /** L'application peut installer et démarrer Ollama sur ce système. */
   can_setup: boolean;
@@ -531,10 +551,12 @@ export interface AiStatus {
 }
 export interface AiRequest {
   run: number;
-  engine: AiEngine;
+  provider: AiProvider;
   model: string;
   messages: { role: "system" | "user" | "assistant"; content: string }[];
 }
+/** Codes d'erreur des commandes `ai_*`. */
+export type AiErrorCode = "ai_key" | "ai_quota" | "ai_missing" | "ai_address" | "ai_unreachable" | "ai_refused" | "ai_failed";
 export interface AiReply {
   text: string;
   stopped: boolean;
