@@ -448,7 +448,11 @@ async function windows() {
     await nav("Assistant");
     await until("le verdict", "return !!document.querySelector('.as-level button')", [], 30_000);
     await js("document.querySelector('.as-level button').click()");
-    const rows = await until("le détail", "const l = [...document.querySelectorAll('#as-why li')].map(x => x.innerText.replace(/\\s+/g, ' ')); return l.length === 3 && l");
+    const rows = await until("le détail", "const l = [...document.querySelectorAll('#as-why li')].map(x => x.innerText.replace(/\\s+/g, ' ')); return l.length > 0 && l");
+    // Disques et batterie : une ligne seulement si Windows les a donnés.
+    const h = await invoke("hardware_status");
+    const want = ["Espace libre", "Mémoire", "Antivirus", ...(h.drives.length ? ["État des disques"] : []), ...(h.battery_percent === null ? [] : ["Usure de la batterie"])];
+    assert(rows.length === want.length && want.every((w, i) => rows[i].startsWith(w)), `${rows.join(" · ")} pour ${JSON.stringify(h)}`);
     await shot("assistant");
     return rows.join(" · ");
   });
