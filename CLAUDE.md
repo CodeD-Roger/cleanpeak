@@ -13,6 +13,12 @@ Alternative open source, gratuite, sans compte ni télémétrie, à CleanMyMac :
 diagnostic et entretien d'ordinateur. Windows 11 x64 d'abord (Windows 10 22H2 au mieux),
 macOS et Linux ensuite.
 
+## But ultime (CodeD-Roger, 2026-12-19)
+
+CleanPeak parfait et **entièrement gratuit** pour tous, puis une édition **CleanPeak Business** pour les entreprises : déployée et réglée par
+l'administrateur réseau, centrée sur la santé et l'entretien des postes, pas un EDR. **Rien à coder pour l'instant.** Vision complète, idées et
+bloquants : `~/git/claude-context/context/19-cleanpeak-business.md` (privé, ce dépôt-ci est public : ne pas recopier les détails ici).
+
 ## Mission en cours (lancée le 2026-12-15 à 11:14 UTC, ~2 h, autonome)
 
 CodeD-Roger a donné un « prompt maître » : livrer une **v0.1.0-alpha.1 installable sous
