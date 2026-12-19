@@ -12,6 +12,7 @@ import { FILM_EVENT } from "../app/OpeningFilm";
 import { useStore } from "../app/store";
 import { UpdateCard, useUpdate } from "../app/update";
 import { readPrefs, savePrefs, type ScanPrefs } from "./moonlock/ScanType";
+import { WindowsPanels } from "./WindowsPanels";
 import "./settings.css";
 
 const TABS = [
@@ -119,6 +120,7 @@ export function Settings() {
             </div>
           </div>
 
+          <WindowsPanels />
           <h2 className="section-title">{t("settings.about")}</h2>
           <p className="muted">{t("settings.aboutText", { version: info.version })}</p>
           <Note kind="warn">{t("settings.unsigned")}</Note>

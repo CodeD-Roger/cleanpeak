@@ -6,10 +6,8 @@ import { api } from "../../bridge/api";
 import { applications, clutter, performanceData, tree } from "./loaders";
 import { useAnalysis, type AppsData, type Tree, type ClutterDups } from "../../app/analyses";
 import type { SystemPanel } from "../../bridge/types";
-import { useStore, type Route } from "../../app/store";
-import { useChrome } from "../../peak/chrome";
+import { useStore } from "../../app/store";
 import { BULLET_ICONS } from "../../peak/modules";
-import { ErrorNote, PageHead } from "../../components/ui";
 import { useI18n } from "../../i18n";
 import { formatBytes, formatNumber } from "../../lib/format";
 import { AppsManager, hasLeftovers, LeftoversManager, UpdatesManager } from "../AppsManager";
@@ -17,6 +15,7 @@ import { useFolder } from "./folder";
 import { adjustedLevel, afterGone, afterTrash } from "./storageChanges";
 import { ClutterManager, type ClutterSource } from "../ClutterManager";
 import { maintenanceJob, PerformanceManager, recommended, type PerformanceData } from "../PerformanceManager";
+import batteryArt from "../../peak/assets/battery-art.svg";
 import { Storage } from "../Storage";
 import { Board, type BoardCard } from "./Board";
 import { brokenStartup, filterApps, filterFiles, filterStartup, sum, type AppFilter, type FileFilter } from "./facts";
@@ -32,7 +31,9 @@ const art = (name: string) => BULLET_ICONS(`${name}.png`);
 
 export function PerformanceLive() {
   const { t, locale } = useI18n();
-  const { info, demo, analyses } = useStore();
+  const { info, demo, analyses, go } = useStore();
+  const battery = useAnalysis(analyses.battery);
+  const cell = battery.s === "results" ? battery.data.cells[0] : undefined;
   const performance = useAnalysis(analyses.performance);
   const [error, open] = usePanel();
   const panels = info.capabilities.panels && !demo;
@@ -64,7 +65,7 @@ export function PerformanceLive() {
         const common = filterStartup(l, "common").length;
         const background = d.background?.length ?? 0;
         const broken = brokenStartup([...l, ...(d.background ?? [])]).length;
-        const cards: (BoardCard | null)[] = [
+        const cards: (BoardCard | null | undefined)[] = [
           usable.length === 0
             ? null
             : {
@@ -86,6 +87,13 @@ export function PerformanceLive() {
                 icons: [art("login-items")],
                 actions: [{ label: t("cm.card.review"), onClick: () => review("broken") }],
               },
+          cell && {
+            id: "battery",
+            title: cell.percent == null ? t("bt.title") : t("bt.card", { percent: cell.percent }),
+            text: t(cell.health == null ? "bt.cardText" : "bt.cardHealth", { health: cell.health ?? 0 }),
+            icons: [batteryArt],
+            actions: [{ label: t("bt.cardGo"), onClick: () => go("battery") }],
+          },
           {
             id: "user",
             title: t(pl("cm.live.pf.on", on), { count: formatNumber(on, locale) }),
@@ -118,7 +126,7 @@ export function PerformanceLive() {
             title={l.length ? t(pl("cm.live.pf.title", l.length), { count: formatNumber(l.length, locale) }) : t("cm.live.pf.none")}
             action={{ label: t("cm.live.pf.all"), onClick: () => review("user") }}
             note={error ?? (d.tasksError ? t("cm.pf.error", { message: d.tasksError }) : null)}
-            cards={cards.filter((c) => c !== null)}
+            cards={cards.filter((c) => c != null)}
           />
         );
       }}
@@ -386,55 +394,4 @@ function usePanel(): [string | null, (p: SystemPanel) => void] {
       api.openPanel(p).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     },
   ];
-}
-
-const IN_APP: { route: Route; key: string }[] = [
-  { route: "spacelens", key: "cm.sl.title" },
-  { route: "storage", key: "cm.mc.b1" },
-  { route: "monitor", key: "menu.monitor" },
-  { route: "recovery", key: "menu.quarantine" },
-];
-const PANELS: SystemPanel[] = ["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security", "windows_update"];
-
-/** « Mes outils » : raccourcis vers des fonctions existantes et vers les panneaux de Windows. */
-export function ToolsView() {
-  const { t } = useI18n();
-  const { go, info, demo } = useStore();
-  const [error, setError] = useState<unknown>(null);
-  const panels = info.capabilities.panels && !demo;
-  useChrome({ rail: true, bg: "results", title: t("menu.peak.toolbox") });
-  return (
-    <div className="wm mv-solo">
-      <div className="page mv">
-        <PageHead title={t("menu.peak.toolbox")} sub={t("cm.tools.subtitle")} />
-        {error ? <ErrorNote error={error} /> : null}
-        <h2 className="section-title">{t("cm.tools.inApp")}</h2>
-        <div className="grid cols-3">
-          {IN_APP.map((x) => (
-            <button key={x.route} type="button" className="card wm-tool" onClick={() => go(x.route)}>
-              {t(x.key)}
-            </button>
-          ))}
-        </div>
-        <h2 className="section-title">{t("cm.tools.windows")}</h2>
-        {!panels && <p className="muted">{demo ? t("app.demo") : t("common.unsupportedOs")}</p>}
-        <div className="grid cols-3">
-          {PANELS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              className="card wm-tool"
-              disabled={!panels}
-              onClick={() => {
-                setError(null);
-                api.openPanel(p).catch(setError);
-              }}
-            >
-              {t(`cm.tools.${p}`)}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
 }

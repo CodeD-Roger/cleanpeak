@@ -3,8 +3,9 @@
 // pas de titres de groupe Protection/Speed/Files (fusion modèle → modèle). Assistant,
 // 10e module officiel, n'a pas d'icône sidebar extraite du bundle (§10.2) — absent.
 
-import { describe, expect, it } from "vitest";
-import { render, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { act, render, waitFor, within } from "@testing-library/react";
+import { api } from "../bridge/api";
 import { I18nProvider } from "../i18n";
 import { StoreProvider } from "./store";
 import { UpdateProvider } from "./update";
@@ -34,7 +35,7 @@ function mount() {
 }
 
 describe("sidebar — reproduction modèle", () => {
-  it("affiche les 8 modules du kit presse modèle dans l'ordre, puis Mes outils, Mon activité et Assistant en pied", () => {
+  it("affiche les 8 modules du kit presse modèle dans l'ordre, puis Mon activité et Assistant en pied, et Batterie sur un portable", async () => {
     const { container } = mount();
     const labelsOf = (el: Element) =>
       within(el as HTMLElement)
@@ -51,7 +52,17 @@ describe("sidebar — reproduction modèle", () => {
       "Télescope",
       "Nettoyage cloud",
     ]);
-    expect(labelsOf(container.querySelector(".cp-foot")!)).toEqual(["Mes outils", "Mon activité", "Assistant"]);
+    expect(labelsOf(container.querySelector(".cp-foot")!)).toEqual(["Mon activité", "Assistant"]);
+    await waitFor(() => expect(labelsOf(container.querySelector(".cp-foot")!)).toEqual(["Batterie", "Mon activité", "Assistant"]));
+  });
+
+  it("ne montre pas Batterie sur un PC fixe", async () => {
+    const read = vi.spyOn(api, "batteryStatus").mockResolvedValue({ cells: [], maker: "Acme", limit: "unsupported", detail: null, chosen: null, full_once: false, reapply_error: null });
+    const { container } = mount();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => {});
+    expect(container.querySelector(".cp-foot")!.textContent).not.toContain("Batterie");
+    read.mockRestore();
   });
 
   it("n'affiche ni titre de groupe ni logo (kit presse smartCare.intro.jpg)", () => {

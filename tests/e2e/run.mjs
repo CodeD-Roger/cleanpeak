@@ -845,9 +845,19 @@ async function windows() {
     await sw(false);
     assert((await invoke("settings_get")).tray === false, "réglage non retiré");
   });
-  await test("Mes outils : les six panneaux Windows s'ouvrent", async () => {
-    for (const panel of ["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security", "windows_update"]) await invoke("open_panel", { panel });
+  await test("Réglages : les panneaux de Windows s'ouvrent", async () => {
+    for (const panel of ["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security", "windows_update", "battery_usage"]) await invoke("open_panel", { panel });
     await refused("open_panel", { panel: "cmd.exe" });
+  });
+  await test("Batterie : lecture réelle ; sans batterie, ni page ni réglage", async () => {
+    const b = await invoke("battery_status");
+    assert(Array.isArray(b.cells) && b.chosen === null && !b.full_once && b.maker, JSON.stringify(b));
+    assert(b.cells.every((c) => c.percent === null || (c.percent >= 0 && c.percent <= 100)), JSON.stringify(b.cells));
+    const shown = await js(`return !!document.querySelector('.cp-foot [title="Batterie"]')`);
+    assert(shown === b.cells.length > 0, "entrée Batterie");
+    await refused("battery_limit", { percent: 70, fullOnce: false }, "platform");
+    if (b.limit !== "available") await refused("battery_limit", { percent: 80, fullOnce: false }, "platform");
+    assert((await invoke("battery_status")).chosen === null, "un choix refusé a été enregistré");
   });
 
   await test("Nettoyage en quarantaine d'un seul fichier, puis restauration à l'identique", async () => {

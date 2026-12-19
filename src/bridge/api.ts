@@ -2,7 +2,7 @@
 // Hors Tauri (navigateur, tests), un mode démo explicitement étiqueté sert des données
 // fictives et refuse toute mutation : il ne peut rien modifier.
 
-import type { AiProvider, AiReply, AiRequest, AiSource, AiStatus,
+import type { AiProvider, AiReply, AiRequest, AiSource, AiStatus, BatteryStatus, ChargeLimit,
   VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
   Hardware,
@@ -134,6 +134,8 @@ export const api = {
   historyList: () => call<HistoryPage>("history_list"),
   settingsGet: () => call<SettingsView>("settings_get"),
   notificationsSet: (enabled: boolean) => call<void>("notifications_set", { enabled }),
+  batteryStatus: () => call<BatteryStatus>("battery_status"),
+  batteryLimit: (percent: ChargeLimit, fullOnce: boolean) => call<BatteryStatus>("battery_limit", { percent, fullOnce }),
   hardwareStatus: () => call<Hardware>("hardware_status"),
   candidateIgnore: (sessionId: string, ids: string[]) => call<void>("candidate_ignore", { sessionId, ids }),
   exclusionAdd: () => call<boolean>("exclusion_add"),

@@ -18,6 +18,8 @@ const COMMANDS: &[&str] = &[
     "settings_get",
     "notifications_set",
     "hardware_status",
+    "battery_status",
+    "battery_limit",
     "candidate_ignore",
     "exclusion_add",
     "exclusion_remove",

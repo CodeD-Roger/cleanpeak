@@ -1212,3 +1212,10 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - Dessin : Codex (`~/atelier/projet-nettoyeur/2026-12-19-assistant/`, `mission.md` puis `mission-2.md`, copie de travail `worktree-assistant`). **Règle de CodeD-Roger :
   tout écran nouveau reprend le dessin de l'application d'origine (kit presse, vidéo, DMG) ; Claude compare et corrige.**
 - Ensuite : page **Batterie** à la place de « Mes outils » (portables seulement ; ses raccourcis vont dans Réglages), limite de charge, Asus d'abord.
+
+## Page Batterie (2026-12-19, branche `batterie`, au-dessus de `assistant-moteur`)
+- `platform/src/battery.rs` : niveau, usure, cycles, puissance lus au pilote de Windows ; limite de charge **Asus seulement** (`\\.\ATKACPI`, réglage RSOC `0x00120057`, 60/80/100),
+  écrite seulement si le micrologiciel annonce ce réglage. Il ne sait pas la relire et l'oublie une fois éteint : `spawn_charge_limit` la redonne au démarrage. Ailleurs : « pas réglable ».
+  **Jamais essayé sur un vrai Asus** (ni les droits nécessaires) : à faire tester par CodeD-Roger. Ne pas copier le code de G-Helper (GPL-3.0).
+- Écran `src/modules/battery/`, entrée de la barre latérale si une batterie existe (remplace « Mes outils ») ; raccourcis Windows dans Réglages → Général ; carte dans Performances.
+- Consommation par application : renvoi vers la page de Windows (pas de chiffre fiable sans droits administrateur).

@@ -5,6 +5,7 @@
 //! d'implémentation → agent plateforme.
 
 pub mod apps;
+pub mod battery;
 pub mod clamav;
 pub mod closing;
 pub mod defender;

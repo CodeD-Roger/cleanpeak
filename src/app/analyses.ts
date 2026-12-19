@@ -1,6 +1,6 @@
 import { api } from "../bridge/api";
 import { useSyncExternalStore } from "react";
-import type { AppUpdates, Hardware, FolderFiles, DefenderScan, DuplicateReport, FileView, HistoryPage, InstalledApp, QuarantineList, SecurityStatus, StartupEntry, StorageLevel, StorageSummary, SystemSnapshot } from "../bridge/types";
+import type { AppUpdates, BatteryStatus, Hardware, FolderFiles, DefenderScan, DuplicateReport, FileView, HistoryPage, InstalledApp, QuarantineList, SecurityStatus, StartupEntry, StorageLevel, StorageSummary, SystemSnapshot } from "../bridge/types";
 import type { Removed } from "../modules/AppsManager";
 import type { PerformanceData } from "../modules/PerformanceManager";
 import type { ProtectionData } from "../modules/moonlock/facts";
@@ -125,6 +125,7 @@ export class Analyses {
   history = new Analysis<HistoryPage>();
   snapshot = new Analysis<SystemSnapshot>();
   hardware = new Analysis<Hardware>();
+  battery = new Analysis<BatteryStatus>();
   quarantine = new Analysis<QuarantineList>();
   chat = new Chat();
   antivirus = new AntivirusRun(() => this.scanDefender());

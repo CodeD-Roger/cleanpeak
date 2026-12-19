@@ -445,6 +445,13 @@ export const demo = {
         throw refused("la désinstallation");
       case "startup_set_enabled":
         throw refused("la modification du démarrage");
+      case "battery_status":
+        return r({
+          cells: [{ percent: 76, charging: false, on_ac: false, remaining_mwh: 43_300, full_mwh: 57_000, design_mwh: 63_000, health: 90, cycles: 214, rate_mw: -11_400 }],
+          maker: "Portable (démo)", limit: "available", detail: null, chosen: 80, full_once: false, reapply_error: null,
+        });
+      case "battery_limit":
+        throw refused("la limite de charge");
       case "hardware_status":
         return r({ drives: [{ name: "SSD (démo)", health: "healthy" }], battery_percent: 91, errors: [] });
       case "notifications_set":

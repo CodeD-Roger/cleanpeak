@@ -77,6 +77,12 @@ struct Prefs {
     /// Alertes de Windows quand l'application est rangée près de l'horloge.
     #[serde(default = "yes")]
     notifications: bool,
+    /// Limite de charge choisie sur la page Batterie ; absente = jamais touchée par l'application.
+    #[serde(default)]
+    charge_limit: Option<u8>,
+    /// « Charger à 100 % cette fois » : la limite revient dès que la batterie est pleine.
+    #[serde(default)]
+    charge_full_once: bool,
 }
 
 fn yes() -> bool {
@@ -97,6 +103,8 @@ impl Default for Prefs {
             auto_purge_since: None,
             tray: false,
             notifications: true,
+            charge_limit: None,
+            charge_full_once: false,
         }
     }
 }
@@ -137,6 +145,9 @@ struct Inner {
     /// Une demande à la fois à l'IA locale ; « Arrêter » change le numéro, et seules les demandes
     /// déjà reçues s'arrêtent.
     ai: Mutex<()>,
+    /// Une seule écriture de la limite de charge à la fois.
+    charge: Mutex<()>,
+    charge_error: Mutex<Option<String>>,
     ai_access: cleanpeak_ai::Ai,
     ai_stop: AtomicU64,
     maintenance: Mutex<std::sync::Weak<AtomicBool>>,
@@ -299,6 +310,114 @@ fn set_appearance(
 async fn system_snapshot(state: State<'_, AppState>) -> Res<SystemSnapshot> {
     let s = state.0.clone();
     blocking(move || Ok(s.sampler.lock().unwrap_or_else(|e| e.into_inner()).sample())).await
+}
+
+#[derive(Serialize)]
+struct BatteryView {
+    #[serde(flatten)]
+    battery: cleanpeak_platform::battery::Battery,
+    /// Dernière limite donnée par CleanPeak : le portable ne sait pas dire la sienne.
+    chosen: Option<u8>,
+    full_once: bool,
+    /// La dernière remise en place automatique a échoué.
+    reapply_error: Option<String>,
+}
+
+impl Inner {
+    fn battery_view(&self) -> Res<BatteryView> {
+        let battery = cleanpeak_platform::battery::status().map_err(platform_err)?;
+        let p = self.prefs.lock().unwrap_or_else(|e| e.into_inner());
+        let (chosen, full_once) = (p.charge_limit, p.charge_full_once);
+        drop(p);
+        let reapply_error = self
+            .charge_error
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        Ok(BatteryView {
+            battery,
+            chosen,
+            full_once,
+            reapply_error,
+        })
+    }
+}
+
+#[tauri::command]
+async fn battery_status(state: State<'_, AppState>) -> Res<BatteryView> {
+    let s = state.0.clone();
+    blocking(move || s.battery_view()).await
+}
+
+/// `full_once` : 100 % maintenant, puis retour à `percent` une fois la batterie pleine.
+#[tauri::command]
+async fn battery_limit(
+    state: State<'_, AppState>,
+    percent: u8,
+    full_once: bool,
+) -> Res<BatteryView> {
+    let s = state.0.clone();
+    blocking(move || {
+        let _one = s.charge.lock().unwrap_or_else(|e| e.into_inner());
+        if !cleanpeak_platform::battery::LIMITS.contains(&percent) {
+            return Err(err("platform", "limite de charge refusée"));
+        }
+        // Le portable d'abord : un choix refusé n'est jamais enregistré.
+        cleanpeak_platform::battery::set_limit(if full_once { 100 } else { percent })
+            .map_err(platform_err)?;
+        s.update_prefs(|p| {
+            p.charge_limit = Some(percent);
+            p.charge_full_once = full_once && percent < 100;
+            Ok(())
+        })?;
+        *s.charge_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        s.battery_view()
+    })
+    .await
+}
+
+/// Le portable oublie sa limite une fois éteint : elle est redonnée au démarrage. Puis, pour une charge complète
+/// demandée une seule fois, attend qu'elle soit finie.
+fn spawn_charge_limit(s: Arc<Inner>) {
+    use cleanpeak_platform::battery;
+    std::thread::spawn(move || {
+        let mut first = true;
+        loop {
+            {
+                let _one = s.charge.lock().unwrap_or_else(|e| e.into_inner());
+                let (limit, once) = {
+                    let p = s.prefs.lock().unwrap_or_else(|e| e.into_inner());
+                    (p.charge_limit, p.charge_full_once)
+                };
+                if let Some(limit) = limit.filter(|_| first || once) {
+                    let full = || -> Result<bool, cleanpeak_platform::PlatformError> {
+                        let cells = battery::status()?.cells;
+                        Ok(!cells.is_empty()
+                            && cells.iter().all(|c| c.percent.is_some_and(|p| p >= 99)))
+                    };
+                    let step = || -> Res<()> {
+                        let done = once && full().map_err(platform_err)?;
+                        if first || done {
+                            battery::set_limit(if once && !done { 100 } else { limit })
+                                .map_err(platform_err)?;
+                        }
+                        if done {
+                            s.update_prefs(|p| {
+                                p.charge_full_once = false;
+                                Ok(())
+                            })?;
+                        }
+                        Ok(())
+                    };
+                    let e = step().err().map(|e| e.message);
+                    // Pilote pas encore prêt au démarrage : réessayé à la minute suivante.
+                    first &= e.is_some();
+                    *s.charge_error.lock().unwrap_or_else(|e| e.into_inner()) = e;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(60));
+        }
+    });
 }
 
 #[tauri::command]
@@ -2037,6 +2156,8 @@ pub fn run() {
         tray_change: Mutex::new(()),
         clam: ClamState::default(),
         ai: Mutex::new(()),
+        charge: Mutex::new(()),
+        charge_error: Mutex::new(None),
         ai_access: cleanpeak_ai::Ai::default(),
         ai_stop: AtomicU64::new(0),
         maintenance: Mutex::default(),
@@ -2078,6 +2199,8 @@ pub fn run() {
             settings_get,
             notifications_set,
             hardware_status,
+            battery_status,
+            battery_limit,
             candidate_ignore,
             exclusion_add,
             exclusion_remove,
@@ -2163,6 +2286,7 @@ pub fn run() {
                 let _ = w.set_title("CleanPeak");
             }
             spawn_watch(app.handle().clone(), app.state::<AppState>().0.clone());
+            spawn_charge_limit(app.state::<AppState>().0.clone());
             if tray {
                 if let Err(e) = tray::start(app.handle()) {
                     eprintln!("cleanpeak: {}", e.message);
