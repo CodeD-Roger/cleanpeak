@@ -1198,3 +1198,5 @@ Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/clean
 - Ajouter une commande IPC = `lib.rs` (fonction + `generate_handler!`), `build.rs`, `capabilities/default.json`, `api.ts`, `types.ts`, `demo.ts`,
   `fr.ts` + `en.ts`, scénario dans `tests/e2e/run.mjs`.
 - Piège : relancer la CI sur la même branche ANNULE le run en cours (`concurrency`).
+- **Publiée : v0.2.70** (19/12, run main 50435645925 vert, Windows 46/46) = tout ce qui précède. À tester par CodeD-Roger : images similaires sur de vraies
+  photos, mise à jour winget réelle, usure de batterie sur un portable, alertes Windows, son de fin.
