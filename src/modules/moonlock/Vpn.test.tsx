@@ -35,6 +35,7 @@ it("un état inconnu désactive la connexion et conserve l'ouverture du fourniss
 });
 it("une connexion déjà constatée permet l'arrêt sans connexion préalable", async () => {
   mock.vpnStatus.mockResolvedValue({ state: "connected", observed_since: Math.floor(Date.now()/1000)-65 });
+  mock.vpnLocations.mockRejectedValue(new Error("Catalogue temporairement indisponible"));
   render(<Vpn />);
   await screen.findByText("VPN activé");
   expect(screen.getByText(/Connexion constatée depuis 01:/)).toBeTruthy();

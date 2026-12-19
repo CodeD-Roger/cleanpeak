@@ -96,7 +96,7 @@ export function Vpn() {
     const poll = async () => {
       if (!provider || provider.level === "absent" || provider.profiles && !location) return;
       try {
-        const s = await api.vpnStatus(provider.id, location);
+        const s = await api.vpnStatus(provider.id, provider.profiles ? location : undefined);
         if (g !== generation.current) return;
         setStatus(s); setPollError(null);
         const p = pendingRef.current;
@@ -145,7 +145,7 @@ export function Vpn() {
         const target = status.state === "connected" ? "disconnected" : "connected";
         setPending(target);
         if (target === "connected") await api.vpnConnect(provider.id, location);
-        else await api.vpnDisconnect(provider.id, location);
+        else await api.vpnDisconnect(provider.id, provider.profiles ? location : undefined);
         if (generation.current === g) pendingRef.current = { target, deadline: Date.now() + 45000 };
       }
     } catch (e) { if (generation.current === g) { setError(message(e)); setPending(null); pendingRef.current = null; } }
