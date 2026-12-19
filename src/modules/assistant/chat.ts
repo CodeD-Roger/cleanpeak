@@ -78,6 +78,8 @@ export class Chat {
   private listeners = new Set<() => void>();
   private next = 1;
   private run = 0;
+  /** « Annuler » pendant la préparation : l'étape en cours se termine, les suivantes ne partent pas. */
+  private halted = false;
 
   snapshot = () => this.state;
   subscribe = (f: () => void) => {
@@ -127,7 +129,11 @@ export class Chat {
   /** Installe Ollama (winget), le démarre s'il dort, télécharge le modèle conseillé : ce qui manque seulement. */
   async prepare(): Promise<void> {
     if (this.state.setup) return;
-    const step = (s: "install" | "start" | "pull") => this.set({ setup: { step: s, done: 0, total: 0 } });
+    this.halted = false;
+    const step = (s: "install" | "start" | "pull") => {
+      if (this.halted) throw Object.assign(new Error("arrêté"), { code: "cancelled" });
+      this.set({ setup: { step: s, done: 0, total: 0 } });
+    };
     const ollama = () => this.state.status?.engines.find((e) => e.id === "ollama");
     this.set({ setupError: null });
     let off: (() => void) | undefined;
@@ -194,6 +200,7 @@ export class Chat {
   }
   /** Arrête la réponse ou la préparation en cours. */
   stop = () => {
+    this.halted = true;
     api.aiCancel().catch((e: unknown) => console.error("ai_cancel", e));
   };
   /** Nouvelle conversation. */

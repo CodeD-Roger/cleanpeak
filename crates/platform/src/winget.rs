@@ -161,10 +161,23 @@ pub fn upgrade(id: &str) -> Result<Upgrade, PlatformError> {
     }
     #[cfg(windows)]
     {
-        win::upgrade(id)
+        win::run("upgrade", id)
     }
     #[cfg(not(windows))]
     {
+        Err(PlatformError::Unsupported)
+    }
+}
+
+/// Installe un paquet désigné par le code de CleanPeak, jamais par l'interface.
+pub(crate) fn install(id: &'static str) -> Result<Upgrade, PlatformError> {
+    #[cfg(windows)]
+    {
+        win::run("install", id)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = id;
         Err(PlatformError::Unsupported)
     }
 }
@@ -219,11 +232,11 @@ mod win {
         })
     }
 
-    pub(super) fn upgrade(id: &str) -> Result<Upgrade, PlatformError> {
+    pub(super) fn run(verb: &str, id: &str) -> Result<Upgrade, PlatformError> {
         let exe = exe().ok_or(PlatformError::Unsupported)?;
         let mut cmd = Command::new(exe);
         cmd.args([
-            "upgrade",
+            verb,
             "--id",
             id,
             "--exact",

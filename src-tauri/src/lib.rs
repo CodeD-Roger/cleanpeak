@@ -15,14 +15,14 @@ use cleanpeak_core::quarantine::QuarantineList;
 use cleanpeak_core::storage::{FileView, NodeView, StorageSummary, StorageTree};
 use cleanpeak_core::{Engine, Settings};
 use cleanpeak_platform::system::Sampler;
-use cleanpeak_platform::{clamav, maintenance, privacy};
+use cleanpeak_platform::{clamav, local_ai, maintenance, privacy};
 use cleanpeak_platform::{
     Capabilities, InstalledApp, PlatformError, RecycleBin, SecurityStatus, StartupEntry,
     SystemPanel, SystemSnapshot,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -134,6 +134,10 @@ struct Inner {
     updating: AtomicBool,
     tray_change: Mutex<()>,
     clam: ClamState,
+    /// Une demande à la fois à l'IA locale ; « Arrêter » change le numéro, et seules les demandes
+    /// déjà reçues s'arrêtent.
+    ai: Mutex<()>,
+    ai_stop: AtomicU64,
     maintenance: Mutex<std::sync::Weak<AtomicBool>>,
     defender_running: AtomicBool,
     defender_cancel: AtomicBool,
@@ -1581,6 +1585,104 @@ async fn clamav_scan(
     .await
 }
 
+// ---------------------------------------------------------------- IA locale de l'Assistant
+
+#[derive(Deserialize)]
+struct AiRequest {
+    run: u32,
+    engine: local_ai::Engine,
+    model: String,
+    messages: Vec<local_ai::Message>,
+}
+
+#[derive(Serialize, Clone)]
+struct AiToken<'a> {
+    run: u32,
+    text: &'a str,
+}
+
+#[derive(Serialize, Clone)]
+struct AiPull {
+    done: u64,
+    total: u64,
+}
+
+/// `f` reçoit de quoi savoir si l'utilisateur a demandé l'arrêt depuis l'arrivée de la demande.
+async fn ai_job<T: Send + 'static>(
+    state: State<'_, AppState>,
+    f: impl FnOnce(&dyn Fn() -> bool) -> Res<T> + Send + 'static,
+) -> Res<T> {
+    let s = state.0.clone();
+    let from = s.ai_stop.load(Ordering::SeqCst);
+    blocking(move || {
+        let _one = s.ai.lock().unwrap_or_else(|e| e.into_inner());
+        f(&|| s.ai_stop.load(Ordering::SeqCst) != from)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn ai_status() -> Res<local_ai::Status> {
+    blocking(|| Ok(local_ai::status())).await
+}
+
+#[tauri::command]
+async fn ai_chat(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: AiRequest,
+) -> Res<local_ai::Reply> {
+    ai_job(state, move |stop| {
+        let q = request;
+        let mut lost = None;
+        let r = local_ai::chat(q.engine, &q.model, &q.messages, stop, &mut |text| {
+            // La réponse entière est rendue à la fin : un morceau perdu ne fait que retarder l'affichage.
+            if let Err(e) = app.emit_to("main", "ai-token", AiToken { run: q.run, text }) {
+                lost = Some(e.to_string());
+            }
+        })
+        .map_err(platform_err);
+        if let Some(e) = lost {
+            eprintln!("ai-token : {e}");
+        }
+        r
+    })
+    .await
+}
+
+#[tauri::command]
+fn ai_cancel(state: State<AppState>) {
+    state.0.ai_stop.fetch_add(1, Ordering::SeqCst);
+}
+
+#[tauri::command]
+async fn ai_install(state: State<'_, AppState>) -> Res<()> {
+    ai_job(state, |_| local_ai::install().map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn ai_start(state: State<'_, AppState>) -> Res<()> {
+    ai_job(state, |stop| local_ai::start(stop).map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn ai_pull(app: AppHandle, state: State<'_, AppState>, model: String) -> Res<()> {
+    ai_job(state, move |stop| {
+        let done = local_ai::pull(&model, stop, &mut |done, total| {
+            if let Err(e) = app.emit_to("main", "ai-pull", AiPull { done, total }) {
+                eprintln!("ai-pull : {e}");
+            }
+        })
+        .map_err(platform_err)?;
+        if done {
+            Ok(())
+        } else {
+            Err(err("cancelled", "téléchargement arrêté"))
+        }
+    })
+    .await
+}
+
 #[tauri::command]
 fn clamav_cancel(state: State<AppState>) {
     state.0.clam.cancel.store(true, Ordering::SeqCst);
@@ -1897,6 +1999,8 @@ pub fn run() {
         updating: AtomicBool::new(false),
         tray_change: Mutex::new(()),
         clam: ClamState::default(),
+        ai: Mutex::new(()),
+        ai_stop: AtomicU64::new(0),
         maintenance: Mutex::default(),
         defender_running: AtomicBool::new(false),
         defender_cancel: AtomicBool::new(false),
@@ -1987,6 +2091,12 @@ pub fn run() {
             clamav_update,
             clamav_scan,
             clamav_cancel,
+            ai_status,
+            ai_chat,
+            ai_cancel,
+            ai_install,
+            ai_start,
+            ai_pull,
             clamav_quarantine,
             recycle_bin_status,
             recycle_bin_empty,
