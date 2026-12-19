@@ -70,7 +70,7 @@ function Item({ e, t }: { e: Entry; t: T }) {
     <button
       type="button"
       className={`cp-item${active ? " active" : ""}`}
-      aria-current={active ? "page" : undefined}
+      aria-current={active && !(e.route === "security" && moon.tool) ? "page" : undefined}
       title={label}
       aria-expanded={e.route === "security" ? active : undefined}
       aria-controls={e.route === "security" ? "protection-tools" : undefined}
@@ -109,7 +109,7 @@ export function Sidebar() {
           <Item e={e} t={t} />
           {e.route === "security" && <div id="protection-tools" className={`cp-submenu${expanded ? " expanded" : ""}`} inert={!expanded} aria-hidden={!expanded}>
             <div>{entries.map(([key, fr, en, Icon]) => {
-              const active = moon.tool === key || (key === "system" && moon.tool === "systemList") || (key === "coach" && moon.tool === "coachList");
+              const active = moon.tool === key || (key === "dash" && moon.tool === "all") || (key === "system" && moon.tool === "systemList") || (key === "coach" && moon.tool === "coachList");
               const label = locale === "fr" ? fr : en;
               return <button key={key} type="button" className={`cp-item cp-subitem${active ? " active" : ""}`} title={label} aria-label={label} aria-current={active ? "page" : undefined} disabled={moon.busy} onClick={() => moon.show(key as MoonlockTool)}>
                 <Icon className="cp-icon" aria-hidden="true"/><span className="cp-label">{label}</span>

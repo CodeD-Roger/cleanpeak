@@ -56,6 +56,7 @@ pub struct Provider {
     level: &'static str,
     profiles: bool,
     can_open: bool,
+    error: Option<String>,
 }
 struct Tool {
     spec: &'static Spec,
@@ -75,7 +76,7 @@ fn roots() -> Vec<PathBuf> {
     if cfg!(target_os = "macos") {
         vec!["/Applications".into()]
     } else {
-        vec!["/usr/bin".into(), "/opt".into()]
+        vec!["/usr/bin".into(), "/usr/sbin".into(), "/opt".into()]
     }
 }
 fn resolve(paths: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
@@ -171,9 +172,21 @@ pub fn list() -> Result<Vec<Provider>> {
         .map(|s| {
             let t = tool(s.id)?;
             let profiles = s.id == "system";
-            let level = if t.cli.is_some() && (!profiles || !t.locations()?.is_empty()) {
+            let mut error = None;
+            let available = if profiles && t.cli.is_some() {
+                match t.locations() {
+                    Ok(rows) => !rows.is_empty(),
+                    Err(e) => {
+                        error = Some(e);
+                        false
+                    }
+                }
+            } else {
+                true
+            };
+            let level = if t.cli.is_some() && available {
                 "control"
-            } else if t.app.is_some() || registered(s.name)? {
+            } else if t.app.is_some() || error.is_some() || registered(s.name)? {
                 "open"
             } else {
                 "absent"
@@ -188,6 +201,7 @@ pub fn list() -> Result<Vec<Provider>> {
                 level,
                 profiles,
                 can_open: t.app.is_some(),
+                error,
             })
         })
         .collect()
@@ -227,6 +241,12 @@ pub fn open(id: &str) -> Result<()> {
 }
 impl Tool {
     fn run(&self, args: &[&str]) -> Result<String> {
+        String::from_utf8(self.output(args)?).map_err(|_| "Encodage de réponse inconnu".into())
+    }
+    fn execute(&self, args: &[&str]) -> Result<()> {
+        self.output(args).map(|_| ())
+    }
+    fn output(&self, args: &[&str]) -> Result<Vec<u8>> {
         let path = self.cli.as_ref().ok_or("Commande indisponible")?;
         let mut child = command(path)
             .args(args)
@@ -267,7 +287,7 @@ impl Tool {
         if buf.len() > 4_194_304 {
             return Err("Réponse trop longue".into());
         }
-        String::from_utf8(buf).map_err(|_| "Encodage de réponse inconnu".into())
+        Ok(buf)
     }
     fn locations(&self) -> Result<Vec<Location>> {
         let id = self.spec.id;
@@ -367,32 +387,32 @@ pub fn change(id: &str, location: Option<&str>, connect: bool) -> Result<()> {
             1 => &["--nc", if connect { "start" } else { "stop" }, p],
             _ => &["connection", if connect { "up" } else { "down" }, "uuid", p],
         };
-        t.run(args)?;
+        t.execute(args)?;
     } else if !connect {
-        t.run(&["disconnect"])?;
+        t.execute(&["disconnect"])?;
     } else {
         match (id, value) {
             ("mullvad", Some(v)) => {
                 let mut args = vec!["relay", "set", "location"];
                 args.extend(v.split_whitespace());
-                t.run(&args)?;
-                t.run(&["connect"])?;
+                t.execute(&args)?;
+                t.execute(&["connect"])?;
             }
             ("pia", Some(v)) => {
-                t.run(&["set", "region", v])?;
-                t.run(&["connect"])?;
+                t.execute(&["set", "region", v])?;
+                t.execute(&["connect"])?;
             }
             ("proton", Some(v)) => {
-                t.run(&["connect", "--country", v])?;
+                t.execute(&["connect", "--country", v])?;
             }
             ("ivpn", None) => {
-                t.run(&["connect", "-fastest"])?;
+                t.execute(&["connect", "-fastest"])?;
             }
             (_, Some(v)) => {
-                t.run(&["connect", v])?;
+                t.execute(&["connect", v])?;
             }
             (_, None) => {
-                t.run(&["connect"])?;
+                t.execute(&["connect"])?;
             }
         }
     }

@@ -503,3 +503,6 @@
 .cp-subitem .cp-dot { left: calc(62 * var(--pt)); top: calc(4 * var(--pt)); width: calc(6 * var(--pt)); height: calc(6 * var(--pt)); box-shadow: 0 0 0 calc(1 * var(--pt)) #ffffff4d; }
 .cp-subitem.active::before { background: #ffffff16; border-color: #ffffff20; }
 .cm-at-protection .cp-subitem.active::before { background: #ffffff16; border-color: #ffffff20; }
+.cp-nav > .cp-item { transition: height 260ms var(--cm-window-ease); }
+.cp-nav { transition: padding-top 260ms var(--cm-window-ease); }
+@media (prefers-reduced-motion: reduce) { .cp-nav, .cp-nav > .cp-item { transition: none; } }

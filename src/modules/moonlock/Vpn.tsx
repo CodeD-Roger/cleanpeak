@@ -23,6 +23,8 @@ function Balloon() {
   return <svg className="vpn-balloon" viewBox="0 0 400 320" aria-hidden="true">
     <defs>
       <radialGradient id="vpn-glass" cx="33%" cy="20%" r="85%"><stop stopColor="#e6f9ff" stopOpacity=".56"/><stop offset=".22" stopColor="#b7d4e4" stopOpacity=".22"/><stop offset=".62" stopColor="#8dd8fb" stopOpacity=".06"/><stop offset="1" stopColor="#a5d9fa" stopOpacity=".3"/></radialGradient>
+      <linearGradient id="vpn-rim" x1="0" y1="0" x2=".2" y2="1"><stop stopColor="#e5e7db" stopOpacity=".9"/><stop offset=".18" stopColor="#a7b3bd" stopOpacity=".65"/><stop offset=".55" stopColor="#6b83a6" stopOpacity=".25"/><stop offset=".85" stopColor="#0a1531"/><stop offset="1" stopColor="#c5d6e5" stopOpacity=".7"/></linearGradient>
+      <linearGradient id="vpn-active" x1=".2" y1="0" x2=".5" y2="1"><stop stopColor="#6096ff" stopOpacity=".85"/><stop offset=".35" stopColor="#4e8ded" stopOpacity=".65"/><stop offset=".8" stopColor="#152655" stopOpacity=".9"/><stop offset="1" stopColor="#050d2e" stopOpacity=".9"/></linearGradient>
       <linearGradient id="vpn-edge" x2=".8" y2="1"><stop stopColor="#fff" stopOpacity=".9"/><stop offset=".4" stopColor="#a8d1df" stopOpacity=".15"/><stop offset=".85" stopColor="#effbff" stopOpacity=".55"/><stop offset="1" stopColor="#96d1f3" stopOpacity=".12"/></linearGradient>
       <radialGradient id="vpn-glow"><stop stopColor="#3aabff" stopOpacity=".9"/><stop offset="1" stopColor="#2c55ff" stopOpacity="0"/></radialGradient>
       <linearGradient id="vpn-silk" x1="0" x2="1"><stop stopColor="#9db9ca"/><stop offset=".25" stopColor="#fff"/><stop offset=".45" stopColor="#89abc3"/><stop offset=".72" stopColor="#e9f7fe"/><stop offset="1" stopColor="#8baec8"/></linearGradient>
@@ -30,10 +32,11 @@ function Balloon() {
     </defs>
     <ellipse className="vpn-aura" cx="200" cy="165" rx="172" ry="150" fill="url(#vpn-glow)" filter="url(#vpn-blur)"/>
     <g className="vpn-float">
-      <path d="M200 37C266 34 321 88 318 155C315 227 277 274 210 281C144 290 89 251 81 184C68 109 118 42 200 37Z" fill="url(#vpn-glass)" stroke="url(#vpn-edge)" strokeWidth="2.3"/>
+      <path d="M200 37C266 34 321 88 318 155C315 227 277 274 210 281C144 290 89 251 81 184C68 109 118 42 200 37Z" fill="url(#vpn-glass)" stroke="url(#vpn-rim)" strokeWidth="7"/>
+      <path className="vpn-blue-glass" d="M200 37C266 34 321 88 318 155C315 227 277 274 210 281C144 290 89 251 81 184C68 109 118 42 200 37Z" fill="url(#vpn-active)" stroke="url(#vpn-edge)" strokeWidth="1.5"/>
       <path d="M103 109C114 69 151 47 191 45" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" opacity=".55"/>
       <path d="M99 201C118 259 171 281 221 270" fill="none" stroke="#cdf0ff" opacity=".45" strokeWidth="1.5"/>
-      <g fill="none" stroke="url(#vpn-silk)" strokeWidth="4.5">
+      <g fill="none" stroke="url(#vpn-silk)" strokeWidth="7">
         <path d="M199 77C149 78 145 121 171 148L192 173H207L229 148C255 116 245 78 199 77Z"/>
         <path d="M199 78C175 86 177 128 194 171M201 78C225 89 223 131 205 171M200 79V172"/>
         <path d="M192 175L194 190H206L208 175M193 193H207L205 204H196Z" strokeWidth="2.5"/>
@@ -140,12 +143,14 @@ export function Vpn() {
     <Balloon />
     <div className="vpn-copy">
       <h1>{connected ? txt("VPN activé", "VPN active") : "VPN"}</h1>
-      <p className="vpn-status" role="status">{transition ? txt("Attache ta ceinture virtuelle, on décolle.", "Fasten your virtual seatbelt.") : connected ? txt(`Connexion constatée depuis ${elapsed(status.observed_since, now)}`, `Connection observed for ${elapsed(status.observed_since, now)}`) : provider?.level === "open" || provider?.level === "control" && status.state === "unknown" ? txt("État inconnu", "Unknown status") : txt("Démarre le VPN pour remplacer ton adresse IP par une autre dans le monde.", "Start your VPN to use another IP address around the world.")}</p>
+      <p className="vpn-status" role="status">{transition ? pending === "disconnected" || status.state === "disconnecting" ? txt("Arrêt du VPN…", "Stopping VPN…") : txt("Attache ta ceinture virtuelle, on décolle.", "Fasten your virtual seatbelt.") : connected ? txt(`Connexion constatée depuis ${elapsed(status.observed_since, now)}`, `Connection observed for ${elapsed(status.observed_since, now)}`) : provider?.level === "open" || provider?.level === "control" && status.state === "unknown" ? txt("État inconnu", "Unknown status") : txt("Démarre le VPN pour remplacer ton adresse IP par une autre dans le monde.", "Start your VPN to use another IP address around the world.")}</p>
       {transition && <progress aria-label={txt("Connexion au VPN", "VPN connection")}/>}
       {selected && <p className="vpn-requested">{txt("Emplacement demandé", "Requested location")} · {selected.label}</p>}
       {provider?.level === "control" && <button className="vpn-location" type="button" disabled={!locations?.length || busy || transition || connected} onClick={() => { setDraft(location); setQuery(""); setSheet("locations"); }}>
         <span aria-hidden="true">◎</span> {selected?.label ?? (provider.profiles ? txt("Choisir un profil VPN", "Choose a VPN profile") : txt("Emplacement de l’application", "App location"))} <span aria-hidden="true">⌄</span>
       </button>}
+      {provider?.error && <p className="vpn-error" role="alert">{provider.error}</p>}
+      {provider?.level === "control" && provider.can_open && <button className="vpn-open" type="button" disabled={demo || busy} onClick={() => void action(true)}>{txt(`Ouvrir ${provider.name}`, `Open ${provider.name}`)}</button>}
       {locationError && <p className="vpn-error" role="alert">{locationError}</p>}
       {pollError && <p className="vpn-error" role="alert">{pollError}</p>}
       {error && <p className="vpn-error" role="alert">{error}</p>}
