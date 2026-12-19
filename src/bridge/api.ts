@@ -5,6 +5,8 @@
 import type {
   VpnProviderId, VpnProvider, VpnLocation, VpnStatus,
   AppRemoval,
+  AppUpdates,
+  AppUpgrade,
   AppPermission,
   PrivacyDevice,
   BrowserId,
@@ -143,6 +145,10 @@ export const api = {
   storageReveal: (kind: "folder" | "file", id: number) =>
     call<void>("storage_reveal", { kind, id }),
   appsList: () => call<InstalledApp[]>("apps_list"),
+  storeList: () => call<InstalledApp[]>("store_list"),
+  appUpdates: () => call<AppUpdates>("app_updates"),
+  appUpdate: (id: string) => call<AppUpgrade>("app_update", { id }),
+  startupBackground: () => call<StartupEntry[]>("startup_background"),
   startupList: () => call<StartupEntry[]>("startup_list"),
   /** Attend la fin du désinstalleur. `true` : l'application n'est plus installée. */
   appUninstall: (id: string) => call<AppRemoval>("app_uninstall", { id }),

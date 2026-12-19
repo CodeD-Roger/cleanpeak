@@ -6,6 +6,7 @@
 
 pub mod apps;
 pub mod clamav;
+pub mod closing;
 pub mod defender;
 pub mod hardening;
 pub mod maintenance;

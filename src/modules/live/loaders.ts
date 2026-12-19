@@ -8,7 +8,15 @@ import type { FolderTarget } from "./folder";
 
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
-export const applications: Loader<AppsData> = async () => ({ apps: await api.appsList(), removed: [] });
+export const applications: Loader<AppsData> = async () => {
+  const store = api.storeList().then(
+    (l) => ({ l, storeError: null }),
+    (e: unknown) => ({ l: [], storeError: message(e) }),
+  );
+  const apps = await api.appsList();
+  const { l, storeError } = await store;
+  return { apps: [...apps, ...l], removed: [], storeError };
+};
 
 export function performanceData(a: Analyses, restart = false): Loader<PerformanceData> {
   return async () => {
@@ -16,8 +24,12 @@ export function performanceData(a: Analyses, restart = false): Loader<Performanc
       (l) => ({ tasks: l, tasksError: null }),
       (e: unknown) => ({ tasks: [], tasksError: message(e) }),
     );
+    const background = api.startupBackground().then(
+      (l) => ({ background: l, backgroundError: null }),
+      (e: unknown) => ({ background: [], backgroundError: message(e) }),
+    );
     const entries = await a.startup.read(api.startupList, { restart });
-    return entries && { entries, ...(await tasks) };
+    return entries && { entries, ...(await tasks), ...(await background) };
   };
 }
 

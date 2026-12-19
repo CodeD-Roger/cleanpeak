@@ -509,6 +509,29 @@ async function windows() {
       assert(raw === (want ? "2" : "3"), `registre : ${raw}`);
     }
   });
+  await test("Performances : tâche planifiée au programme disparu, trouvée puis désactivée", async () => {
+    const name = `${tag}-tache`;
+    execFileSync("schtasks.exe", ["/Create", "/F", "/TN", name, "/SC", "ONLOGON", "/TR", "C:\\cp-e2e-absent\\x.exe"], { stdio: "ignore" });
+    try {
+      const find = async () => (await invoke("startup_background")).find((x) => x.name === name);
+      const before = await find();
+      assert(before?.broken === true && before.enabled === true && before.source === "task", JSON.stringify(before));
+      const after = await invoke("startup_set_enabled", { id: before.id, enabled: false });
+      assert(after.enabled === false, JSON.stringify(after));
+      assert(ps(`(Get-ScheduledTask -TaskName '${name}').State`) === "Disabled", "toujours active dans Windows");
+      await refused("startup_set_enabled", { id: "task:\\absente", enabled: false }, "platform");
+    } finally {
+      execFileSync("schtasks.exe", ["/Delete", "/F", "/TN", name], { stdio: "ignore" });
+    }
+  });
+  await test("Applications : Store et winget lus ou refusés avec leur motif, rien d'inventé", async () => {
+    const read = (cmd) => invoke(cmd).then((v) => ({ v }), (e) => ({ e: e.message }));
+    const [store, up] = [await read("store_list"), await read("app_updates")];
+    assert(store.e || store.v.every((x) => x.source === "store" && x.name), JSON.stringify(store).slice(0, 300));
+    assert(up.e || (typeof up.v.supported === "boolean" && up.v.list.every((x) => x.id && x.available)), JSON.stringify(up).slice(0, 300));
+    await refused("app_update", { id: "Inconnue.Application" }, "platform");
+    return `Store : ${store.e ?? store.v.length} ; winget : ${up.e ?? `${up.v.supported}, ${up.v.list.length}`}`;
+  });
   await test("Performances : une tâche d'entretien réellement exécutée par Windows", async () => {
     const tasks = await invoke("maintenance_list");
     assert(tasks.length === 4 && tasks.find((x) => x.id === "dns")?.available, JSON.stringify(tasks));
@@ -653,8 +676,8 @@ async function windows() {
     await sw(false);
     assert((await invoke("settings_get")).tray === false, "réglage non retiré");
   });
-  await test("Mes outils : les cinq panneaux Windows s'ouvrent", async () => {
-    for (const panel of ["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security"]) await invoke("open_panel", { panel });
+  await test("Mes outils : les six panneaux Windows s'ouvrent", async () => {
+    for (const panel of ["storage_settings", "recycle_bin", "installed_apps", "startup_apps", "windows_security", "windows_update"]) await invoke("open_panel", { panel });
     await refused("open_panel", { panel: "cmd.exe" });
   });
 

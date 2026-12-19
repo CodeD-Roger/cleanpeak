@@ -146,7 +146,7 @@ describe("interrupteur de démarrage", () => {
     cleanup();
     vi.restoreAllMocks();
   });
-  const entry = { id: "run_user:A", name: "A", command: "a.exe", source: "run_user" as const, enabled: true as boolean | null };
+  const entry = { id: "run_user:A", name: "A", command: "a.exe", broken: false, source: "run_user" as const, enabled: true as boolean | null };
   it("affiche l'état relu par Windows, et une erreur laisse l'état d'avant", async () => {
     const onChange = vi.fn();
     const set = vi.spyOn(api, "startupSetEnabled").mockResolvedValueOnce({ ...entry, enabled: false });

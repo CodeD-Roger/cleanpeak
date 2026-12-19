@@ -1,6 +1,6 @@
 import { api } from "../bridge/api";
 import { useSyncExternalStore } from "react";
-import type { DefenderScan, DuplicateReport, FileView, HistoryPage, InstalledApp, QuarantineList, SecurityStatus, StartupEntry, StorageLevel, StorageSummary, SystemSnapshot } from "../bridge/types";
+import type { AppUpdates, DefenderScan, DuplicateReport, FileView, HistoryPage, InstalledApp, QuarantineList, SecurityStatus, StartupEntry, StorageLevel, StorageSummary, SystemSnapshot } from "../bridge/types";
 import type { Removed } from "../modules/AppsManager";
 import type { PerformanceData } from "../modules/PerformanceManager";
 import type { ProtectionData } from "../modules/moonlock/facts";
@@ -107,10 +107,12 @@ export function useAnalysis<T>(entry: Analysis<T>) {
 
 export type Tree = { gone?: FileView[]; summary: StorageSummary; files: FileView[]; level: StorageLevel };
 export type ClutterDups = Tree & { dups: DuplicateReport | null };
-export type AppsData = { apps: InstalledApp[]; removed: Removed[] };
+export type AppsData = { apps: InstalledApp[]; removed: Removed[]; /** Applications du Store illisibles : dit à l'écran. */ storeError?: string | null };
 
 export class Analyses {
   applications = new Analysis<AppsData>();
+  /** Mises à jour proposées par winget : lues à part, elles peuvent prendre une minute. */
+  updates = new Analysis<AppUpdates>();
   performance = new Analysis<PerformanceData>();
   protection = new Analysis<ProtectionData>();
   spacelens = new Analysis<Tree>();

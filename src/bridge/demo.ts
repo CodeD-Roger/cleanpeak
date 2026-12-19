@@ -144,9 +144,9 @@ const apps: InstalledApp[] = [
 ];
 
 const startup: StartupEntry[] = [
-  { id: "1", name: "Synchronisation (démo)", command: "\"C:\\Program Files\\Exemple\\sync.exe\" /background", source: "run_user", enabled: true },
-  { id: "2", name: "Assistant d'imprimante (démo)", command: "C:\\Program Files\\Exemple\\printer.exe", source: "run_machine", enabled: false },
-  { id: "3", name: "Raccourci (démo).lnk", command: "Raccourci (démo).lnk", source: "startup_folder_user", enabled: null },
+  { id: "1", name: "Synchronisation (démo)", command: "\"C:\\Program Files\\Exemple\\sync.exe\" /background", source: "run_user", enabled: true, broken: false },
+  { id: "2", name: "Assistant d'imprimante (démo)", command: "C:\\Program Files\\Exemple\\printer.exe", source: "run_machine", enabled: false, broken: false },
+  { id: "3", name: "Raccourci (démo).lnk", command: "Raccourci (démo).lnk", source: "startup_folder_user", enabled: null, broken: false },
 ];
 
 const security: SecurityStatus = {
@@ -259,6 +259,14 @@ export const demo = {
         return r(settings);
       case "apps_list":
         return r(apps);
+      case "store_list":
+        return r([{ id: "store:demo", name: "Notes (démo)", publisher: "Exemple SA", version: "2.1.0.0", install_date: null, estimated_size: null, source: "store" } satisfies InstalledApp]);
+      case "app_updates":
+        return r({ supported: true, unreadable: 0, list: [{ id: "Exemple.Navigateur", name: "Navigateur (démo)", version: "131.0", available: "132.0" }] });
+      case "app_update":
+        throw refused("la mise à jour");
+      case "startup_background":
+        return r([{ id: "task:demo", name: "Mise à jour Exemple (démo)", command: "C:\\Exemple\\absent.exe", source: "task", enabled: true, broken: true } satisfies StartupEntry]);
       case "startup_list":
         return r(startup);
       case "security_status":

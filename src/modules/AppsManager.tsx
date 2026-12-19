@@ -5,7 +5,7 @@ import { expired } from "../app/analyses";
 
 import { useMemo, useState } from "react";
 import { api } from "../bridge/api";
-import type { AppRemoval, DeletionMode, InstalledApp } from "../bridge/types";
+import type { AppRemoval, AppUpdates, DeletionMode, InstalledApp } from "../bridge/types";
 import { outcomeComplete } from "../app/scanHealth";
 import { useStore } from "../app/store";
 import { Manager, type MItem } from "../cmm5/Manager";
@@ -28,6 +28,7 @@ const GROUPS: [AppFilter, string][] = [
   ["all", "uninstaller"],
   ["heavy", "uninstaller"],
   ["recent", "updater"],
+  ["store", "uninstaller"],
   ["x86", "app-leftovers"],
   ["nopublisher", "app-leftovers"],
 ];
@@ -148,11 +149,79 @@ export function AppsManager({
             </>
           }
         >
-          <p>{t(one ? "apps.askBody" : "cm.ap.askManyBody")}</p>
+          <p>{t(one ? (one.source === "store" ? "apps.askStore" : "apps.askBody") : "cm.ap.askManyBody")}</p>
+          <p>{t("apps.askClose")}</p>
           {!one && <p>{chosen.map((a) => a.name).join(", ")}</p>}
         </Dialog>
       )}
     </>
+  );
+}
+
+/** Mises à jour proposées par winget, installées l'une après l'autre. Rien n'est coché d'avance : une mise
+ *  à jour peut fermer l'application concernée. */
+export function UpdatesManager({ data, run, onUpdated }: { data: AppUpdates; run: (job: Job) => void; onUpdated: (id: string) => void }) {
+  const { t, locale } = useI18n();
+  const { demo } = useStore();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const chosen = data.list.filter((u) => picked.has(u.id));
+  const update = () =>
+    run({
+      title: t("cm.up.run"),
+      text: t("cm.up.runText"),
+      history: t("exec.history", { module: t("cm.up.title") }),
+      rows: chosen.map((u) => ({ id: u.id, label: u.name, icon: icon("updater"), detail: u.available })),
+      stop: () => {},
+      go: async ({ set, stopped }) => {
+        const problems: string[] = [];
+        let done = 0;
+        let reboot = false;
+        for (const u of chosen) {
+          if (stopped()) {
+            set(u.id, "skip");
+            continue;
+          }
+          set(u.id, "run");
+          try {
+            const r = await api.appUpdate(u.id);
+            set(u.id, r.ok ? "ok" : "fail");
+            if (r.ok) {
+              done++;
+              reboot ||= r.detail === "reboot";
+              onUpdated(u.id);
+            } else problems.push(`${u.name} : ${t(`cm.up.o.${r.detail}`, { code: r.code === null ? "?" : `0x${(r.code >>> 0).toString(16)}` })}`);
+          } catch (e) {
+            set(u.id, "fail");
+            problems.push(`${u.name} : ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
+        const ok = done === chosen.length;
+        return {
+          ok,
+          title: t(ok ? "cm.up.done" : "cm.up.partial", { done: formatNumber(done, locale), count: formatNumber(chosen.length, locale) }),
+          text: (
+            <>
+              {reboot && <p>{t("cm.up.o.reboot")}</p>}
+              {problems.map((p) => (
+                <p key={p}>{p}</p>
+              ))}
+            </>
+          ),
+        };
+      },
+    });
+  return (
+    <Manager
+      title={t("cm.up.title")}
+      text={t("cm.up.text")}
+      items={data.list.map((u) => ({ id: u.id, name: u.name, sub: u.id, icon: icon("updater"), note: `${u.version} → ${u.available}`, label: t("mg.pick", { name: u.name }) }))}
+      sorts={["name"]}
+      selected={picked}
+      onSelected={setPicked}
+      empty={t("cm.up.none")}
+      head={data.unreadable > 0 ? <ErrorNote error={new Error(t("cm.up.unreadable", { count: data.unreadable }))} /> : undefined}
+      action={{ label: t("cm.up.go"), onClick: update, disabled: demo || chosen.length === 0, reason: demo ? t("app.demo") : undefined }}
+    />
   );
 }
 

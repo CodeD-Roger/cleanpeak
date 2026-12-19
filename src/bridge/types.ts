@@ -231,9 +231,27 @@ export interface InstalledApp {
   version: string | null;
   install_date: string | null;
   estimated_size: number | null;
-  source: "machine_x64" | "machine_x86" | "user";
+  source: "machine_x64" | "machine_x86" | "user" | "store";
   /** Motif si l'application ne peut pas être désinstallée d'ici. */
   uninstall_blocked?: string | null;
+}
+
+export interface AppUpdate {
+  id: string;
+  name: string;
+  version: string;
+  available: string;
+}
+export interface AppUpdates {
+  /** winget est présent sur ce PC. */
+  supported: boolean;
+  list: AppUpdate[];
+  unreadable: number;
+}
+export interface AppUpgrade {
+  ok: boolean;
+  detail: "completed" | "reboot" | "in_use" | "busy" | "disk_full" | "no_network" | "refused" | "not_applicable" | "failed";
+  code: number | null;
 }
 
 export interface AppRemoval {
@@ -271,8 +289,11 @@ export interface StartupEntry {
     | "run_machine"
     | "run_machine32"
     | "startup_folder_user"
-    | "startup_folder_common";
+    | "startup_folder_common"
+    | "task";
   enabled: boolean | null;
+  /** Le programme visé n'existe plus ; `null` : impossible de l'affirmer. */
+  broken: boolean | null;
 }
 
 export interface SecurityStatus {
@@ -290,6 +311,7 @@ export interface SecurityStatus {
 }
 
 export type SystemPanel =
+  | "windows_update"
   | "installed_apps"
   | "startup_apps"
   | "windows_security"

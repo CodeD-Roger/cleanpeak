@@ -2,7 +2,7 @@
 
 import type { SecurityStatus, FileView, InstalledApp, StartupEntry } from "../../bridge/types";
 
-export type AppFilter = "all" | "heavy" | "recent" | "x86" | "nopublisher";
+export type AppFilter = "all" | "heavy" | "recent" | "x86" | "nopublisher" | "store";
 const DAY = 86_400_000;
 
 function installedAt(a: InstalledApp): number | null {
@@ -29,7 +29,9 @@ export function filterApps(apps: InstalledApp[], f: AppFilter, now = Date.now())
     case "x86":
       return apps.filter((a) => a.source === "machine_x86");
     case "nopublisher":
-      return apps.filter((a) => !a.publisher);
+      return apps.filter((a) => !a.publisher && a.source !== "store");
+    case "store":
+      return apps.filter((a) => a.source === "store");
   }
 }
 
@@ -40,6 +42,9 @@ export function filterStartup(list: StartupEntry[], f: StartFilter): StartupEntr
   if (f === "common") return list.filter((e) => e.source !== "run_user" && e.source !== "startup_folder_user");
   return list;
 }
+
+/** Programme disparu, mais toujours lancé : le seul cas où il y a quelque chose à faire. */
+export const brokenStartup = (l: StartupEntry[]) => l.filter((e) => e.broken === true && e.enabled !== false);
 
 export type FileFilter = "all" | "old" | "archives" | "videos";
 const EXT: Record<"archives" | "videos", RegExp> = {

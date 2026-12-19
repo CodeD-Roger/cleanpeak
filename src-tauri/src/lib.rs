@@ -119,6 +119,9 @@ struct Inner {
     storage_cancel: Arc<AtomicBool>,
     storage_running: AtomicBool,
     uninstalling: AtomicBool,
+    /// Applications proposées par la dernière lecture de winget : seules elles peuvent être mises à jour.
+    updatable: Mutex<Vec<String>>,
+    updating: AtomicBool,
     tray_change: Mutex<()>,
     clam: ClamState,
     maintenance: Mutex<std::sync::Weak<AtomicBool>>,
@@ -960,6 +963,50 @@ async fn apps_list() -> Res<Vec<InstalledApp>> {
     blocking(|| cleanpeak_platform::apps::list().map_err(platform_err)).await
 }
 
+/// Applications du Microsoft Store ; lues à part, leur échec ne cache pas les autres.
+#[tauri::command]
+async fn store_list() -> Res<Vec<InstalledApp>> {
+    blocking(|| cleanpeak_platform::store::list().map_err(platform_err)).await
+}
+
+#[tauri::command]
+async fn app_updates(state: State<'_, AppState>) -> Res<cleanpeak_platform::winget::Updates> {
+    let s = state.0.clone();
+    blocking(move || {
+        let found = cleanpeak_platform::winget::list().map_err(platform_err)?;
+        *s.updatable.lock().unwrap_or_else(|e| e.into_inner()) =
+            found.list.iter().map(|u| u.id.clone()).collect();
+        Ok(found)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn app_update(
+    state: State<'_, AppState>,
+    id: String,
+) -> Res<cleanpeak_platform::winget::Upgrade> {
+    let s = state.0.clone();
+    if !s
+        .updatable
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&id)
+    {
+        return Err(err(
+            "platform",
+            "application inconnue : actualisez la liste",
+        ));
+    }
+    if s.updating.swap(true, Ordering::SeqCst) {
+        return Err(err("busy", "une mise à jour est déjà en cours"));
+    }
+    let done =
+        blocking(move || cleanpeak_platform::winget::upgrade(&id).map_err(platform_err)).await;
+    s.updating.store(false, Ordering::SeqCst);
+    done
+}
+
 #[derive(Serialize)]
 struct AppRemoval {
     /// L'application n'est plus déclarée à Windows.
@@ -989,6 +1036,14 @@ async fn app_uninstall(state: State<'_, AppState>, id: String) -> Res<AppRemoval
             .into_iter()
             .find(|(i, _)| *i == id)
             .map(|(_, a)| a);
+        if let Some(dir) = app.as_ref().and_then(|a| a.install_location.as_deref()) {
+            if !cleanpeak_platform::closing::close_under(dir).map_err(platform_err)? {
+                return Err(err(
+                    "app_open",
+                    "elle est encore ouverte : enregistrez votre travail, fermez-la, puis recommencez",
+                ));
+            }
+        }
         let mut out = AppRemoval {
             removed: cleanpeak_platform::uninstall::run(&id).map_err(platform_err)?,
             scan_id: None,
@@ -1145,6 +1200,12 @@ async fn leftovers_clean(
 #[tauri::command]
 async fn startup_list() -> Res<Vec<StartupEntry>> {
     blocking(|| cleanpeak_platform::startup::list().map_err(platform_err)).await
+}
+
+/// Tâches planifiées lancées au démarrage ou à l'ouverture de session.
+#[tauri::command]
+async fn startup_background() -> Res<Vec<StartupEntry>> {
+    blocking(|| cleanpeak_platform::startup::background().map_err(platform_err)).await
 }
 
 #[tauri::command]
@@ -1643,6 +1704,8 @@ pub fn run() {
         storage_cancel: Arc::new(AtomicBool::new(false)),
         storage_running: AtomicBool::new(false),
         uninstalling: AtomicBool::new(false),
+        updatable: Mutex::new(vec![]),
+        updating: AtomicBool::new(false),
         tray_change: Mutex::new(()),
         clam: ClamState::default(),
         maintenance: Mutex::default(),
@@ -1695,10 +1758,14 @@ pub fn run() {
             duplicates_preview,
             personal_trash,
             apps_list,
+            store_list,
+            app_updates,
+            app_update,
             app_uninstall,
             leftovers_clean,
             registry_backups_reveal,
             startup_list,
+            startup_background,
             startup_set_enabled,
             vpn_list,
             vpn_status,
