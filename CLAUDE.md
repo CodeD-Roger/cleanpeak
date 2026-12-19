@@ -1171,3 +1171,16 @@ Sous-menu intégré sous Protection, replié hors du module, rail et mouvement r
 
 Minuteur depuis connexion constatée, état inconnu en cas de réponse illisible, défaut conservé depuis l'application du fournisseur. Charges et géolocalisation non inventées. CyberGhost Linux exige root, intégration élevée restante. Aucun cycle VPN réel testé en CI à ce stade. Les runs de validation sont référencés ci-dessous.
 Premier run entièrement vert [50423556137](https://github.com/CodeD-Roger/cleanpeak/actions/runs/50423556137), avec inventaire VPN vide et actions refusées sur Windows et Linux. Après cette validation, ajout de tests d'états, d'erreurs et de sélection pays/ville, conservation des profils macOS L2TP/IKEv2, traitement des erreurs d'inventaire par fournisseur. ExpressVPN, IVPN et Windscribe disposent d'un choix optimal documenté. Les autres gardent le choix de leur application. Le [dernier run vert de vpn](https://github.com/CodeD-Roger/cleanpeak/actions/workflows/ci.yml?query=branch%3Avpn+is%3Asuccess) et les rapports `e2e-out/vpn/` font foi pour la livraison finale.
+
+## Identité propre et parité avec le .DMG (2026-12-19)
+
+- **But changé par CodeD-Roger** : l'app doit se distinguer de CleanMyMac (nom, logo, illustrations, petites icônes, fonds, film,
+  textes, dessins Protection). Il refait lui-même les illustrations 3D (Meshy / Blender) ; commencer par le disque de Nettoyage.
+  Proposé, pas encore validé : céramique mate, bleu `#1E7BFF`, un détail mandarine `#FF7138`, objets sans plaque de verre.
+  Images d'origine et prompts : `~/images-meshy.zip` (à la racine à sa demande, à supprimer après téléchargement), sources et essais de
+  formes `~/atelier/projet-nettoyeur/2026-12-19-meshy/` (`rendu.py`).
+- Dépôt public avec images MacPaw et notes de décompilation : repassage en privé proposé deux fois, **sans réponse**.
+- **Audit de parité fonctionnelle (agent Sonnet, référence = .DMG, Moonlock exclu) : 55,6 %** (42 faits, 15 partiels, 32 absents).
+  Rapport : `~/atelier/projet-nettoyeur/2026-12-19-parite/rapport.md`. CodeD-Roger demande de développer ce qui manque.
+- **Lot 1 en cours** (agent, branche `parite-lot1`, worktree séparé) : caches d'applications et de développement, éléments de
+  démarrage cassés, fermeture de l'application avant désinstallation, lien Windows Update. À relire avant fusion ; rien à publier sans accord.
