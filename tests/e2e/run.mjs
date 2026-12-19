@@ -478,7 +478,7 @@ async function common() {
 
   await test("Toutes les entrées du menu s'ouvrent, sans erreur JavaScript", async () => {
     const names = await js("return [...document.querySelectorAll('.cp-side .cp-item:not(.cp-subitem) .cp-label')].map(x => x.textContent.trim())");
-    const battery = (await invoke("battery_status")).cells.length > 0; // entrée présente seulement avec une batterie
+    const battery = WIN && (await invoke("battery_status")).cells.length > 0; // entrée présente seulement avec une batterie
     assert(names.length === (battery ? 11 : 10), names.join());
     for (const n of names) {
       await nav(n);
