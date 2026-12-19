@@ -1152,3 +1152,7 @@ et les creux de la pastille restent discernables. Arrêt avant le travail de pr�
 Mesures, variantes et planches dans `~/git/cleanpeak/e2e-out/disque-v2/` (`journal.md`, `render.sh`,
 `compare.py`, `cap.sh`). Références vidéo dans le dossier voisin `disque-ref/`. Sous SwiftShader,
 attendre au moins 7 s après chaque pose. Pour mesurer le raccord au clic, figer aussi la barre latérale.
+À 1256 × 754 en densité ×2, les rectangles DOM coïncidaient mais la pastille sautait de 2 pixels
+physiques au clic. Arrondir les deux centrages verticaux dans `cleanup.css` ramène ce décalage à
+0 px sur les captures (planche `raccord-final.png`). Conserver la correspondance avec les dimensions
+de `.cm-intro-hero` si la taille d’accueil change.
