@@ -317,6 +317,19 @@ async function common() {
       await invoke("ai_cancel");
       const cut = await until("l'arrêt de la réponse", "return window.__ai", [], 5_000);
       assert(cut.stopped && cut.text === "Tout va", JSON.stringify(cut));
+      // Le même échange par l'écran : question proposée, réponse écrite, lien vers le module, choix de l'IA.
+      await nav("Assistant");
+      await until("première question", `const b = document.querySelector("${VIEW} .ai-questions button:not(:disabled)"); if (b) b.click(); return !!b`, [], 60_000);
+      await seen("Tout va bien.");
+      const link = await until("réponse finie", `return [...document.querySelectorAll("${VIEW} .ai-feed button")].some(b => b.textContent.trim() === "Nettoyage")`);
+      assert(link && asked.at(-1).messages[0].role === "system", JSON.stringify(asked.at(-1)).slice(0, 300));
+      await shot("assistant-chat");
+      await js(`document.querySelector("${VIEW} .ai-model button").click()`);
+      await click("Choisir votre IA");
+      await until("fenêtre des IA", `return document.querySelectorAll("dialog .ai-picker nav button").length === 4`);
+      await shot("assistant-ia");
+      await click("Fermer", "dialog");
+      await click("Nouvelle conversation");
       return `conseillé pour cette machine : ${st.suggested?.id ?? "aucun"}`;
     } finally {
       server.closeAllConnections();
